@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../core/safe_name.dart';
 import '../models/remote_entry.dart';
 import 'remote_client.dart';
 
@@ -20,6 +21,9 @@ class FileDownload {
   final RemoteEntry entry;
   final Directory directory;
 
+  // The other device chooses the name, so it is never trusted as a path.
+  String get _name => safeFileName(entry.name);
+
   HttpClient? _client;
   bool _cancelled = false;
 
@@ -36,7 +40,7 @@ class FileDownload {
     // Size, date and path are in the name so that a changed or different
     // remote file is never appended to an old partial one.
     final key = '${entry.size}-${entry.modified}-${_hash(entry.path)}';
-    final part = File(p.join(directory.path, '${entry.name}.$key.part'));
+    final part = File(p.join(directory.path, '$_name.$key.part'));
     var received = await part.exists() ? await part.length() : 0;
     if (received > entry.size) {
       await part.delete();
@@ -87,9 +91,9 @@ class FileDownload {
   }
 
   Future<String> _freePath() async {
-    final base = p.basenameWithoutExtension(entry.name);
-    final extension = p.extension(entry.name);
-    var path = p.join(directory.path, entry.name);
+    final base = p.basenameWithoutExtension(_name);
+    final extension = p.extension(_name);
+    var path = p.join(directory.path, _name);
     for (var i = 1; await File(path).exists(); i++) {
       path = p.join(directory.path, '$base ($i)$extension');
     }

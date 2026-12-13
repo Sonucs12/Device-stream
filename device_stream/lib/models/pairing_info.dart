@@ -3,7 +3,7 @@ class PairingInfo {
   const PairingInfo({
     required this.hosts,
     required this.port,
-    required this.token,
+    required this.code,
     required this.name,
   });
 
@@ -12,7 +12,8 @@ class PairingInfo {
   /// A computer can have several network adapters, so all are listed.
   final List<String> hosts;
   final int port;
-  final String token;
+  /// One invitation code. Each device that uses it gets its own token.
+  final String code;
   final String name;
 
   String encode() => Uri(
@@ -21,7 +22,7 @@ class PairingInfo {
         queryParameters: {
           'h': hosts.join(','),
           'p': '$port',
-          't': token,
+          't': code,
           'n': name,
         },
       ).toString();
@@ -29,18 +30,18 @@ class PairingInfo {
   /// Returns null when [text] is not a valid pairing link.
   static PairingInfo? tryParse(String text) {
     final uri = Uri.tryParse(text.trim());
-    if (uri == null || uri.scheme != _scheme) return null;
+    if (uri == null || uri.scheme != _scheme || uri.host != 'pair') return null;
     final query = uri.queryParameters;
     final hosts =
         (query['h'] ?? '').split(',').where((h) => h.isNotEmpty).toList();
     final port = int.tryParse(query['p'] ?? '');
-    final token = query['t'] ?? '';
+    final code = query['t'] ?? '';
     if (hosts.isEmpty || port == null || port < 1 || port > 65535) return null;
-    if (token.isEmpty) return null;
+    if (code.isEmpty) return null;
     return PairingInfo(
       hosts: hosts,
       port: port,
-      token: token,
+      code: code,
       name: query['n'] ?? 'Device',
     );
   }

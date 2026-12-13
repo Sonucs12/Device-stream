@@ -1,58 +1,233 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:media_kit/media_kit.dart';
+import 'package:flutter/services.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../../client/remote_client.dart';
+import '../../controllers/player_controller.dart';
+import '../../core/media_types.dart';
 import '../../models/remote_entry.dart';
+import '../widgets/messages.dart';
+import '../widgets/player/player_controls.dart';
 
 /// Plays audio or video straight from the host, without saving it.
+///
+/// Keys: space play/pause, arrows seek and volume, F full screen, M mute,
+/// N/P next and previous, Esc leave.
 class PlayerScreen extends StatefulWidget {
-  const PlayerScreen({super.key, required this.client, required this.entry});
+  const PlayerScreen({
+    super.key,
+    required this.client,
+    required this.playlist,
+    required this.subtitleFiles,
+    required this.initialIndex,
+    required this.onDownload,
+  });
 
   final RemoteClient client;
-  final RemoteEntry entry;
+  final List<RemoteEntry> playlist;
+  final List<RemoteEntry> subtitleFiles;
+  final int initialIndex;
+  final Future<String> Function(RemoteClient, RemoteEntry) onDownload;
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
 class _PlayerScreenState extends State<PlayerScreen> {
-  late final Player _player = Player();
-  late final VideoController _video;
+  late final PlayerController _controller;
   late final StreamSubscription<String> _errors;
+  final _visible = ValueNotifier(true);
+  Timer? _hideTimer;
+  bool _fullscreen = false;
+  Offset _doubleTapAt = Offset.zero;
 
   @override
   void initState() {
     super.initState();
-    _video = VideoController(_player);
-    _errors = _player.stream.error.listen((message) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Playback problem: $message')),
-      );
-    });
-    _player.open(
-      Media(
-        widget.client.fileUri(widget.entry.path).toString(),
-        httpHeaders: widget.client.headers,
-      ),
+    _controller = PlayerController(
+      client: widget.client,
+      playlist: widget.playlist,
+      subtitleFiles: widget.subtitleFiles,
+      initialIndex: widget.initialIndex,
     );
+    _errors = _controller.player.stream.error.listen((message) {
+      if (mounted && !_controller.reconnecting.value) {
+        showMessage(context, 'Playback problem: $message');
+      }
+    });
+    _show();
   }
 
   @override
   void dispose() {
+    _hideTimer?.cancel();
     _errors.cancel();
-    _player.dispose();
+    _visible.dispose();
+    _controller.dispose();
+    if (_fullscreen) defaultExitNativeFullscreen();
     super.dispose();
+  }
+
+  /// Shows the controls and hides them again after a few quiet seconds.
+  void _show() {
+    _visible.value = true;
+    _hideTimer?.cancel();
+    _hideTimer = Timer(const Duration(seconds: 4), () {
+      if (_controller.player.state.playing &&
+          _controller.current.kind == MediaKind.video) {
+        _visible.value = false;
+      }
+    });
+  }
+
+  void _toggleControls() {
+    if (_visible.value) {
+      _hideTimer?.cancel();
+      _visible.value = false;
+    } else {
+      _show();
+    }
+  }
+
+  void _doubleTap() {
+    final left = _doubleTapAt.dx < MediaQuery.sizeOf(context).width / 2;
+    _controller.seekBy(Duration(seconds: left ? -10 : 10));
+  }
+
+  Future<void> _toggleFullscreen() async {
+    setState(() => _fullscreen = !_fullscreen);
+    await (_fullscreen
+        ? defaultEnterNativeFullscreen()
+        : defaultExitNativeFullscreen());
+  }
+
+  void _leave() => Navigator.of(context).maybePop();
+
+  Future<void> _download() async {
+    final message =
+        await widget.onDownload(widget.client, _controller.current);
+    if (mounted) showMessage(context, message);
+  }
+
+  Map<ShortcutActivator, VoidCallback> get _shortcuts {
+    void run(VoidCallback action) {
+      action();
+      _show();
+    }
+
+    final c = _controller;
+    return {
+      const SingleActivator(LogicalKeyboardKey.space): () =>
+          run(c.player.playOrPause),
+      const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+          run(() => c.seekBy(const Duration(seconds: -10))),
+      const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+          run(() => c.seekBy(const Duration(seconds: 10))),
+      const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+          run(() => c.changeVolume(5)),
+      const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+          run(() => c.changeVolume(-5)),
+      const SingleActivator(LogicalKeyboardKey.keyM): () => run(c.toggleMute),
+      const SingleActivator(LogicalKeyboardKey.keyN): () => run(c.next),
+      const SingleActivator(LogicalKeyboardKey.keyP): () => run(c.previous),
+      const SingleActivator(LogicalKeyboardKey.keyF): _toggleFullscreen,
+      const SingleActivator(LogicalKeyboardKey.escape): () =>
+          _fullscreen ? _toggleFullscreen() : _leave(),
+    };
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.entry.name)),
-      body: Video(controller: _video),
+      backgroundColor: Colors.black,
+      body: CallbackShortcuts(
+        bindings: _shortcuts,
+        child: Focus(
+          autofocus: true,
+          child: MouseRegion(
+            onHover: (_) => _show(),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _picture(),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _toggleControls,
+                  onDoubleTapDown: (d) => _doubleTapAt = d.localPosition,
+                  onDoubleTap: _doubleTap,
+                ),
+                ValueListenableBuilder(
+                  valueListenable: _controller.reconnecting,
+                  builder: (_, waiting, _) => waiting
+                      ? const IgnorePointer(child: _Reconnecting())
+                      : const SizedBox.shrink(),
+                ),
+                ValueListenableBuilder(
+                  valueListenable: _visible,
+                  builder: (_, visible, child) => IgnorePointer(
+                    ignoring: !visible,
+                    child: AnimatedOpacity(
+                      opacity: visible ? 1 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: child,
+                    ),
+                  ),
+                  // Keeps keyboard focus on the screen, not on a button.
+                  child: ExcludeFocus(
+                    child: Listener(
+                      onPointerDown: (_) => _show(),
+                      child: PlayerControls(
+                        controller: _controller,
+                        fullscreen: _fullscreen,
+                        onFullscreen: _toggleFullscreen,
+                        onBack: _leave,
+                        onDownload: _download,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _picture() => ValueListenableBuilder(
+        valueListenable: _controller.index,
+        builder: (_, _, _) {
+          if (_controller.current.kind == MediaKind.audio) {
+            return const Icon(Icons.album, size: 160, color: Colors.white24);
+          }
+          return ValueListenableBuilder(
+            valueListenable: _controller.fit,
+            builder: (_, fit, _) => Video(
+              controller: _controller.video,
+              controls: NoVideoControls,
+              fit: fit,
+            ),
+          );
+        },
+      );
+}
+
+class _Reconnecting extends StatelessWidget {
+  const _Reconnecting();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Align(
+      alignment: Alignment(0, -0.5),
+      child: Chip(
+        avatar: SizedBox.square(
+          dimension: 16,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+        label: Text('Reconnecting…'),
+      ),
     );
   }
 }

@@ -1,22 +1,44 @@
 """Applies the Android settings the app needs to a fresh `flutter create`."""
 import pathlib
 import re
+import shutil
+
+PERMISSIONS = [
+    ('INTERNET', ''),
+    ('ACCESS_NETWORK_STATE', ''),
+    ('ACCESS_WIFI_STATE', ''),
+    ('CHANGE_WIFI_MULTICAST_STATE', ''),
+    ('WAKE_LOCK', ''),
+    ('FOREGROUND_SERVICE', ''),
+    ('FOREGROUND_SERVICE_CONNECTED_DEVICE', ''),
+    ('POST_NOTIFICATIONS', ''),
+    ('MANAGE_EXTERNAL_STORAGE', ''),
+    ('READ_EXTERNAL_STORAGE', ' android:maxSdkVersion="29"'),
+    ('WRITE_EXTERNAL_STORAGE', ' android:maxSdkVersion="29"'),
+]
+SERVICE = (
+    '        <service android:name=".SharingService" android:exported="false" '
+    'android:foregroundServiceType="connectedDevice"/>\n'
+)
 
 manifest = pathlib.Path('android/app/src/main/AndroidManifest.xml')
 text = manifest.read_text(encoding='utf-8')
 if 'MANAGE_EXTERNAL_STORAGE' not in text:
     permissions = ''.join(
         f'    <uses-permission android:name="android.permission.{name}"{extra}/>\n'
-        for name, extra in [
-            ('INTERNET', ''),
-            ('MANAGE_EXTERNAL_STORAGE', ''),
-            ('READ_EXTERNAL_STORAGE', ' android:maxSdkVersion="29"'),
-            ('WRITE_EXTERNAL_STORAGE', ' android:maxSdkVersion="29"'),
-        ]
+        for name, extra in PERMISSIONS
     )
     text = text.replace('<application', permissions + '    <application android:requestLegacyExternalStorage="true"', 1)
+    text = text.replace('</application>', SERVICE + '    </application>', 1)
     text = re.sub(r'android:label="[^"]*"', 'android:label="DeviceStream"', text, count=1)
     manifest.write_text(text, encoding='utf-8')
+
+# The native code: background service, notification and Wi-Fi routing.
+kotlin = pathlib.Path('android/app/src/main/kotlin/com/example/device_stream')
+if not (kotlin / 'MainActivity.kt').exists():
+    raise SystemExit('MainActivity.kt is not where expected')
+for source in pathlib.Path('tool/android').glob('*.kt'):
+    shutil.copy(source, kotlin / source.name)
 
 gradle = pathlib.Path('android/app/build.gradle.kts')
 text = gradle.read_text(encoding='utf-8')

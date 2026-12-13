@@ -1,22 +1,35 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
-import '../../client/pairing_requests.dart';
 import '../../client/remote_client.dart';
+import '../../controllers/host_controller.dart';
+import '../../controllers/settings_controller.dart';
 import '../../controllers/transfer_controller.dart';
 import '../../models/nearby_device.dart';
 import '../../models/pairing_info.dart';
-import '../../services/device_name.dart';
+import '../../models/receive_info.dart';
 import '../widgets/nearby_list.dart';
+import '../widgets/messages.dart';
+import '../widgets/options_sheet.dart';
+import '../widgets/page_body.dart';
 import '../widgets/receive_dialog.dart';
+import '../widgets/section_card.dart';
 import 'browser_screen.dart';
 import 'scan_screen.dart';
 
 class ConnectScreen extends StatefulWidget {
-  const ConnectScreen({super.key, required this.transfers});
+  const ConnectScreen({
+    super.key,
+    required this.transfers,
+    required this.settings,
+    required this.host,
+  });
 
   final TransferController transfers;
+  final SettingsController settings;
+  final HostController host;
 
   @override
   State<ConnectScreen> createState() => _ConnectScreenState();
@@ -33,47 +46,88 @@ class _ConnectScreenState extends State<ConnectScreen> {
     super.dispose();
   }
 
+  String get _myName => widget.settings.value.deviceName;
+
+  /// One scanner for both kinds of code: watch another device, or send this
+  /// phone's files to a computer that is showing a code.
   Future<void> _scan() async {
     final value = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => ScanScreen(
-          accepts: (v) => PairingInfo.tryParse(v) != null,
+          accepts: (v) =>
+              PairingInfo.tryParse(v) != null ||
+              ReceiveInfo.tryParse(v) != null,
         ),
       ),
     );
     if (value == null || !mounted) return;
-    _link.text = value;
-    await _connect();
+    final receiver = ReceiveInfo.tryParse(value);
+    if (receiver != null) {
+      await _sendMyFiles(receiver);
+    } else {
+      _link.text = value;
+      await _connect();
+    }
+  }
+
+  Future<void> _sendMyFiles(ReceiveInfo receiver) async {
+    final host = widget.host;
+    if (!host.isSharing) {
+      final everything = await showOptions<bool>(
+        context,
+        title: 'What should the computer see?',
+        options: const [
+          Option(false, 'One folder', icon: Icons.folder),
+          Option(
+            true,
+            'All phone files (view and download only)',
+            icon: Icons.phone_android,
+          ),
+        ],
+      );
+      if (everything == null) return;
+      await host.start(
+        everything
+            ? () async => '/storage/emulated/0'
+            : FilePicker.getDirectoryPath,
+      );
+    }
+    final message = host.isSharing
+        ? await host.sendTo(receiver)
+        : host.error ?? 'Sharing was not started.';
+    if (mounted) showMessage(context, message);
   }
 
   Future<void> _connect() async {
-    final pairing = PairingInfo.tryParse(_link.text);
-    if (pairing == null) {
+    final invite = PairingInfo.tryParse(_link.text);
+    if (invite == null) {
       setState(() => _error = 'That is not a valid pairing link.');
       return;
     }
-    await _open(() async => pairing);
+    await _open(() => RemoteClient.join(invite, _myName));
   }
 
   Future<void> _openNearby(NearbyDevice device) =>
-      _open(() => requestAccess(device, deviceName()));
+      _open(() => RemoteClient.request(device, _myName));
 
   Future<void> _showReceiveCode() async {
-    final pairing = await showDialog<PairingInfo>(
+    final invite = await showDialog<PairingInfo>(
       context: context,
       builder: (_) => const ReceiveDialog(),
     );
-    if (pairing != null && mounted) await _open(() async => pairing);
+    if (invite != null && mounted) {
+      await _open(() => RemoteClient.join(invite, _myName));
+    }
   }
 
-  Future<void> _open(Future<PairingInfo> Function() pair) async {
+  Future<void> _open(Future<RemoteClient> Function() connect) async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final client = await RemoteClient.connect(await pair());
+      final client = await connect();
       if (!mounted) {
         client.close();
         return;
@@ -99,46 +153,49 @@ class _ConnectScreenState extends State<ConnectScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Column(
-            spacing: 16,
-            children: [
-              NearbyList(onSelected: _openNearby),
-              if (_busy)
-                const Text('Connecting… Press Allow on the other device.'),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _showReceiveCode,
-                icon: const Icon(Icons.qr_code_2),
-                label: const Text('Show QR for a phone to scan'),
-              ),
-              if (Platform.isAndroid)
-                FilledButton.icon(
-                  onPressed: _busy ? null : _scan,
-                  icon: const Icon(Icons.qr_code_scanner),
-                  label: const Text('Scan QR code'),
-                ),
-              TextField(
-                controller: _link,
-                decoration: InputDecoration(
-                  labelText: 'Pairing link',
-                  border: const OutlineInputBorder(),
-                  errorText: _error,
-                  errorMaxLines: 3,
-                ),
-                onSubmitted: (_) => _connect(),
-              ),
-              FilledButton(
-                onPressed: _busy ? null : _connect,
-                child: Text(_busy ? 'Connecting…' : 'Connect'),
-              ),
-            ],
+    return PageBody(
+      title: 'Connect',
+      subtitle: 'Watch files from another device.',
+      children: [
+        if (_busy)
+          const Text('Connecting… If asked, press Allow on the other device.'),
+        if (_error != null)
+          Text(
+            _error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
+        SectionCard(
+          icon: Icons.radar,
+          title: 'Nearby devices',
+          children: [NearbyList(onSelected: _openNearby)],
         ),
-      ),
+        SectionCard(
+          icon: Icons.qr_code_2,
+          title: 'Pair with a code',
+          children: [
+            if (Platform.isAndroid)
+              FilledButton.icon(
+                onPressed: _busy ? null : _scan,
+                icon: const Icon(Icons.qr_code_scanner),
+                label: const Text('Scan QR code'),
+              ),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _showReceiveCode,
+              icon: const Icon(Icons.qr_code_2),
+              label: const Text('Show QR for a phone to scan'),
+            ),
+            TextField(
+              controller: _link,
+              decoration: const InputDecoration(labelText: 'Pairing link'),
+              onSubmitted: (_) => _connect(),
+            ),
+            FilledButton.tonal(
+              onPressed: _busy ? null : _connect,
+              child: const Text('Connect with link'),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

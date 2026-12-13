@@ -4,37 +4,58 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../core/media_types.dart';
-import '../core/random_token.dart';
+import '../core/network_rules.dart';
 import '../models/remote_entry.dart';
 import 'byte_range.dart';
+import 'failure_limiter.dart';
 import 'path_guard.dart';
+import 'session_registry.dart';
 
-/// Read-only HTTP server for one shared folder.
+typedef Approve = Future<bool> Function(String name, String address);
+
+/// Read-only HTTP server for one shared folder. It has no operation that
+/// creates, changes or deletes files.
 ///
-/// Every request except `/pair` needs the session token, and `/pair` hands the
-/// token out only after [approve] says yes.
-/// Traffic is not encrypted, so it is
-/// meant for a trusted local network only.
+/// Only local (and optionally VPN) addresses are answered, and every device
+/// has its own token that can be removed. Traffic is not encrypted.
 class HostServer {
-  HostServer._(this._server, this._guard, this.token, this.approve) {
+  HostServer._(
+    this._server,
+    this._guard,
+    this.registry,
+    this._approve,
+    this._allowVpn,
+  ) {
     _server.listen(_handle);
   }
 
   final HttpServer _server;
   final PathGuard _guard;
-  final String token;
-  final Future<bool> Function(String name, String address)? approve;
+  final SessionRegistry registry;
+  final Approve? _approve;
+  final bool _allowVpn;
+  final _limiter = FailureLimiter();
   bool _asking = false;
 
   int get port => _server.port;
 
   static Future<HostServer> start(
     String folder, {
-    Future<bool> Function(String name, String address)? approve,
+    Approve? approve,
+    void Function()? onDevicesChanged,
+    int port = 0,
+    bool allowVpn = false,
   }) async {
     final guard = await PathGuard.create(folder);
-    final server = await HttpServer.bind(InternetAddress.anyIPv4, 0);
-    return HostServer._(server, guard, randomToken(), approve);
+    final server = await HttpServer.bind(InternetAddress.anyIPv4, port);
+    server.idleTimeout = const Duration(seconds: 30);
+    return HostServer._(
+      server,
+      guard,
+      SessionRegistry(onDevicesChanged ?? () {}),
+      approve,
+      allowVpn,
+    );
   }
 
   Future<void> stop() => _server.close(force: true);
@@ -42,38 +63,86 @@ class HostServer {
   Future<void> _handle(HttpRequest request) async {
     final response = request.response;
     try {
-      final auth = request.headers.value(HttpHeaders.authorizationHeader);
-      if (request.method == 'POST' && request.uri.path == '/pair') {
-        await _pair(request);
-      } else if (auth != 'Bearer $token') {
-        response.statusCode = HttpStatus.unauthorized;
-      } else if (request.method != 'GET' && request.method != 'HEAD') {
-        response.statusCode = HttpStatus.methodNotAllowed;
-      } else {
-        final path = request.uri.queryParameters['path'] ?? '';
-        switch (request.uri.path) {
-          case '/ping':
-            response.write('ok');
-          case '/list':
-            await _list(request, path);
-          case '/file':
-            await _file(request, path);
-          default:
-            response.statusCode = HttpStatus.notFound;
-        }
-      }
+      await _route(request);
       await response.close();
     } catch (_) {
-      // The viewer closed the connection (normal when seeking) or the file
-      // became unreadable. Drop this response and keep serving.
+      // The viewer closed the connection (normal when seeking), was removed,
+      // or a file became unreadable. Drop this response and keep serving.
       try {
         await response.close();
       } catch (_) {}
     }
   }
 
-  Future<void> _pair(HttpRequest request) async {
-    final ask = approve;
+  Future<void> _route(HttpRequest request) async {
+    final response = request.response;
+    final address = request.connectionInfo?.remoteAddress.address ?? '';
+    response.headers.set('X-Content-Type-Options', 'nosniff');
+    response.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
+
+    if (!isAllowedAddress(address, allowVpn: _allowVpn)) {
+      response.statusCode = HttpStatus.forbidden;
+      return;
+    }
+    if (_limiter.isBlocked(address)) {
+      response.statusCode = HttpStatus.tooManyRequests;
+      return;
+    }
+
+    final path = request.uri.path;
+    final auth = request.headers.value(HttpHeaders.authorizationHeader) ?? '';
+
+    if (request.method == 'POST' && path == '/join') {
+      if (registry.isInvite(auth.replaceFirst('Invite ', ''))) {
+        _grant(request, address);
+      } else {
+        _limiter.fail(address);
+        response.statusCode = HttpStatus.unauthorized;
+      }
+      return;
+    }
+    if (request.method == 'POST' && path == '/pair') {
+      await _pair(request, address);
+      return;
+    }
+
+    final session = registry.find(auth.replaceFirst('Bearer ', ''));
+    if (session == null) {
+      _limiter.fail(address);
+      response.statusCode = HttpStatus.unauthorized;
+      return;
+    }
+    if (request.method != 'GET' && request.method != 'HEAD') {
+      response.statusCode = HttpStatus.methodNotAllowed;
+      return;
+    }
+    session.lastSeen = DateTime.now();
+    final target = request.uri.queryParameters['path'] ?? '';
+    switch (path) {
+      case '/ping':
+        response.write('ok');
+      case '/list':
+        await _list(request, target);
+      case '/file':
+        await _file(request, target, session);
+      default:
+        response.statusCode = HttpStatus.notFound;
+    }
+  }
+
+  void _grant(HttpRequest request, String address) {
+    var name = request.uri.queryParameters['name'] ?? 'Unknown device';
+    if (name.length > 40) name = name.substring(0, 40);
+    final session = registry.add(name, address);
+    if (session == null) {
+      request.response.statusCode = HttpStatus.serviceUnavailable;
+    } else {
+      request.response.write(session.token);
+    }
+  }
+
+  Future<void> _pair(HttpRequest request, String address) async {
+    final ask = _approve;
     // One question at a time, so nobody can flood the screen with dialogs.
     if (ask == null || _asking) {
       request.response.statusCode = HttpStatus.forbidden;
@@ -83,10 +152,10 @@ class HostServer {
     try {
       var name = request.uri.queryParameters['name'] ?? 'Unknown device';
       if (name.length > 40) name = name.substring(0, 40);
-      final address = request.connectionInfo?.remoteAddress.address ?? '';
       if (await ask(name, address)) {
-        request.response.write(token);
+        _grant(request, address);
       } else {
+        _limiter.fail(address);
         request.response.statusCode = HttpStatus.forbidden;
       }
     } finally {
@@ -102,19 +171,25 @@ class HostServer {
     }
 
     final entries = <RemoteEntry>[];
-    await for (final item in Directory(real).list(followLinks: false)) {
-      final name = p.basename(item.path);
-      if (name.startsWith('.') || item is Link) continue;
-      final stat = await item.stat();
-      entries.add(
-        RemoteEntry(
-          name: name,
-          path: path.isEmpty ? name : '$path/$name',
-          isDirectory: item is Directory,
-          size: item is Directory ? 0 : stat.size,
-          modified: stat.modified.millisecondsSinceEpoch,
-        ),
-      );
+    try {
+      await for (final item in Directory(real).list(followLinks: false)) {
+        final name = p.basename(item.path);
+        if (name.startsWith('.') || item is Link) continue;
+        final stat = await item.stat();
+        entries.add(
+          RemoteEntry(
+            name: name,
+            path: path.isEmpty ? name : '$path/$name',
+            isDirectory: item is Directory,
+            size: item is Directory ? 0 : stat.size,
+            modified: stat.modified.millisecondsSinceEpoch,
+          ),
+        );
+      }
+    } on FileSystemException {
+      // Android protects some folders, such as Android/data.
+      request.response.statusCode = HttpStatus.forbidden;
+      return;
     }
     entries.sort((a, b) {
       if (a.isDirectory != b.isDirectory) return a.isDirectory ? -1 : 1;
@@ -125,7 +200,11 @@ class HostServer {
     request.response.write(jsonEncode([for (final e in entries) e.toJson()]));
   }
 
-  Future<void> _file(HttpRequest request, String path) async {
+  Future<void> _file(
+    HttpRequest request,
+    String path,
+    ClientSession session,
+  ) async {
     final response = request.response;
     final real = await _guard.resolve(path);
     if (real == null || !await File(real).exists()) {
@@ -157,10 +236,24 @@ class HostServer {
     }
     response.contentLength = range?.length ?? length;
 
-    if (request.method == 'GET' && length > 0) {
+    if (request.method != 'GET' || length == 0) return;
+    session.streams++;
+    try {
       await response.addStream(
-        file.openRead(range?.start ?? 0, range == null ? length : range.end + 1),
+        file
+            .openRead(
+          range?.start ?? 0,
+          range == null ? length : range.end + 1,
+        )
+            .map((chunk) {
+          // Removing a device also stops what it is already receiving.
+          if (session.revoked) throw const HttpException('removed');
+          session.lastSeen = DateTime.now();
+          return chunk;
+        }),
       );
+    } finally {
+      session.streams--;
     }
   }
 }

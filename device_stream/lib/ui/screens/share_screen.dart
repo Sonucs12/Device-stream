@@ -7,6 +7,9 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../controllers/host_controller.dart';
 import '../../models/receive_info.dart';
+import '../widgets/messages.dart';
+import '../widgets/page_body.dart';
+import '../widgets/section_card.dart';
 import 'scan_screen.dart';
 
 class ShareScreen extends StatelessWidget {
@@ -14,12 +17,34 @@ class ShareScreen extends StatelessWidget {
 
   final HostController host;
 
+  Future<void> _shareEverything(BuildContext context) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Share all phone files?'),
+        content: const Text(
+          'Connected devices will be able to view and download every file on '
+          'this phone, including private ones. They cannot change or delete '
+          'anything.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Share all'),
+          ),
+        ],
+      ),
+    );
+    if (yes == true) await host.start(() async => '/storage/emulated/0');
+  }
+
   Future<void> _copy(BuildContext context, String link) async {
     await Clipboard.setData(ClipboardData(text: link));
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Pairing link copied.')),
-    );
+    if (context.mounted) showMessage(context, 'Pairing link copied.');
   }
 
   Future<void> _scanReceiver(BuildContext context) async {
@@ -32,10 +57,7 @@ class ShareScreen extends StatelessWidget {
     );
     if (value == null) return;
     final message = await host.sendTo(ReceiveInfo.tryParse(value)!);
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    if (context.mounted) showMessage(context, message);
   }
 
   @override
@@ -44,75 +66,83 @@ class ShareScreen extends StatelessWidget {
       listenable: host,
       builder: (context, _) {
         final pairing = host.pairing;
-        return Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 16,
-              children: [
-                if (pairing == null)
-                  const Text(
-                    'Choose a folder to share with your other devices.',
-                    textAlign: TextAlign.center,
-                  )
-                else ...[
-                  QrImageView(
-                    data: pairing.encode(),
-                    size: 240,
-                    backgroundColor: Colors.white,
+        return PageBody(
+          title: 'Share',
+          subtitle: 'Others can watch and download. They can never change or '
+              'delete your files.',
+          children: [
+            if (host.error != null)
+              Text(
+                host.error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            if (pairing == null) _chooser(context) else ...[
+              SectionCard(
+                icon: Icons.folder_shared,
+                title: 'Sharing now',
+                children: [
+                  Text(host.folder ?? ''),
+                  FilledButton.tonalIcon(
+                    onPressed: host.stop,
+                    icon: const Icon(Icons.stop),
+                    label: const Text('Stop sharing'),
                   ),
-                  Text('Sharing ${host.folder}', textAlign: TextAlign.center),
-                  const Text(
-                    'Scan this code on the other device, or copy the link.\n'
-                    'Anyone with it can view and download this folder.',
-                    textAlign: TextAlign.center,
-                  ),
-                  if (Platform.isAndroid)
-                    FilledButton.icon(
-                      onPressed: () => _scanReceiver(context),
-                      icon: const Icon(Icons.qr_code_scanner),
-                      label: const Text('Scan laptop QR code'),
+                ],
+              ),
+              SectionCard(
+                icon: Icons.qr_code,
+                title: 'Invite a device',
+                children: [
+                  Center(
+                    child: QrImageView(
+                      data: pairing.encode(),
+                      size: 220,
+                      backgroundColor: Colors.white,
                     ),
+                  ),
+                  const Text(
+                    'Anyone with this code or link can view the shared files. '
+                    'Remove devices from the Devices page.',
+                    textAlign: TextAlign.center,
+                  ),
                   OutlinedButton.icon(
                     onPressed: () => _copy(context, pairing.encode()),
                     icon: const Icon(Icons.copy),
                     label: const Text('Copy link'),
                   ),
-                ],
-                if (host.error != null)
-                  Text(
-                    host.error!,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                  if (Platform.isAndroid)
+                    OutlinedButton.icon(
+                      onPressed: () => _scanReceiver(context),
+                      icon: const Icon(Icons.qr_code_scanner),
+                      label: const Text('Scan laptop QR code'),
                     ),
-                  ),
-                FilledButton.icon(
-                  onPressed: host.busy
-                      ? null
-                      : host.isSharing
-                          ? host.stop
-                          : () => host.start(FilePicker.getDirectoryPath),
-                  icon: Icon(host.isSharing ? Icons.stop : Icons.folder_open),
-                  label: Text(
-                    host.isSharing ? 'Stop sharing' : 'Choose folder',
-                  ),
-                ),
-                // Android's folder picker does not allow the storage root.
-                if (Platform.isAndroid && !host.isSharing)
-                  OutlinedButton.icon(
-                    onPressed: host.busy
-                        ? null
-                        : () => host.start(() async => '/storage/emulated/0'),
-                    icon: const Icon(Icons.phone_android),
-                    label: const Text('Share all phone files'),
-                  ),
-              ],
-            ),
-          ),
+                ],
+              ),
+            ],
+          ],
         );
       },
     );
   }
+
+  Widget _chooser(BuildContext context) => SectionCard(
+        icon: Icons.folder_open,
+        title: 'Choose what to share',
+        children: [
+          FilledButton.icon(
+            onPressed: host.busy
+                ? null
+                : () => host.start(FilePicker.getDirectoryPath),
+            icon: const Icon(Icons.folder),
+            label: const Text('Choose a folder'),
+          ),
+          // Android's folder picker does not allow the storage root.
+          if (Platform.isAndroid)
+            OutlinedButton.icon(
+              onPressed: host.busy ? null : () => _shareEverything(context),
+              icon: const Icon(Icons.phone_android),
+              label: const Text('Share all phone files'),
+            ),
+        ],
+      );
 }

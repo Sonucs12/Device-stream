@@ -1,0 +1,158 @@
+import 'package:flutter/material.dart';
+
+import '../../controllers/settings_controller.dart';
+import '../../services/network_service.dart';
+import '../widgets/messages.dart';
+import '../widgets/page_body.dart';
+import '../widgets/section_card.dart';
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key, required this.settings});
+
+  final SettingsController settings;
+
+  Future<void> _edit(
+    BuildContext context, {
+    required String title,
+    required String initial,
+    required void Function(String) onSave,
+  }) async {
+    var text = initial;
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: TextFormField(
+          initialValue: initial,
+          autofocus: true,
+          onChanged: (v) => text = v,
+          onFieldSubmitted: (v) => Navigator.pop(context, v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, text),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (result != null) onSave(result.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: settings,
+      builder: (context, _) {
+        final value = settings.value;
+        return PageBody(
+          title: 'Settings',
+          subtitle: 'Network changes apply the next time you start sharing.',
+          children: [
+            SectionCard(
+              icon: Icons.wifi,
+              title: 'Network',
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Device name'),
+                  subtitle: Text(value.deviceName),
+                  trailing: const Icon(Icons.edit),
+                  onTap: () => _edit(
+                    context,
+                    title: 'Device name',
+                    initial: value.deviceName,
+                    onSave: (name) {
+                      if (name.isEmpty) return;
+                      settings.update(value.copyWith(deviceName: name));
+                    },
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Show in Nearby devices'),
+                  value: value.discoverable,
+                  onChanged: (on) =>
+                      settings.update(value.copyWith(discoverable: on)),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Port'),
+                  subtitle: Text(
+                    value.port == 0 ? 'Automatic' : '${value.port}',
+                  ),
+                  trailing: const Icon(Icons.edit),
+                  onTap: () => _edit(
+                    context,
+                    title: 'Port (0 = automatic)',
+                    initial: '${value.port}',
+                    onSave: (text) {
+                      final port = int.tryParse(text);
+                      final valid = port == 0 ||
+                          (port != null && port >= 1024 && port <= 65535);
+                      if (!valid) {
+                        showMessage(context, 'Use 0 or 1024 to 65535.');
+                        return;
+                      }
+                      settings.update(value.copyWith(port: port));
+                    },
+                  ),
+                ),
+              ],
+            ),
+            SectionCard(
+              icon: Icons.public,
+              title: 'Stream over the internet',
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Allow VPN connections'),
+                  subtitle: const Text(
+                    'For use away from home with a VPN such as Tailscale.',
+                  ),
+                  value: value.allowVpn,
+                  onChanged: (on) =>
+                      settings.update(value.copyWith(allowVpn: on)),
+                ),
+                const Text(
+                  '1. Install Tailscale on both devices and sign in to the '
+                  'same account.\n'
+                  '2. Turn this on and start sharing.\n'
+                  '3. Send the pairing link to the other device and paste it '
+                  'in Connect.\n'
+                  'This uses internet data, including mobile data.',
+                ),
+                FutureBuilder<List<String>>(
+                  future: localAddresses(allowVpn: value.allowVpn),
+                  builder: (_, snapshot) => Text(
+                    'Your addresses: ${snapshot.data?.join(', ') ?? '…'}',
+                  ),
+                ),
+              ],
+            ),
+            SectionCard(
+              icon: Icons.palette,
+              title: 'Appearance',
+              children: [
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'system', label: Text('System')),
+                    ButtonSegment(value: 'light', label: Text('Light')),
+                    ButtonSegment(value: 'dark', label: Text('Dark')),
+                  ],
+                  selected: {value.theme},
+                  onSelectionChanged: (s) =>
+                      settings.update(value.copyWith(theme: s.first)),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+}

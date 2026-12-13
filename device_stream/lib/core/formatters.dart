@@ -8,3 +8,9 @@ String formatBytes(int bytes) {
   }
   return '${value.toStringAsFixed(unit == 0 ? 0 : 1)} ${units[unit]}';
 }
+
+String formatDuration(Duration d) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  final time = '${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}';
+  return d.inHours > 0 ? '${d.inHours}:$time' : time;
+}

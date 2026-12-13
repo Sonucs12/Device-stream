@@ -26,6 +26,9 @@ const _types = <String, String>{
 String mimeTypeFor(String name) =>
     _types[p.extension(name).toLowerCase()] ?? 'application/octet-stream';
 
+bool isSubtitle(String name) => const {'.srt', '.vtt', '.ass', '.ssa'}
+    .contains(p.extension(name).toLowerCase());
+
 MediaKind mediaKindFor(String name) {
   final type = mimeTypeFor(name);
   if (type.startsWith('video/')) return MediaKind.video;

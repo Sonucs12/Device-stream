@@ -2,15 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../client/pairing_requests.dart';
+import '../client/offer_sender.dart';
 import '../client/remote_client.dart';
 import '../host/host_server.dart';
+import '../host/session_registry.dart';
 import '../models/pairing_info.dart';
 import '../models/receive_info.dart';
-import '../services/device_name.dart';
+import '../services/android_bridge.dart';
 import '../services/discovery_service.dart';
 import '../services/network_service.dart';
 import '../services/storage_service.dart';
+import 'settings_controller.dart';
 
 /// A nearby device waiting for this user to press Allow or Deny.
 class PairRequest {
@@ -29,26 +31,45 @@ class PairRequest {
 
 /// Starts and stops sharing. Sharing continues while other screens are open.
 class HostController extends ChangeNotifier {
+  HostController(this.settings) {
+    AndroidBridge.onStopRequested(stop);
+  }
+
+  final SettingsController settings;
+
   HostServer? _server;
   DiscoveryResponder? _responder;
-
-  /// Separate from [notifyListeners] so a request does not rebuild screens.
-  final pairRequest = ValueNotifier<PairRequest?>(null);
+  Timer? _addressTimer;
+  List<String> _addresses = const [];
+  String _name = '';
   bool _disposed = false;
 
-  PairingInfo? pairing;
+  /// Separate from [notifyListeners] so these do not rebuild other screens.
+  final pairRequest = ValueNotifier<PairRequest?>(null);
+  final devices = ValueNotifier<List<ClientSession>>(const []);
+
   String? folder;
   String? error;
   bool busy = false;
 
-  bool get isSharing => pairing != null;
+  bool get isSharing => _server != null;
+
+  PairingInfo? get pairing {
+    final server = _server;
+    if (server == null) return null;
+    return PairingInfo(
+      hosts: _addresses,
+      port: server.port,
+      code: server.registry.inviteCode,
+      name: _name,
+    );
+  }
 
   Future<void> start(Future<String?> Function() pickFolder) async {
     if (busy) return;
     busy = true;
     error = null;
     _notify();
-    HostServer? server;
     try {
       if (!await ensureStorageAccess()) {
         error = 'Storage permission is needed to share files.';
@@ -56,38 +77,45 @@ class HostController extends ChangeNotifier {
       }
       final picked = await pickFolder();
       if (picked == null) return;
-      final addresses = await localAddresses();
+      final options = settings.value;
+      final addresses = await localAddresses(allowVpn: options.allowVpn);
       if (addresses.isEmpty) {
-        error = 'Connect to Wi-Fi first.';
+        error = 'Connect to Wi-Fi or turn on your hotspot first.';
         return;
       }
-      server = await HostServer.start(picked, approve: _approve);
+      await _shutDown();
+      final server = await HostServer.start(
+        picked,
+        approve: _approve,
+        onDevicesChanged: _onDevicesChanged,
+        port: options.port,
+        allowVpn: options.allowVpn,
+      );
       if (_disposed) {
         await server.stop();
         return;
       }
-      await _server?.stop();
       _server = server;
+      _addresses = addresses;
+      _name = options.deviceName;
       folder = picked;
-      pairing = PairingInfo(
-        hosts: addresses,
-        port: server.port,
-        token: server.token,
-        name: deviceName(),
+      await AndroidBridge.startSharing(picked);
+      _addressTimer = Timer.periodic(
+        const Duration(seconds: 5),
+        (_) => _refreshAddresses(),
       );
-      _responder?.stop();
-      _responder = null;
-      try {
-        _responder = await DiscoveryResponder.start(
-          name: deviceName(),
-          serverPort: server.port,
-        );
-      } catch (_) {
-        // QR code and link still work without discovery.
-        error = 'Nearby discovery is unavailable. Use the QR code.';
+      if (options.discoverable) {
+        try {
+          _responder = await DiscoveryResponder.start(
+            name: _name,
+            serverPort: server.port,
+          );
+        } catch (_) {
+          // QR code and link still work without discovery.
+          error = 'Nearby discovery is unavailable. Use the QR code.';
+        }
       }
     } catch (e) {
-      await server?.stop();
       error = 'Could not start sharing: $e';
     } finally {
       busy = false;
@@ -95,16 +123,12 @@ class HostController extends ChangeNotifier {
     }
   }
 
-  Future<bool> _approve(String name, String address) async {
-    final request = PairRequest(name, address);
-    pairRequest.value = request;
-    final allow = await request.answer.timeout(
-      const Duration(seconds: 30),
-      onTimeout: () => false,
-    );
-    request.reply(false);
-    if (!_disposed) pairRequest.value = null;
-    return allow;
+  /// Takes away one device's access and replaces the QR code.
+  void remove(ClientSession session) => _server?.registry.revoke(session);
+
+  Future<void> stop() async {
+    await _shutDown();
+    _notify();
   }
 
   /// Sends the current share to a device showing a receive code.
@@ -119,14 +143,43 @@ class HostController extends ChangeNotifier {
     }
   }
 
-  Future<void> stop() async {
+  /// The QR code must follow when Wi-Fi or hotspot gives a new address.
+  Future<void> _refreshAddresses() async {
+    final found = await localAddresses(allowVpn: settings.value.allowVpn);
+    if (_server == null || found.isEmpty || listEquals(found, _addresses)) {
+      return;
+    }
+    _addresses = found;
+    _notify();
+  }
+
+  Future<void> _shutDown() async {
+    _addressTimer?.cancel();
+    if (_server != null) await AndroidBridge.stopSharing();
     _responder?.stop();
     _responder = null;
     await _server?.stop();
     _server = null;
-    pairing = null;
     folder = null;
+    if (!_disposed) devices.value = const [];
+  }
+
+  void _onDevicesChanged() {
+    if (_disposed) return;
+    devices.value = _server?.registry.sessions ?? const [];
     _notify();
+  }
+
+  Future<bool> _approve(String name, String address) async {
+    final request = PairRequest(name, address);
+    pairRequest.value = request;
+    final allow = await request.answer.timeout(
+      const Duration(seconds: 30),
+      onTimeout: () => false,
+    );
+    request.reply(false);
+    if (!_disposed) pairRequest.value = null;
+    return allow;
   }
 
   void _notify() {
@@ -136,9 +189,12 @@ class HostController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _addressTimer?.cancel();
+    AndroidBridge.stopSharing();
     _responder?.stop();
     _server?.stop();
     pairRequest.dispose();
+    devices.dispose();
     super.dispose();
   }
 }

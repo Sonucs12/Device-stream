@@ -1,8 +1,10 @@
 import 'dart:io';
 
 import 'package:device_stream/client/file_download.dart';
-import 'package:device_stream/client/pairing_requests.dart';
+import 'package:device_stream/client/offer_sender.dart';
 import 'package:device_stream/client/remote_client.dart';
+import 'package:device_stream/core/network_rules.dart';
+import 'package:device_stream/core/safe_name.dart';
 import 'package:device_stream/host/byte_range.dart';
 import 'package:device_stream/host/host_server.dart';
 import 'package:device_stream/host/offer_receiver.dart';
@@ -23,13 +25,14 @@ void main() {
     await File(p.join(shared.path, 'a.mp4')).writeAsString('0123456789');
     await File(p.join(temp.path, 'secret.txt')).writeAsString('private');
     server = await HostServer.start(shared.path);
-    client = await RemoteClient.connect(
+    client = await RemoteClient.join(
       PairingInfo(
         hosts: const ['127.0.0.1'],
         port: server.port,
-        token: server.token,
+        code: server.registry.inviteCode,
         name: 'test',
       ),
+      'viewer',
     );
   });
 
@@ -88,7 +91,7 @@ void main() {
     expect(p.basename(second), 'a (1).mp4');
   });
 
-  test('gives the token only when the user allows it', () async {
+  test('gives access only when the user allows it', () async {
     for (final allow in [true, false]) {
       final host = await HostServer.start(
         shared.path,
@@ -96,9 +99,11 @@ void main() {
       );
       final device =
           NearbyDevice(address: '127.0.0.1', port: host.port, name: 'phone');
-      final result = requestAccess(device, 'laptop');
+      final result = RemoteClient.request(device, 'laptop');
       if (allow) {
-        expect((await result).token, host.token);
+        final viewer = await result;
+        expect(await viewer.list(''), hasLength(1));
+        viewer.close();
       } else {
         await expectLater(result, throwsA(isA<RemoteException>()));
       }
@@ -106,16 +111,40 @@ void main() {
     }
   });
 
+  test('a removed device loses access and the code changes', () async {
+    final oldCode = server.registry.inviteCode;
+    server.registry.revoke(server.registry.sessions.single);
+    await expectLater(
+      client.list(''),
+      throwsA(
+        isA<RemoteException>().having((e) => e.accessRemoved, 'removed', true),
+      ),
+    );
+    expect(server.registry.inviteCode, isNot(oldCode));
+  });
+
+  test('allows only local and VPN addresses', () {
+    expect(isAllowedAddress('192.168.1.4', allowVpn: false), isTrue);
+    expect(isAllowedAddress('8.8.8.8', allowVpn: true), isFalse);
+    expect(isAllowedAddress('100.90.1.2', allowVpn: false), isFalse);
+    expect(isAllowedAddress('100.90.1.2', allowVpn: true), isTrue);
+  });
+
+  test('cleans file names from other devices', () {
+    expect(safeFileName('../../a.txt'), '.._.._a.txt');
+    expect(safeFileName('..'), 'file');
+  });
+
   test('receives a share sent after scanning', () async {
     final receiver = await OfferReceiver.start();
     const share = PairingInfo(
       hosts: ['192.168.1.5'],
       port: 4000,
-      token: 'abc',
+      code: 'abc',
       name: 'phone',
     );
     await sendOffer(receiver.info(const ['127.0.0.1']), share);
-    expect((await receiver.offer).token, 'abc');
+    expect((await receiver.offer).code, 'abc');
     await receiver.stop();
   });
 
@@ -123,12 +152,12 @@ void main() {
     const info = PairingInfo(
       hosts: ['192.168.1.5', '10.0.0.2'],
       port: 4000,
-      token: 'abc=',
+      code: 'abc=',
       name: 'My PC',
     );
     final parsed = PairingInfo.tryParse(info.encode())!;
     expect(parsed.hosts, info.hosts);
-    expect(parsed.token, info.token);
+    expect(parsed.code, info.code);
     expect(parsed.name, info.name);
     expect(PairingInfo.tryParse('https://example.com'), isNull);
   });

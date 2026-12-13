@@ -76,10 +76,15 @@ class TransferController extends ChangeNotifier {
     final directory = await downloadDirectory();
     final uri = client.fileUri(entry.path);
 
-    final exists = _items.any(
+    final busy = _items.any(
+      (t) => t.source == uri && t.status == TransferStatus.running,
+    );
+    if (busy) return 'Already downloading.';
+    // A stopped attempt may hold an old token, so it is replaced. The new one
+    // continues from the same partial file.
+    _items.removeWhere(
       (t) => t.source == uri && t.status != TransferStatus.done,
     );
-    if (exists) return 'Already in Transfers.';
 
     final transfer = Transfer(
       FileDownload(

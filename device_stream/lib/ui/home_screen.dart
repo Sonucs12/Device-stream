@@ -1,30 +1,60 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/host_controller.dart';
+import '../controllers/settings_controller.dart';
 import '../controllers/transfer_controller.dart';
 import 'screens/connect_screen.dart';
+import 'screens/devices_screen.dart';
+import 'screens/settings_screen.dart';
 import 'screens/share_screen.dart';
 import 'screens/transfers_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.host, required this.transfers});
+  const HomeScreen({
+    super.key,
+    required this.host,
+    required this.transfers,
+    required this.settings,
+  });
 
   final HostController host;
   final TransferController transfers;
+  final SettingsController settings;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+typedef _Destination = ({IconData icon, String label});
+
+const List<_Destination> _destinations = [
+  (icon: Icons.wifi_tethering, label: 'Share'),
+  (icon: Icons.cast_connected, label: 'Connect'),
+  (icon: Icons.devices, label: 'Devices'),
+  (icon: Icons.download, label: 'Transfers'),
+  (icon: Icons.settings, label: 'Settings'),
+];
+
 class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
 
+  // Keeps page state when the window is resized between the two layouts.
+  final _stack = GlobalKey();
+
   // Built once, so switching tabs does not rebuild or reset the pages.
-  late final _pages = [
+  late final List<Widget> _pages = [
     ShareScreen(host: widget.host),
-    ConnectScreen(transfers: widget.transfers),
+    ConnectScreen(
+      transfers: widget.transfers,
+      settings: widget.settings,
+      host: widget.host,
+    ),
+    DevicesScreen(host: widget.host),
     TransfersScreen(transfers: widget.transfers),
+    SettingsScreen(settings: widget.settings),
   ];
+
+  void _select(int index) => setState(() => _index = index);
 
   @override
   void initState() {
@@ -71,17 +101,45 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final wide = width >= 720;
+    final pages = IndexedStack(key: _stack, index: _index, children: _pages);
     return Scaffold(
-      body: SafeArea(child: IndexedStack(index: _index, children: _pages)),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.wifi_tethering), label: 'Share'),
-          NavigationDestination(icon: Icon(Icons.devices), label: 'Connect'),
-          NavigationDestination(icon: Icon(Icons.download), label: 'Transfers'),
-        ],
+      body: SafeArea(
+        child: wide
+            ? Row(
+                children: [
+                  NavigationRail(
+                    extended: width >= 1000,
+                    labelType: width >= 1000
+                        ? NavigationRailLabelType.none
+                        : NavigationRailLabelType.all,
+                    selectedIndex: _index,
+                    onDestinationSelected: _select,
+                    destinations: [
+                      for (final d in _destinations)
+                        NavigationRailDestination(
+                          icon: Icon(d.icon),
+                          label: Text(d.label),
+                        ),
+                    ],
+                  ),
+                  const VerticalDivider(width: 1),
+                  Expanded(child: pages),
+                ],
+              )
+            : pages,
       ),
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
+              selectedIndex: _index,
+              onDestinationSelected: _select,
+              destinations: [
+                for (final d in _destinations)
+                  NavigationDestination(icon: Icon(d.icon), label: d.label),
+              ],
+            ),
     );
   }
 }

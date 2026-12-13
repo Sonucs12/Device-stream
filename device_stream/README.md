@@ -38,39 +38,32 @@ When Windows asks, allow the app on **private** networks.
 
 ## Use
 
-1. Device A: **Share** tab, choose a folder.
-2. Device B: **Connect** tab, then any one of:
-   - tap the device under **Nearby devices** and press **Allow** on device A;
-   - scan A's QR code (Android), or paste the link;
-   - press **Show QR for a phone to scan**, then on the phone use
-     **Share → Scan laptop QR code**.
+1. Device A: **Share**, choose a folder.
+2. Device B: **Connect**, then tap a nearby device (A presses **Allow**), scan
+   A's QR code, paste the link, or show a QR for the phone to scan.
+3. Tap a video, song or image to view it. **Devices** on A lists who is
+   connected and removes access.
 
-No internet is needed. A router without internet or a phone hotspot works.
-3. Tap a video or audio file to stream it, or the download icon to save it.
+Player keys on Windows: space, arrows, F (full screen), M (mute), N/P, Esc.
 
-## Structure
+No internet is needed on a shared Wi-Fi or hotspot. To stream over the
+internet, install Tailscale on both devices and turn on
+**Settings → Allow VPN connections**.
 
-```
-lib/
-  core/         formatting and file types
-  models/       RemoteEntry, PairingInfo
-  host/         HTTP server, byte ranges, path safety
-  client/       remote listing and resumable download
-  services/     network addresses, storage permission
-  controllers/  app state (ChangeNotifier)
-  ui/           screens and widgets
-```
+## Security
 
-`host`, `client` and `models` have no Flutter imports, and only the widget
-listening to a changed object rebuilds.
+- The server is read-only: it cannot create, change or delete files.
+- Only local (and, if enabled, VPN) addresses are answered.
+- Each device has its own token that can be removed; removal replaces the code.
+- Repeated wrong codes block an address for a minute.
+- Traffic on the local network is **not encrypted**. Use a network you trust.
+  Tailscale encrypts traffic between devices.
 
 ## Limits
 
-- Traffic is **not encrypted**. Use it only on a Wi-Fi network you trust.
-- Keep the app open on the sharing device; Android may stop it in the background.
+- On Android, sharing continues in the background with a notification. Swiping
+  the app away from recent apps stops it. Some phones also need battery use set
+  to **Unrestricted** for this app.
+- The connected device list and downloads list are cleared when the app closes.
 - `MANAGE_EXTERNAL_STORAGE` is restricted on the Play Store.
-- If a build targets Android 17 (SDK 37), local network permission
-  (`ACCESS_LOCAL_NETWORK`) must also be declared and requested. Not done yet.
-- The download list is cleared when the app closes. Partial files stay on disk
-  and continue if you download the same file again.
-- No access from outside your local network, and no iOS support yet.
+- No iOS support yet.

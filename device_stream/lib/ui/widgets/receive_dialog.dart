@@ -73,7 +73,7 @@ class _ReceiveDialogState extends State<ReceiveDialog> {
                 backgroundColor: Colors.white,
               ),
             const Text(
-              'On the phone: Share → choose files → Scan laptop QR code.',
+              'On the phone: open Connect → Scan QR code.',
               textAlign: TextAlign.center,
             ),
           ],

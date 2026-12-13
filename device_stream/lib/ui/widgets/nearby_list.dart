@@ -37,10 +37,6 @@ class _NearbyListState extends State<NearbyList> {
       valueListenable: _devices,
       builder: (context, devices, _) => Column(
         children: [
-          Text(
-            'Nearby devices',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
           if (devices.isEmpty)
             const Padding(
               padding: EdgeInsets.all(12),
@@ -50,14 +46,13 @@ class _NearbyListState extends State<NearbyList> {
               ),
             ),
           for (final device in devices)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.devices),
-                title: Text(device.name),
-                subtitle: Text(device.address),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => widget.onSelected(device),
-              ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.devices),
+              title: Text(device.name),
+              subtitle: Text(device.address),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => widget.onSelected(device),
             ),
         ],
       ),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../core/network_rules.dart';
 import '../core/random_token.dart';
 import '../models/pairing_info.dart';
 import '../models/receive_info.dart';
@@ -31,7 +32,9 @@ class OfferReceiver {
   Future<void> _handle(HttpRequest request) async {
     try {
       PairingInfo? share;
+      final from = request.connectionInfo?.remoteAddress.address ?? '';
       if (request.method == 'POST' &&
+          isAllowedAddress(from, allowVpn: true) &&
           request.uri.path == '/offer' &&
           request.uri.queryParameters['key'] == key &&
           request.contentLength >= 0 &&
