@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../controllers/transfer_controller.dart';
+import '../widgets/busy_button.dart';
 import '../widgets/page_body.dart';
 import '../widgets/saved_tile.dart';
 import '../widgets/transfer_tile.dart';
@@ -29,9 +30,9 @@ class TransfersScreen extends StatelessWidget {
                   style: heading,
                 ),
               ),
-              IconButton(
+              BusyIconButton(
                 onPressed: transfers.refresh,
-                icon: const Icon(Icons.refresh),
+                icon: Icons.refresh,
                 tooltip: 'Refresh',
               ),
             ],

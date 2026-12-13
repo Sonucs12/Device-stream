@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/formatters.dart';
 import '../../models/remote_entry.dart';
+import 'busy_button.dart';
 import 'file_icon.dart';
 
 /// One file or folder, as a list row or a grid card.
@@ -17,7 +18,7 @@ class EntryTile extends StatelessWidget {
 
   final RemoteEntry entry;
   final VoidCallback onOpen;
-  final VoidCallback onDownload;
+  final Future<void> Function() onDownload;
   /// Replaces the file icon, such as with a small picture.
   final Widget Function(Widget icon)? preview;
   final bool grid;
@@ -30,9 +31,9 @@ class EntryTile extends StatelessWidget {
     return preview?.call(icon) ?? icon;
   }
 
-  Widget get _download => IconButton(
+  Widget get _download => BusyIconButton(
         onPressed: onDownload,
-        icon: const Icon(Icons.download),
+        icon: Icons.download,
         tooltip: 'Download',
       );
 

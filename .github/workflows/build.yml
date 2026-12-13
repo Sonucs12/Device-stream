@@ -28,7 +28,16 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
-      - run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
+      # The servers that hold Android libraries sometimes reply "429 Too Many
+      # Requests", so a failed build is tried again after a pause.
+      - name: Build the APK
+        run: |
+          for attempt in 1 2 3; do
+            flutter build apk --release --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} && exit 0
+            echo "::warning::Build attempt $attempt failed."
+            if [ "$attempt" -lt 3 ]; then sleep 120; fi
+          done
+          exit 1
       # Android installs an update only if it has the same signature as before.
       - name: Sign with the permanent key
         id: sign

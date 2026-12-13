@@ -8,6 +8,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../controllers/host_controller.dart';
 import '../../models/receive_info.dart';
 import '../widgets/action_buttons.dart';
+import '../widgets/busy_button.dart';
 import '../widgets/connected_devices.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
@@ -81,10 +82,12 @@ class ShareScreen extends StatelessWidget {
                   Text(host.folder ?? ''),
                   ActionButtons(
                     children: [
-                      FilledButton.tonalIcon(
+                      BusyButton(
+                        kind: ButtonKind.tonal,
+                        label: 'Stop sharing',
+                        busyLabel: 'Stopping…',
+                        icon: Icons.stop,
                         onPressed: host.stop,
-                        icon: const Icon(Icons.stop),
-                        label: const Text('Stop sharing'),
                       ),
                     ],
                   ),
@@ -115,10 +118,12 @@ class ShareScreen extends StatelessWidget {
                         label: const Text('Copy link'),
                       ),
                       if (Platform.isAndroid)
-                        OutlinedButton.icon(
+                        BusyButton(
+                          kind: ButtonKind.outlined,
+                          label: 'Scan laptop QR code',
+                          busyLabel: 'Connecting…',
+                          icon: Icons.qr_code_scanner,
                           onPressed: () => _scanReceiver(context),
-                          icon: const Icon(Icons.qr_code_scanner),
-                          label: const Text('Scan laptop QR code'),
                         ),
                     ],
                   ),
@@ -137,20 +142,23 @@ class ShareScreen extends StatelessWidget {
         children: [
           ActionButtons(
             children: [
-              FilledButton.icon(
+              BusyButton(
+                label: 'Choose a folder',
+                busyLabel: 'Starting…',
+                icon: Icons.folder,
                 onPressed: host.busy
                     ? null
                     : () => host.start(FilePicker.getDirectoryPath),
-                icon: const Icon(Icons.folder),
-                label: const Text('Choose a folder'),
               ),
               // Android's folder picker does not allow the storage root.
               if (Platform.isAndroid)
-                OutlinedButton.icon(
+                BusyButton(
+                  kind: ButtonKind.outlined,
+                  label: 'Share all phone files',
+                  busyLabel: 'Starting…',
+                  icon: Icons.phone_android,
                   onPressed:
                       host.busy ? null : () => _shareEverything(context),
-                  icon: const Icon(Icons.phone_android),
-                  label: const Text('Share all phone files'),
                 ),
             ],
           ),

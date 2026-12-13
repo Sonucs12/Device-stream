@@ -6,6 +6,7 @@ import '../../controllers/connections_controller.dart';
 import '../../controllers/transfer_controller.dart';
 import '../../core/media_types.dart';
 import '../../models/remote_entry.dart';
+import '../widgets/busy_button.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/entry_tile.dart';
 import '../widgets/messages.dart';
@@ -153,9 +154,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 icon: Icon(grid ? Icons.view_list : Icons.grid_view),
                 tooltip: grid ? 'List view' : 'Grid view',
               ),
-              IconButton(
+              BusyIconButton(
                 onPressed: _browser.refresh,
-                icon: const Icon(Icons.refresh),
+                icon: Icons.refresh,
                 tooltip: 'Refresh',
               ),
               IconButton(

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -15,6 +16,7 @@ import '../../models/receive_info.dart';
 import '../../services/android_bridge.dart';
 import '../browse.dart';
 import '../widgets/action_buttons.dart';
+import '../widgets/busy_button.dart';
 import '../widgets/nearby_list.dart';
 import '../widgets/messages.dart';
 import '../widgets/options_sheet.dart';
@@ -43,7 +45,10 @@ class ConnectScreen extends StatefulWidget {
 
 class _ConnectScreenState extends State<ConnectScreen> {
   final _link = TextEditingController();
-  bool _busy = false;
+  /// What is being connected: "scan", "link", "receive" or a nearby device's
+  /// fingerprint. Its button shows the spinner.
+  String? _connecting;
+  bool get _busy => _connecting != null;
   String? _code;
 
   @override
@@ -69,10 +74,15 @@ class _ConnectScreenState extends State<ConnectScreen> {
     if (value == null || !mounted) return;
     final receiver = ReceiveInfo.tryParse(value);
     if (receiver != null) {
-      await _sendMyFiles(receiver);
+      setState(() => _connecting = 'scan');
+      try {
+        await _sendMyFiles(receiver);
+      } finally {
+        if (mounted) setState(() => _connecting = null);
+      }
     } else {
       _link.text = value;
-      await _connect();
+      await _connect('scan');
     }
   }
 
@@ -104,13 +114,13 @@ class _ConnectScreenState extends State<ConnectScreen> {
     if (mounted) showMessage(context, message);
   }
 
-  Future<void> _connect() async {
+  Future<void> _connect([String key = 'link']) async {
     final invite = PairingInfo.tryParse(_link.text);
     if (invite == null) {
       showMessage(context, 'That is not a valid pairing link.', error: true);
       return;
     }
-    await _open(() => RemoteClient.join(invite, _myName));
+    await _open(key, () => RemoteClient.join(invite, _myName));
   }
 
   Future<void> _openNearby(NearbyDevice device) async {
@@ -118,6 +128,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
     final existing = widget.connections.find(device.fingerprint);
     if (existing != null) return _browse(existing.client);
     await _open(
+      device.fingerprint,
       () => RemoteClient.request(device, _myName),
       code: verificationCode(device.fingerprint),
     );
@@ -136,18 +147,19 @@ class _ConnectScreenState extends State<ConnectScreen> {
       builder: (_) => const ReceiveDialog(),
     );
     if (invite != null && mounted) {
-      await _open(() => RemoteClient.join(invite, _myName));
+      await _open('receive', () => RemoteClient.join(invite, _myName));
     }
   }
 
   Future<void> _open(
+    String key,
     Future<RemoteClient> Function() connect, {
     String? code,
   }) async {
     if (_busy) return;
     setState(() {
       _code = code;
-      _busy = true;
+      _connecting = key;
     });
     try {
       final client = await connect();
@@ -155,13 +167,13 @@ class _ConnectScreenState extends State<ConnectScreen> {
         client.close();
         return;
       }
-      setState(() => _busy = false);
+      setState(() => _connecting = null);
       await AndroidBridge.requestNotifications();
       widget.connections.add(client);
       await _browse(client);
     } on RemoteException catch (e) {
       if (!mounted) return;
-      setState(() => _busy = false);
+      setState(() => _connecting = null);
       showMessage(context, e.message, error: true);
     }
   }
@@ -185,6 +197,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
           children: [
             NearbyList(
               connections: widget.connections,
+              connecting: _connecting,
               onSelected: _openNearby,
             ),
           ],
@@ -196,15 +209,22 @@ class _ConnectScreenState extends State<ConnectScreen> {
             ActionButtons(
               children: [
                 if (Platform.isAndroid)
-                  FilledButton.icon(
-                    onPressed: _busy ? null : _scan,
-                    icon: const Icon(Icons.qr_code_scanner),
-                    label: const Text('Scan QR code'),
+                  BusyButton(
+                    label: 'Scan QR code',
+                    busyLabel: 'Connecting…',
+                    icon: Icons.qr_code_scanner,
+                    busy: _connecting == 'scan',
+                    // Only [_connecting] shows the spinner, not the camera.
+                    onPressed: _busy ? null : () => unawaited(_scan()),
                   ),
-                OutlinedButton.icon(
-                  onPressed: _busy ? null : _showReceiveCode,
-                  icon: const Icon(Icons.qr_code_2),
-                  label: const Text('Show QR for a phone to scan'),
+                BusyButton(
+                  kind: ButtonKind.outlined,
+                  label: 'Show QR for a phone to scan',
+                  busyLabel: 'Connecting…',
+                  icon: Icons.qr_code_2,
+                  busy: _connecting == 'receive',
+                  onPressed:
+                      _busy ? null : () => unawaited(_showReceiveCode()),
                 ),
               ],
             ),
@@ -215,9 +235,12 @@ class _ConnectScreenState extends State<ConnectScreen> {
             ),
             ActionButtons(
               children: [
-                FilledButton.tonal(
-                  onPressed: _busy ? null : _connect,
-                  child: const Text('Connect with link'),
+                BusyButton(
+                  kind: ButtonKind.tonal,
+                  label: 'Connect with link',
+                  busyLabel: 'Connecting…',
+                  busy: _connecting == 'link',
+                  onPressed: _busy ? null : () => unawaited(_connect()),
                 ),
               ],
             ),

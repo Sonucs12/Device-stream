@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../client/remote_client.dart';
 import '../../models/remote_entry.dart';
 import '../remote_image.dart';
+import '../widgets/busy_button.dart';
 import '../widgets/messages.dart';
 
 /// Shows the images of one folder. Swipe or use the arrows to move between them.
@@ -57,9 +58,9 @@ class _ImageScreenState extends State<ImageScreen> {
           builder: (_, i, _) => Text(widget.images[i].name),
         ),
         actions: [
-          IconButton(
+          BusyIconButton(
             onPressed: _download,
-            icon: const Icon(Icons.download),
+            icon: Icons.download,
             tooltip: 'Download',
           ),
         ],

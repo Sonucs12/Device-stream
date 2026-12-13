@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../controllers/connections_controller.dart';
 import '../../models/nearby_device.dart';
 import '../../services/discovery_service.dart';
+import 'busy_button.dart';
 import 'online_dot.dart';
 
 /// Sharing devices on this network. Connected ones are marked.
@@ -11,9 +12,13 @@ class NearbyList extends StatefulWidget {
     super.key,
     required this.connections,
     required this.onSelected,
+    this.connecting,
   });
 
   final ConnectionsController connections;
+
+  /// Fingerprint of the device being connected to, which shows a spinner.
+  final String? connecting;
   final void Function(NearbyDevice device) onSelected;
 
   @override
@@ -68,7 +73,9 @@ class _NearbyListState extends State<NearbyList> {
       subtitle: connected
           ? const OnlineDot(online: true, label: 'Connected · Open files')
           : null,
-      trailing: const Icon(Icons.chevron_right),
+      trailing: widget.connecting == device.fingerprint
+          ? const LoadingSpinner()
+          : const Icon(Icons.chevron_right),
       onTap: () => widget.onSelected(device),
     );
   }
