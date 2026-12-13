@@ -30,6 +30,14 @@ jobs:
       - run: flutter test
       # The servers that hold Android libraries sometimes reply "429 Too Many
       # Requests", so a failed build is tried again after a pause.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('device_stream/pubspec.yaml') }}
+          restore-keys: gradle-
+      - run: mkdir -p ~/.gradle/init.d && cp tool/ci/mirror.gradle ~/.gradle/init.d/
       - name: Build the APK
         run: |
           for attempt in 1 2 3; do

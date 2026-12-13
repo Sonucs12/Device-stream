@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
 
 import '../core/media_types.dart';
 import '../core/network_rules.dart';
@@ -48,8 +47,12 @@ class HostServer {
     int port = 0,
     bool allowVpn = false,
     int Function()? maxDevices,
+    List<String> files = const [],
   }) async {
-    final guard = await PathGuard.create(folder);
+    // Chosen files replace the folder.
+    final guard = files.isEmpty
+        ? await PathGuard.folder(folder)
+        : await PathGuard.files(files);
     final server = await HttpServer.bindSecure(
       InternetAddress.anyIPv4,
       port,
@@ -182,17 +185,14 @@ class HostServer {
   }
 
   Future<void> _list(HttpRequest request, String path) async {
-    final real = await _guard.resolve(path);
-    if (real == null || !await Directory(real).exists()) {
-      request.response.statusCode = HttpStatus.notFound;
-      return;
-    }
-
     final entries = <RemoteEntry>[];
     try {
-      await for (final item in Directory(real).list(followLinks: false)) {
-        final name = p.basename(item.path);
-        if (name.startsWith('.') || item is Link) continue;
+      final children = await _guard.children(path);
+      if (children == null) {
+        request.response.statusCode = HttpStatus.notFound;
+        return;
+      }
+      for (final MapEntry(key: name, value: item) in children.entries) {
         final stat = await item.stat();
         entries.add(
           RemoteEntry(

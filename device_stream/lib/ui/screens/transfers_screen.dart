@@ -1,15 +1,24 @@
 import 'package:flutter/material.dart';
 
+import '../../controllers/host_controller.dart';
 import '../../controllers/transfer_controller.dart';
 import '../widgets/busy_button.dart';
 import '../widgets/page_body.dart';
 import '../widgets/saved_tile.dart';
+import '../widgets/send_files_card.dart';
 import '../widgets/transfer_tile.dart';
 
 class TransfersScreen extends StatelessWidget {
-  const TransfersScreen({super.key, required this.transfers});
+  const TransfersScreen({
+    super.key,
+    required this.transfers,
+    required this.host,
+    required this.onShowCode,
+  });
 
   final TransferController transfers;
+  final HostController host;
+  final VoidCallback onShowCode;
 
   @override
   Widget build(BuildContext context) {
@@ -18,8 +27,9 @@ class TransfersScreen extends StatelessWidget {
       listenable: transfers,
       builder: (context, _) => PageBody(
         title: 'Transfers',
-        subtitle: 'Files you have downloaded from other devices.',
+        subtitle: 'Send files, and find what you have downloaded.',
         children: [
+          SendFilesCard(host: host, onShowCode: onShowCode),
           for (final item in transfers.items)
             Card(child: TransferTile(key: ObjectKey(item), transfer: item)),
           Row(

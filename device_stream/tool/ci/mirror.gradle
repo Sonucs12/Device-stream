@@ -1,0 +1,19 @@
+// Maven Central often refuses GitHub's build machines with "429 Too Many
+// Requests". This makes Gradle ask Google's copy of it first.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        maven { url = mirror }
+        google()
+        gradlePluginPortal()
+    }
+}
+
+allprojects {
+    [buildscript.repositories, repositories].each { list ->
+        list.maven { url = mirror }
+        list.google()
+        list.mavenCentral()
+    }
+}

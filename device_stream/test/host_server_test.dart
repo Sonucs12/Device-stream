@@ -168,6 +168,32 @@ void main() {
     );
   });
 
+  test('chosen files are the only ones shared', () async {
+    final chosen = await HostServer.start(
+      '',
+      identity: identity,
+      files: [p.join(temp.path, 'secret.txt')],
+    );
+    addTearDown(chosen.stop);
+    final viewer = await RemoteClient.join(
+      PairingInfo(
+        hosts: const ['127.0.0.1'],
+        port: chosen.port,
+        code: chosen.registry.inviteCode,
+        name: 'test',
+        fingerprint: identity.fingerprint,
+      ),
+      'viewer',
+    );
+    addTearDown(viewer.close);
+    expect((await viewer.list('')).map((e) => e.name), ['secret.txt']);
+    expect(await viewer.readText('secret.txt'), 'private');
+    await expectLater(
+      viewer.readText('a.mp4'),
+      throwsA(isA<RemoteException>()),
+    );
+  });
+
   test('a removed device loses access and the code changes', () async {
     final oldCode = server.registry.inviteCode;
     server.registry.revoke(server.registry.sessions.single);

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 import '../client/offer_sender.dart';
 import '../client/remote_client.dart';
@@ -16,6 +17,9 @@ import '../services/identity_store.dart';
 import '../services/network_service.dart';
 import '../services/storage_service.dart';
 import 'settings_controller.dart';
+
+/// What is about to be shared, and how to describe it.
+typedef _Selection = ({String label, String folder, List<String> files});
 
 /// A nearby device waiting for this user to press Allow or Deny.
 class PairRequest {
@@ -79,18 +83,38 @@ class HostController extends ChangeNotifier {
     );
   }
 
-  Future<void> start(Future<String?> Function() pickFolder) async {
+  /// Shares a whole folder.
+  Future<void> start(Future<String?> Function() pickFolder) => _start(() async {
+        final folder = await pickFolder();
+        return folder == null
+            ? null
+            : (label: folder, folder: folder, files: const <String>[]);
+      });
+
+  /// Shares only the chosen files.
+  Future<void> startFiles(Future<List<String>> Function() pickFiles) =>
+      _start(() async {
+        final files = await pickFiles();
+        if (files.isEmpty) return null;
+        final label = files.length == 1
+            ? p.basename(files.single)
+            : '${files.length} selected files';
+        return (label: label, folder: '', files: files);
+      });
+
+  Future<void> _start(Future<_Selection?> Function() pick) async {
     if (busy) return;
     busy = true;
     error = null;
     _notify();
     try {
-      if (!await ensureStorageAccess()) {
+      final picked = await pick();
+      if (picked == null) return;
+      // Chosen files were already handed to the app; a folder needs access.
+      if (picked.files.isEmpty && !await ensureStorageAccess()) {
         error = 'Storage permission is needed to share files.';
         return;
       }
-      final picked = await pickFolder();
-      if (picked == null) return;
       final options = settings.value;
       final addresses = await localAddresses(allowVpn: options.allowVpn);
       if (addresses.isEmpty) {
@@ -101,7 +125,8 @@ class HostController extends ChangeNotifier {
       final identity = await IdentityStore.instance.load();
       _fingerprint = identity.fingerprint;
       final server = await HostServer.start(
-        picked,
+        picked.folder,
+        files: picked.files,
         identity: identity,
         approve: _approve,
         onDevicesChanged: _onDevicesChanged,
@@ -116,7 +141,7 @@ class HostController extends ChangeNotifier {
       _server = server;
       _addresses = addresses;
       _name = options.deviceName;
-      folder = picked;
+      folder = picked.label;
       await AndroidBridge.requestNotifications();
       _addressTimer = Timer.periodic(const Duration(seconds: 5), (_) {
         _reportViewers();

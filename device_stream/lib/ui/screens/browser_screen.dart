@@ -103,6 +103,12 @@ class _BrowserScreenState extends State<BrowserScreen> {
     if (mounted) showMessage(context, message);
   }
 
+  Future<void> _downloadAll() async {
+    final message = await widget.transfers
+        .addAll(widget.client, _files((_) => true));
+    if (mounted) showMessage(context, message);
+  }
+
   /// Documents such as PDFs open in the device's own viewer.
   Future<void> _openFile(RemoteEntry entry) async {
     final message =
@@ -154,6 +160,12 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 icon: Icon(grid ? Icons.view_list : Icons.grid_view),
                 tooltip: grid ? 'List view' : 'Grid view',
               ),
+              if (_browser.entries.any((e) => !e.isDirectory))
+                BusyIconButton(
+                  onPressed: _downloadAll,
+                  icon: Icons.download_for_offline,
+                  tooltip: 'Download all',
+                ),
               BusyIconButton(
                 onPressed: _browser.refresh,
                 icon: Icons.refresh,

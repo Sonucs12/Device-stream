@@ -125,8 +125,11 @@ class TransferController extends ChangeNotifier {
 
   List<Transfer> get items => List.unmodifiable(_items);
 
+  // Stays true between the files of a batch.
+  int _batches = 0;
+
   bool get downloading =>
-      _items.any((t) => t.status == TransferStatus.running);
+      _batches > 0 || _items.any((t) => t.status == TransferStatus.running);
 
   Future<void> refresh() async {
     saved = await listDownloads();
@@ -158,12 +161,53 @@ class TransferController extends ChangeNotifier {
     if (!await ensureStorageAccess()) return 'Storage permission is needed.';
     await AndroidBridge.requestNotifications();
     final directory = await downloadDirectory();
+    final transfer = _queue(client, entry, directory, open: open);
+    if (transfer == null) return 'Already downloading.';
+    transfer.start();
+    return 'Download started.';
+  }
+
+  /// Downloads several files one after another, skipping those already saved.
+  Future<String> addAll(RemoteClient client, List<RemoteEntry> entries) async {
+    if (!await ensureStorageAccess()) return 'Storage permission is needed.';
+    await AndroidBridge.requestNotifications();
+    final directory = await downloadDirectory();
+    final queued = <Transfer>[];
+    for (final entry in entries) {
+      final file = File(p.join(directory.path, safeFileName(entry.name)));
+      if (await file.exists() && await file.length() == entry.size) continue;
+      final transfer = _queue(client, entry, directory);
+      if (transfer != null) queued.add(transfer..message = 'Waiting');
+    }
+    if (queued.isEmpty) return 'Nothing new to download.';
+    _run(queued);
+    return 'Downloading ${queued.length} files.';
+  }
+
+  Future<void> _run(List<Transfer> queued) async {
+    _batches++;
+    notifyListeners();
+    for (final transfer in queued) {
+      // It may have been replaced by a new attempt meanwhile.
+      if (_items.contains(transfer)) await transfer.start();
+    }
+    _batches--;
+    notifyListeners();
+  }
+
+  /// Adds a download without starting it. Returns null if it is running.
+  Transfer? _queue(
+    RemoteClient client,
+    RemoteEntry entry,
+    Directory directory, {
+    bool open = false,
+  }) {
     final uri = client.secureFileUri(entry.path);
 
     final busy = _items.any(
       (t) => t.source == uri && t.status == TransferStatus.running,
     );
-    if (busy) return 'Already downloading.';
+    if (busy) return null;
     // A stopped attempt may hold an old token, so it is replaced. The new one
     // continues from the same partial file.
     _items.removeWhere((t) => t.source == uri);
@@ -187,8 +231,7 @@ class TransferController extends ChangeNotifier {
         );
     _items.insert(0, transfer);
     notifyListeners();
-    transfer.start();
-    return 'Download started.';
+    return transfer;
   }
 
   /// Local networks never use mobile data. A VPN can.

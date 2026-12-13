@@ -6,14 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../controllers/host_controller.dart';
-import '../../models/receive_info.dart';
+import '../scan_receiver.dart';
 import '../widgets/action_buttons.dart';
 import '../widgets/busy_button.dart';
 import '../widgets/connected_devices.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
-import 'scan_screen.dart';
 
 class ShareScreen extends StatelessWidget {
   const ShareScreen({super.key, required this.host});
@@ -48,19 +47,6 @@ class ShareScreen extends StatelessWidget {
   Future<void> _copy(BuildContext context, String link) async {
     await Clipboard.setData(ClipboardData(text: link));
     if (context.mounted) showMessage(context, 'Pairing link copied.');
-  }
-
-  Future<void> _scanReceiver(BuildContext context) async {
-    final value = await Navigator.of(context).push<String>(
-      MaterialPageRoute(
-        builder: (_) => ScanScreen(
-          accepts: (v) => ReceiveInfo.tryParse(v) != null,
-        ),
-      ),
-    );
-    if (value == null) return;
-    final message = await host.sendTo(ReceiveInfo.tryParse(value)!);
-    if (context.mounted) showMessage(context, message);
   }
 
   @override
@@ -123,7 +109,7 @@ class ShareScreen extends StatelessWidget {
                           label: 'Scan laptop QR code',
                           busyLabel: 'Connecting…',
                           icon: Icons.qr_code_scanner,
-                          onPressed: () => _scanReceiver(context),
+                          onPressed: () => scanAndSend(context, host),
                         ),
                     ],
                   ),
