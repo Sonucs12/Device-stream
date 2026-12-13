@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -73,6 +75,15 @@ class ShareScreen extends StatelessWidget {
                     host.isSharing ? 'Stop sharing' : 'Choose folder',
                   ),
                 ),
+                // Android's folder picker does not allow the storage root.
+                if (Platform.isAndroid && !host.isSharing)
+                  OutlinedButton.icon(
+                    onPressed: host.busy
+                        ? null
+                        : () => host.start(() async => '/storage/emulated/0'),
+                    icon: const Icon(Icons.phone_android),
+                    label: const Text('Share all phone files'),
+                  ),
               ],
             ),
           ),

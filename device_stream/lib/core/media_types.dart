@@ -1,6 +1,6 @@
 import 'package:path/path.dart' as p;
 
-enum MediaKind { video, audio, other }
+enum MediaKind { video, audio, image, other }
 
 const _types = <String, String>{
   '.mp4': 'video/mp4',
@@ -15,6 +15,12 @@ const _types = <String, String>{
   '.flac': 'audio/flac',
   '.wav': 'audio/wav',
   '.ogg': 'audio/ogg',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.bmp': 'image/bmp',
 };
 
 String mimeTypeFor(String name) =>
@@ -24,5 +30,6 @@ MediaKind mediaKindFor(String name) {
   final type = mimeTypeFor(name);
   if (type.startsWith('video/')) return MediaKind.video;
   if (type.startsWith('audio/')) return MediaKind.audio;
+  if (type.startsWith('image/')) return MediaKind.image;
   return MediaKind.other;
 }

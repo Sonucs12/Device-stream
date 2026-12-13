@@ -6,7 +6,9 @@ import '../../controllers/transfer_controller.dart';
 import '../../core/media_types.dart';
 import '../../models/remote_entry.dart';
 import '../widgets/empty_state.dart';
+import '../remote_image.dart';
 import '../widgets/entry_tile.dart';
+import 'image_screen.dart';
 import 'player_screen.dart';
 
 class BrowserScreen extends StatefulWidget {
@@ -37,6 +39,20 @@ class _BrowserScreenState extends State<BrowserScreen> {
       _browser.open(entry);
     } else if (entry.kind == MediaKind.other) {
       _download(entry);
+    } else if (entry.kind == MediaKind.image) {
+      final images = _browser.entries
+          .where((e) => !e.isDirectory && e.kind == MediaKind.image)
+          .toList();
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ImageScreen(
+            client: widget.client,
+            images: images,
+            initialIndex: images.indexOf(entry),
+            onDownload: widget.transfers.add,
+          ),
+        ),
+      );
     } else {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -98,6 +114,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
           entry: entry,
           onOpen: () => _open(entry),
           onDownload: () => _download(entry),
+          thumbnail: !entry.isDirectory && entry.kind == MediaKind.image
+              ? ResizeImage(remoteImage(widget.client, entry), width: 144)
+              : null,
         );
       },
     );
