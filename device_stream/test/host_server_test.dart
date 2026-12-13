@@ -1,0 +1,101 @@
+import 'dart:io';
+
+import 'package:device_stream/client/file_download.dart';
+import 'package:device_stream/client/remote_client.dart';
+import 'package:device_stream/host/byte_range.dart';
+import 'package:device_stream/host/host_server.dart';
+import 'package:device_stream/models/pairing_info.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+void main() {
+  late Directory temp;
+  late Directory shared;
+  late HostServer server;
+  late RemoteClient client;
+
+  setUp(() async {
+    temp = await Directory.systemTemp.createTemp('ds_test');
+    shared = await Directory(p.join(temp.path, 'shared')).create();
+    await File(p.join(shared.path, 'a.mp4')).writeAsString('0123456789');
+    await File(p.join(temp.path, 'secret.txt')).writeAsString('private');
+    server = await HostServer.start(shared.path);
+    client = await RemoteClient.connect(
+      PairingInfo(
+        hosts: const ['127.0.0.1'],
+        port: server.port,
+        token: server.token,
+        name: 'test',
+      ),
+    );
+  });
+
+  tearDown(() async {
+    client.close();
+    await server.stop();
+    await temp.delete(recursive: true);
+  });
+
+  Future<int> status(Uri uri, Map<String, String> headers) async {
+    final http = newLanClient();
+    final request = await http.getUrl(uri);
+    headers.forEach(request.headers.set);
+    final response = await request.close();
+    await response.drain<void>();
+    http.close();
+    return response.statusCode;
+  }
+
+  test('lists shared files', () async {
+    final entries = await client.list('');
+    expect(entries.map((e) => e.name), ['a.mp4']);
+    expect(entries.single.size, 10);
+  });
+
+  test('rejects requests without the token', () async {
+    expect(await status(client.fileUri('a.mp4'), {}), 401);
+  });
+
+  test('blocks paths outside the shared folder', () async {
+    expect(await status(client.fileUri('../secret.txt'), client.headers), 404);
+  });
+
+  test('parses byte ranges', () {
+    expect(ByteRange.parse('bytes=2-5', 10)!.length, 4);
+    expect(ByteRange.parse('bytes=-3', 10)!.start, 7);
+    expect(ByteRange.parse('bytes=20-', 10)!.isSatisfiable, isFalse);
+    expect(ByteRange.parse('junk', 10), isNull);
+  });
+
+  test('downloads without overwriting', () async {
+    final entry = (await client.list('')).single;
+    final out = Directory(p.join(temp.path, 'out'));
+    FileDownload download() => FileDownload(
+          uri: client.fileUri(entry.path),
+          headers: client.headers,
+          entry: entry,
+          directory: out,
+        );
+
+    final first = await download().run((_) {});
+    expect(await File(first).readAsString(), '0123456789');
+
+    // A second copy must not overwrite the first.
+    final second = await download().run((_) {});
+    expect(p.basename(second), 'a (1).mp4');
+  });
+
+  test('pairing link survives a round trip', () {
+    const info = PairingInfo(
+      hosts: ['192.168.1.5', '10.0.0.2'],
+      port: 4000,
+      token: 'abc=',
+      name: 'My PC',
+    );
+    final parsed = PairingInfo.tryParse(info.encode())!;
+    expect(parsed.hosts, info.hosts);
+    expect(parsed.token, info.token);
+    expect(parsed.name, info.name);
+    expect(PairingInfo.tryParse('https://example.com'), isNull);
+  });
+}
