@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../core/tls_identity.dart';
 import '../models/pairing_info.dart';
 import '../models/receive_info.dart';
 import 'remote_client.dart';
@@ -9,11 +10,11 @@ import 'remote_client.dart';
 Future<void> sendOffer(ReceiveInfo target, PairingInfo share) async {
   final body = utf8.encode(share.encode());
   for (final host in target.hosts) {
-    final client = newLanClient();
+    final client = newPinnedClient(target.fingerprint);
     try {
       final request = await client.postUrl(
         Uri(
-          scheme: 'http',
+          scheme: 'https',
           host: host,
           port: target.port,
           path: '/offer',

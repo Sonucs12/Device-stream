@@ -5,7 +5,4 @@ import '../models/remote_entry.dart';
 
 /// An image loaded straight from the host, without saving it.
 NetworkImage remoteImage(RemoteClient client, RemoteEntry entry) =>
-    NetworkImage(
-      client.fileUri(entry.path).toString(),
-      headers: client.headers,
-    );
+    NetworkImage(client.fileUri(entry.path).toString());

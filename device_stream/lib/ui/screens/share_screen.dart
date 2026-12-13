@@ -7,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../controllers/host_controller.dart';
 import '../../models/receive_info.dart';
+import '../widgets/connected_devices.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
@@ -89,6 +90,7 @@ class ShareScreen extends StatelessWidget {
                   ),
                 ],
               ),
+              ConnectedDevices(host: host),
               SectionCard(
                 icon: Icons.qr_code,
                 title: 'Invite a device',
@@ -102,7 +104,7 @@ class ShareScreen extends StatelessWidget {
                   ),
                   const Text(
                     'Anyone with this code or link can view the shared files. '
-                    'Remove devices from the Devices page.',
+                    'Removing a device replaces the code.',
                     textAlign: TextAlign.center,
                   ),
                   OutlinedButton.icon(

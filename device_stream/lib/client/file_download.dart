@@ -14,12 +14,14 @@ class FileDownload {
     required this.headers,
     required this.entry,
     required this.directory,
+    required this.newClient,
   });
 
   final Uri uri;
   final Map<String, String> headers;
   final RemoteEntry entry;
   final Directory directory;
+  final HttpClient Function() newClient;
 
   // The other device chooses the name, so it is never trusted as a path.
   String get _name => safeFileName(entry.name);
@@ -48,7 +50,7 @@ class FileDownload {
     }
 
     if (received < entry.size || entry.size == 0) {
-      final client = _client = newLanClient();
+      final client = _client = newClient();
       IOSink? sink;
       try {
         if (_cancelled) throw const RemoteException('Paused');

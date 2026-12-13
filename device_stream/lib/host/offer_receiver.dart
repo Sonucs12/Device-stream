@@ -4,28 +4,40 @@ import 'dart:io';
 
 import '../core/network_rules.dart';
 import '../core/random_token.dart';
+import '../core/tls_identity.dart';
 import '../models/pairing_info.dart';
 import '../models/receive_info.dart';
 
 /// Waits for one share sent by a device that scanned this device's code.
 class OfferReceiver {
-  OfferReceiver._(this._server, this.key) {
+  OfferReceiver._(this._server, this.key, this._fingerprint) {
     _server.listen(_handle);
   }
 
   final HttpServer _server;
   final String key;
+  final String _fingerprint;
   final _offer = Completer<PairingInfo>();
 
   Future<PairingInfo> get offer => _offer.future;
 
-  static Future<OfferReceiver> start() async => OfferReceiver._(
-        await HttpServer.bind(InternetAddress.anyIPv4, 0),
+  static Future<OfferReceiver> start(TlsIdentity identity) async =>
+      OfferReceiver._(
+        await HttpServer.bindSecure(
+          InternetAddress.anyIPv4,
+          0,
+          identity.serverContext,
+        ),
         randomToken(),
+        identity.fingerprint,
       );
 
-  ReceiveInfo info(List<String> hosts) =>
-      ReceiveInfo(hosts: hosts, port: _server.port, key: key);
+  ReceiveInfo info(List<String> hosts) => ReceiveInfo(
+        hosts: hosts,
+        port: _server.port,
+        key: key,
+        fingerprint: _fingerprint,
+      );
 
   Future<void> stop() => _server.close(force: true);
 

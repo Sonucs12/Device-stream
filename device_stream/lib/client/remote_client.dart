@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../core/tls_identity.dart';
 import '../models/nearby_device.dart';
 import '../models/pairing_info.dart';
 import '../models/remote_entry.dart';
 import '../services/discovery_service.dart';
+import 'local_proxy.dart';
 
 class RemoteException implements Exception {
   const RemoteException(this.message, [this.status]);
@@ -18,12 +20,7 @@ class RemoteException implements Exception {
   String toString() => message;
 }
 
-/// HTTP client that always talks directly to the other device.
-HttpClient newLanClient() => HttpClient()
-  ..connectionTimeout = const Duration(seconds: 4)
-  ..findProxy = (_) => 'DIRECT';
-
-/// A connection to one host, with this device's own access token.
+/// An encrypted connection to one host, with this device's own access token.
 class RemoteClient {
   RemoteClient._(
     this._host,
@@ -31,18 +28,32 @@ class RemoteClient {
     this._token,
     this.deviceName,
     this._knownHosts,
+    this._fingerprint,
   );
 
-  final HttpClient _client = newLanClient();
+  late final HttpClient _client = newClient();
+  late final LocalProxy _proxy;
   String _host;
   final List<String> _knownHosts;
   final int _port;
   final String _token;
+  final String _fingerprint;
   final String deviceName;
 
   Map<String, String> get headers => {
         HttpHeaders.authorizationHeader: 'Bearer $_token',
       };
+
+  HttpClient newClient() => newPinnedClient(_fingerprint);
+
+  Future<RemoteClient> _withProxy() async {
+    _proxy = await LocalProxy.start(
+      upstream: secureFileUri,
+      headers: headers,
+      newClient: newClient,
+    );
+    return this;
+  }
 
   /// Uses a scanned or pasted invitation, trying each address in turn.
   static Future<RemoteClient> join(PairingInfo invite, String myName) async {
@@ -51,12 +62,13 @@ class RemoteClient {
       try {
         final token = await _post(
           Uri(
-            scheme: 'http',
+            scheme: 'https',
             host: host,
             port: invite.port,
             path: '/join',
             queryParameters: {'name': myName},
           ),
+          fingerprint: invite.fingerprint,
           auth: 'Invite ${invite.code}',
           limit: const Duration(seconds: 8),
         );
@@ -66,7 +78,8 @@ class RemoteClient {
           token,
           invite.name,
           invite.hosts,
-        );
+          invite.fingerprint,
+        )._withProxy();
       } on RemoteException {
         refused = true;
       } catch (_) {
@@ -89,12 +102,13 @@ class RemoteClient {
     try {
       final token = await _post(
         Uri(
-          scheme: 'http',
+          scheme: 'https',
           host: device.address,
           port: device.port,
           path: '/pair',
           queryParameters: {'name': myName},
         ),
+        fingerprint: device.fingerprint,
         limit: const Duration(seconds: 40),
       );
       return RemoteClient._(
@@ -103,7 +117,8 @@ class RemoteClient {
         token,
         device.name,
         [device.address],
-      );
+        device.fingerprint,
+      )._withProxy();
     } on RemoteException {
       throw const RemoteException('The other device did not allow it.');
     } catch (_) {
@@ -113,10 +128,11 @@ class RemoteClient {
 
   static Future<String> _post(
     Uri uri, {
+    required String fingerprint,
     String? auth,
     required Duration limit,
   }) async {
-    final client = newLanClient();
+    final client = newPinnedClient(fingerprint);
     try {
       final request = await client.postUrl(uri).timeout(limit);
       if (auth != null) {
@@ -133,7 +149,11 @@ class RemoteClient {
     }
   }
 
-  Uri fileUri(String path) => _uri('/file', path);
+  /// For the player and images: a local address served by [LocalProxy].
+  Uri fileUri(String path) => _proxy.uri(path);
+
+  /// The encrypted address on the host itself.
+  Uri secureFileUri(String path) => _uri('/file', path);
 
   Future<void> ping() => _get(_uri('/ping'));
 
@@ -154,7 +174,7 @@ class RemoteClient {
     final finder = DeviceFinder((devices) {
       found.addAll([
         for (final d in devices)
-          if (d.port == _port && d.name == deviceName) d.address,
+          if (d.port == _port && d.fingerprint == _fingerprint) d.address,
       ]);
     });
     try {
@@ -184,12 +204,15 @@ class RemoteClient {
   }
 
   /// For small text files such as subtitles.
-  Future<String> readText(String path) => _get(fileUri(path));
+  Future<String> readText(String path) => _get(secureFileUri(path));
 
-  void close() => _client.close(force: true);
+  void close() {
+    _client.close(force: true);
+    _proxy.stop();
+  }
 
   Uri _uri(String endpoint, [String? path]) => Uri(
-        scheme: 'http',
+        scheme: 'https',
         host: _host,
         port: _port,
         path: endpoint,

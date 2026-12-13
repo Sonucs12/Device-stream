@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 
 import '../core/media_types.dart';
 import '../core/network_rules.dart';
+import '../core/tls_identity.dart';
 import '../models/remote_entry.dart';
 import 'byte_range.dart';
 import 'failure_limiter.dart';
@@ -17,7 +18,7 @@ typedef Approve = Future<bool> Function(String name, String address);
 /// creates, changes or deletes files.
 ///
 /// Only local (and optionally VPN) addresses are answered, and every device
-/// has its own token that can be removed. Traffic is not encrypted.
+/// has its own token that can be removed. All traffic is encrypted.
 class HostServer {
   HostServer._(
     this._server,
@@ -41,13 +42,18 @@ class HostServer {
 
   static Future<HostServer> start(
     String folder, {
+    required TlsIdentity identity,
     Approve? approve,
     void Function()? onDevicesChanged,
     int port = 0,
     bool allowVpn = false,
   }) async {
     final guard = await PathGuard.create(folder);
-    final server = await HttpServer.bind(InternetAddress.anyIPv4, port);
+    final server = await HttpServer.bindSecure(
+      InternetAddress.anyIPv4,
+      port,
+      identity.serverContext,
+    );
     server.idleTimeout = const Duration(seconds: 30);
     return HostServer._(
       server,

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:device_stream/client/file_download.dart';
@@ -5,6 +6,7 @@ import 'package:device_stream/client/offer_sender.dart';
 import 'package:device_stream/client/remote_client.dart';
 import 'package:device_stream/core/network_rules.dart';
 import 'package:device_stream/core/safe_name.dart';
+import 'package:device_stream/core/tls_identity.dart';
 import 'package:device_stream/host/byte_range.dart';
 import 'package:device_stream/host/host_server.dart';
 import 'package:device_stream/host/offer_receiver.dart';
@@ -18,19 +20,23 @@ void main() {
   late Directory shared;
   late HostServer server;
   late RemoteClient client;
+  late TlsIdentity identity;
+
+  setUpAll(() => identity = TlsIdentity.generate());
 
   setUp(() async {
     temp = await Directory.systemTemp.createTemp('ds_test');
     shared = await Directory(p.join(temp.path, 'shared')).create();
     await File(p.join(shared.path, 'a.mp4')).writeAsString('0123456789');
     await File(p.join(temp.path, 'secret.txt')).writeAsString('private');
-    server = await HostServer.start(shared.path);
+    server = await HostServer.start(shared.path, identity: identity);
     client = await RemoteClient.join(
       PairingInfo(
         hosts: const ['127.0.0.1'],
         port: server.port,
         code: server.registry.inviteCode,
         name: 'test',
+        fingerprint: identity.fingerprint,
       ),
       'viewer',
     );
@@ -43,7 +49,7 @@ void main() {
   });
 
   Future<int> status(Uri uri, Map<String, String> headers) async {
-    final http = newLanClient();
+    final http = newPinnedClient(identity.fingerprint);
     final request = await http.getUrl(uri);
     headers.forEach(request.headers.set);
     final response = await request.close();
@@ -59,11 +65,11 @@ void main() {
   });
 
   test('rejects requests without the token', () async {
-    expect(await status(client.fileUri('a.mp4'), {}), 401);
+    expect(await status(client.secureFileUri('a.mp4'), {}), 401);
   });
 
   test('blocks paths outside the shared folder', () async {
-    expect(await status(client.fileUri('../secret.txt'), client.headers), 404);
+    expect(await status(client.secureFileUri('../secret.txt'), client.headers), 404);
   });
 
   test('parses byte ranges', () {
@@ -77,10 +83,11 @@ void main() {
     final entry = (await client.list('')).single;
     final out = Directory(p.join(temp.path, 'out'));
     FileDownload download() => FileDownload(
-          uri: client.fileUri(entry.path),
+          uri: client.secureFileUri(entry.path),
           headers: client.headers,
           entry: entry,
           directory: out,
+          newClient: client.newClient,
         );
 
     final first = await download().run((_) {});
@@ -95,10 +102,15 @@ void main() {
     for (final allow in [true, false]) {
       final host = await HostServer.start(
         shared.path,
+        identity: identity,
         approve: (_, _) async => allow,
       );
-      final device =
-          NearbyDevice(address: '127.0.0.1', port: host.port, name: 'phone');
+      final device = NearbyDevice(
+        address: '127.0.0.1',
+        port: host.port,
+        name: 'phone',
+        fingerprint: identity.fingerprint,
+      );
       final result = RemoteClient.request(device, 'laptop');
       if (allow) {
         final viewer = await result;
@@ -135,13 +147,34 @@ void main() {
     expect(safeFileName('..'), 'file');
   });
 
+  test('the player proxy serves byte ranges', () async {
+    final http = HttpClient();
+    final request = await http.getUrl(client.fileUri('a.mp4'));
+    request.headers.set(HttpHeaders.rangeHeader, 'bytes=2-5');
+    final response = await request.close();
+    expect(response.statusCode, 206);
+    expect(await response.transform(utf8.decoder).join(), '2345');
+    http.close();
+  });
+
+  test('refuses a host with a different certificate', () async {
+    final http = newPinnedClient('0' * 64);
+    await expectLater(
+      http.getUrl(client.secureFileUri('a.mp4')),
+      throwsA(isA<HandshakeException>()),
+    );
+    http.close(force: true);
+  });
+
   test('receives a share sent after scanning', () async {
-    final receiver = await OfferReceiver.start();
+    final receiver = await OfferReceiver.start(identity);
     const share = PairingInfo(
       hosts: ['192.168.1.5'],
       port: 4000,
       code: 'abc',
       name: 'phone',
+      fingerprint:
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     );
     await sendOffer(receiver.info(const ['127.0.0.1']), share);
     expect((await receiver.offer).code, 'abc');
@@ -154,6 +187,8 @@ void main() {
       port: 4000,
       code: 'abc=',
       name: 'My PC',
+      fingerprint:
+          'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
     );
     final parsed = PairingInfo.tryParse(info.encode())!;
     expect(parsed.hosts, info.hosts);

@@ -74,7 +74,7 @@ class TransferController extends ChangeNotifier {
   Future<String> add(RemoteClient client, RemoteEntry entry) async {
     if (!await ensureStorageAccess()) return 'Storage permission is needed.';
     final directory = await downloadDirectory();
-    final uri = client.fileUri(entry.path);
+    final uri = client.secureFileUri(entry.path);
 
     final busy = _items.any(
       (t) => t.source == uri && t.status == TransferStatus.running,
@@ -92,6 +92,7 @@ class TransferController extends ChangeNotifier {
         headers: client.headers,
         entry: entry,
         directory: directory,
+        newClient: client.newClient,
       ),
     );
     _items.insert(0, transfer);

@@ -153,7 +153,6 @@ class PlayerController {
     await player.open(
       Media(
         client.fileUri(current.path).toString(),
-        httpHeaders: client.headers,
         start: start,
       ),
       play: play,

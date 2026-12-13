@@ -4,7 +4,7 @@ import '../controllers/host_controller.dart';
 import '../controllers/settings_controller.dart';
 import '../controllers/transfer_controller.dart';
 import 'screens/connect_screen.dart';
-import 'screens/devices_screen.dart';
+import 'screens/dashboard_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/share_screen.dart';
 import 'screens/transfers_screen.dart';
@@ -28,9 +28,9 @@ class HomeScreen extends StatefulWidget {
 typedef _Destination = ({IconData icon, String label});
 
 const List<_Destination> _destinations = [
+  (icon: Icons.home, label: 'Home'),
   (icon: Icons.wifi_tethering, label: 'Share'),
-  (icon: Icons.cast_connected, label: 'Connect'),
-  (icon: Icons.devices, label: 'Devices'),
+  (icon: Icons.live_tv, label: 'Watch'),
   (icon: Icons.download, label: 'Transfers'),
   (icon: Icons.settings, label: 'Settings'),
 ];
@@ -43,13 +43,17 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Built once, so switching tabs does not rebuild or reset the pages.
   late final List<Widget> _pages = [
+    DashboardScreen(
+      host: widget.host,
+      onShare: () => _select(1),
+      onWatch: () => _select(2),
+    ),
     ShareScreen(host: widget.host),
     ConnectScreen(
       transfers: widget.transfers,
       settings: widget.settings,
       host: widget.host,
     ),
-    DevicesScreen(host: widget.host),
     TransfersScreen(transfers: widget.transfers),
     SettingsScreen(settings: widget.settings),
   ];
@@ -79,7 +83,8 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('Allow this device?'),
         content: Text(
           '${request.name} (${request.address}) wants to view and download '
-          'your shared files.',
+          'your shared files.\n\nAllow only if it shows the code '
+          '${widget.host.code}.',
         ),
         actions: [
           TextButton(

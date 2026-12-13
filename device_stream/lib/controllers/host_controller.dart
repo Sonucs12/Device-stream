@@ -4,12 +4,14 @@ import 'package:flutter/foundation.dart';
 
 import '../client/offer_sender.dart';
 import '../client/remote_client.dart';
+import '../core/tls_identity.dart';
 import '../host/host_server.dart';
 import '../host/session_registry.dart';
 import '../models/pairing_info.dart';
 import '../models/receive_info.dart';
 import '../services/android_bridge.dart';
 import '../services/discovery_service.dart';
+import '../services/identity_store.dart';
 import '../services/network_service.dart';
 import '../services/storage_service.dart';
 import 'settings_controller.dart';
@@ -42,6 +44,7 @@ class HostController extends ChangeNotifier {
   Timer? _addressTimer;
   List<String> _addresses = const [];
   String _name = '';
+  String _fingerprint = '';
   bool _disposed = false;
 
   /// Separate from [notifyListeners] so these do not rebuild other screens.
@@ -54,6 +57,10 @@ class HostController extends ChangeNotifier {
 
   bool get isSharing => _server != null;
 
+  /// Shown when a nearby device asks, so both people can compare it.
+  String get code =>
+      _fingerprint.isEmpty ? '' : verificationCode(_fingerprint);
+
   PairingInfo? get pairing {
     final server = _server;
     if (server == null) return null;
@@ -62,6 +69,7 @@ class HostController extends ChangeNotifier {
       port: server.port,
       code: server.registry.inviteCode,
       name: _name,
+      fingerprint: _fingerprint,
     );
   }
 
@@ -84,8 +92,11 @@ class HostController extends ChangeNotifier {
         return;
       }
       await _shutDown();
+      final identity = await IdentityStore.instance.load();
+      _fingerprint = identity.fingerprint;
       final server = await HostServer.start(
         picked,
+        identity: identity,
         approve: _approve,
         onDevicesChanged: _onDevicesChanged,
         port: options.port,
@@ -109,6 +120,7 @@ class HostController extends ChangeNotifier {
           _responder = await DiscoveryResponder.start(
             name: _name,
             serverPort: server.port,
+            fingerprint: _fingerprint,
           );
         } catch (_) {
           // QR code and link still work without discovery.

@@ -7,6 +7,7 @@ import '../../client/remote_client.dart';
 import '../../controllers/host_controller.dart';
 import '../../controllers/settings_controller.dart';
 import '../../controllers/transfer_controller.dart';
+import '../../core/tls_identity.dart';
 import '../../models/nearby_device.dart';
 import '../../models/pairing_info.dart';
 import '../../models/receive_info.dart';
@@ -39,6 +40,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
   final _link = TextEditingController();
   bool _busy = false;
   String? _error;
+  String? _code;
 
   @override
   void dispose() {
@@ -107,8 +109,10 @@ class _ConnectScreenState extends State<ConnectScreen> {
     await _open(() => RemoteClient.join(invite, _myName));
   }
 
-  Future<void> _openNearby(NearbyDevice device) =>
-      _open(() => RemoteClient.request(device, _myName));
+  Future<void> _openNearby(NearbyDevice device) => _open(
+        () => RemoteClient.request(device, _myName),
+        code: verificationCode(device.fingerprint),
+      );
 
   Future<void> _showReceiveCode() async {
     final invite = await showDialog<PairingInfo>(
@@ -120,9 +124,13 @@ class _ConnectScreenState extends State<ConnectScreen> {
     }
   }
 
-  Future<void> _open(Future<RemoteClient> Function() connect) async {
+  Future<void> _open(
+    Future<RemoteClient> Function() connect, {
+    String? code,
+  }) async {
     if (_busy) return;
     setState(() {
+      _code = code;
       _busy = true;
       _error = null;
     });
@@ -154,11 +162,16 @@ class _ConnectScreenState extends State<ConnectScreen> {
   @override
   Widget build(BuildContext context) {
     return PageBody(
-      title: 'Connect',
+      title: 'Watch',
       subtitle: 'Watch files from another device.',
       children: [
         if (_busy)
-          const Text('Connecting… If asked, press Allow on the other device.'),
+          Text(
+            _code == null
+                ? 'Connecting…'
+                : 'Press Allow on the other device if it shows $_code.',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
         if (_error != null)
           Text(
             _error!,

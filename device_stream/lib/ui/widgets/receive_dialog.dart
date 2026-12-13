@@ -3,6 +3,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../host/offer_receiver.dart';
 import '../../models/pairing_info.dart';
+import '../../services/identity_store.dart';
 import '../../services/network_service.dart';
 
 /// Shows a code to scan and closes with the share the scanner sends back.
@@ -31,7 +32,9 @@ class _ReceiveDialogState extends State<ReceiveDialog> {
         if (mounted) setState(() => _error = 'Connect to Wi-Fi first.');
         return;
       }
-      final receiver = await OfferReceiver.start();
+      final receiver = await OfferReceiver.start(
+        await IdentityStore.instance.load(),
+      );
       if (!mounted) {
         await receiver.stop();
         return;

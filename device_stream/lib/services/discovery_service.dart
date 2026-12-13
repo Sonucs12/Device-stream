@@ -19,13 +19,19 @@ class DiscoveryResponder {
   static Future<DiscoveryResponder> start({
     required String name,
     required int serverPort,
+    required String fingerprint,
   }) async {
     final socket = await RawDatagramSocket.bind(
       InternetAddress.anyIPv4,
       discoveryPort,
     );
     final reply = utf8.encode(
-      jsonEncode({'app': 'devicestream', 'name': name, 'port': serverPort}),
+      jsonEncode({
+        'app': 'devicestream',
+        'name': name,
+        'port': serverPort,
+        'fp': fingerprint,
+      }),
     );
     socket.listen(
       (event) {
@@ -113,6 +119,7 @@ class DeviceFinder {
         address: packet.address.address,
         port: data['port'] as int,
         name: data['name'] as String,
+        fingerprint: data['fp'] as String,
       );
       if ((await localAddresses()).contains(device.address)) return;
       if (_stopped) return;

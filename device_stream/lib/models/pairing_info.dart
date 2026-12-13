@@ -5,6 +5,7 @@ class PairingInfo {
     required this.port,
     required this.code,
     required this.name,
+    required this.fingerprint,
   });
 
   static const _scheme = 'devstream';
@@ -16,6 +17,9 @@ class PairingInfo {
   final String code;
   final String name;
 
+  /// Identifies the host's certificate.
+  final String fingerprint;
+
   String encode() => Uri(
         scheme: _scheme,
         host: 'pair',
@@ -24,6 +28,7 @@ class PairingInfo {
           'p': '$port',
           't': code,
           'n': name,
+          'f': fingerprint,
         },
       ).toString();
 
@@ -37,12 +42,14 @@ class PairingInfo {
     final port = int.tryParse(query['p'] ?? '');
     final code = query['t'] ?? '';
     if (hosts.isEmpty || port == null || port < 1 || port > 65535) return null;
-    if (code.isEmpty) return null;
+    final fingerprint = query['f'] ?? '';
+    if (code.isEmpty || fingerprint.length != 64) return null;
     return PairingInfo(
       hosts: hosts,
       port: port,
       code: code,
       name: query['n'] ?? 'Device',
+      fingerprint: fingerprint,
     );
   }
 }

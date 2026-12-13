@@ -56,8 +56,17 @@ internet, install Tailscale on both devices and turn on
 - Only local (and, if enabled, VPN) addresses are answered.
 - Each device has its own token that can be removed; removal replaces the code.
 - Repeated wrong codes block an address for a minute.
-- Traffic on the local network is **not encrypted**. Use a network you trust.
-  Tailscale encrypts traffic between devices.
+- Traffic between devices is encrypted (TLS). The viewer accepts only the
+  certificate named in the QR code or link.
+- For **Nearby devices**, compare the six-digit code on both screens before
+  pressing Allow.
+
+## Stream over Bluetooth
+
+No Wi-Fi: pair the phone and PC, turn on **Bluetooth tethering** on the phone,
+and on Windows choose the paired phone → **Join a Personal Area Network →
+Access point**. Then pair in the app with the link or QR code. Turn the phone's
+Wi-Fi off. It is slow: fine for music and photos, not for HD video.
 
 ## Limits
 

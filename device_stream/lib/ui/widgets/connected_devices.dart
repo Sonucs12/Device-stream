@@ -4,20 +4,19 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/host_controller.dart';
 import '../../host/session_registry.dart';
-import '../widgets/page_body.dart';
-import '../widgets/section_card.dart';
+import 'section_card.dart';
 
 /// The devices that can read your share, with a way to remove each one.
-class DevicesScreen extends StatefulWidget {
-  const DevicesScreen({super.key, required this.host});
+class ConnectedDevices extends StatefulWidget {
+  const ConnectedDevices({super.key, required this.host});
 
   final HostController host;
 
   @override
-  State<DevicesScreen> createState() => _DevicesScreenState();
+  State<ConnectedDevices> createState() => _ConnectedDevicesState();
 }
 
-class _DevicesScreenState extends State<DevicesScreen> {
+class _ConnectedDevicesState extends State<ConnectedDevices> {
   late final Timer _refresh;
 
   @override
@@ -39,23 +38,12 @@ class _DevicesScreenState extends State<DevicesScreen> {
   Widget build(BuildContext context) {
     return ValueListenableBuilder(
       valueListenable: widget.host.devices,
-      builder: (context, devices, _) => PageBody(
-        title: 'Devices',
-        subtitle: 'Who can see your shared files.',
+      builder: (context, devices, _) => SectionCard(
+        icon: Icons.devices,
+        title: 'Connected devices (${devices.length})',
         children: [
-          SectionCard(
-            icon: Icons.devices,
-            title: 'Connected (${devices.length})',
-            children: [
-              if (devices.isEmpty) const Text('No device is connected.'),
-              for (final device in devices) _tile(device),
-            ],
-          ),
-          if (devices.isNotEmpty)
-            const Text(
-              'Removing a device stops its access at once and replaces your '
-              'QR code.',
-            ),
+          if (devices.isEmpty) const Text('Waiting for a device to connect.'),
+          for (final device in devices) _tile(device),
         ],
       ),
     );
@@ -64,14 +52,15 @@ class _DevicesScreenState extends State<DevicesScreen> {
   Widget _tile(ClientSession device) => ListTile(
         key: ValueKey(device.token),
         contentPadding: EdgeInsets.zero,
-        leading: Icon(
-          Icons.circle,
-          size: 14,
-          color: device.isActive ? Colors.green : Colors.grey,
+        leading: Badge(
+          backgroundColor: device.isActive ? Colors.green : Colors.grey,
+          child: const Icon(Icons.devices_other),
         ),
         title: Text(device.name),
         subtitle: Text(
-          '${device.address} · ${device.isActive ? 'Active' : 'Idle'}',
+          device.streams > 0
+              ? 'Watching now · ${device.address}'
+              : '${device.isActive ? 'Browsing' : 'Idle'} · ${device.address}',
         ),
         trailing: TextButton(
           onPressed: () => widget.host.remove(device),
