@@ -40,7 +40,12 @@ jobs:
             echo "::warning::No signing key. The APK will not be published as an update."
             exit 0
           fi
-          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/key.p12"
+          # Spaces and line breaks picked up while pasting are removed.
+          export PASSWORD="$(printf '%s' "$PASSWORD" | tr -d '[:space:]')"
+          if ! printf '%s' "$KEYSTORE" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/key.p12"; then
+            echo "::error::ANDROID_KEYSTORE is not the keystore text. Paste the whole contents of ANDROID_KEYSTORE.txt."
+            exit 1
+          fi
           signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$signer" sign --ks "$RUNNER_TEMP/key.p12" --ks-type pkcs12 \
             --ks-pass env:PASSWORD --key-pass env:PASSWORD \
