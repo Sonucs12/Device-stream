@@ -1,9 +1,12 @@
 import 'dart:io';
 
 import 'package:device_stream/client/file_download.dart';
+import 'package:device_stream/client/pairing_requests.dart';
 import 'package:device_stream/client/remote_client.dart';
 import 'package:device_stream/host/byte_range.dart';
 import 'package:device_stream/host/host_server.dart';
+import 'package:device_stream/host/offer_receiver.dart';
+import 'package:device_stream/models/nearby_device.dart';
 import 'package:device_stream/models/pairing_info.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -83,6 +86,37 @@ void main() {
     // A second copy must not overwrite the first.
     final second = await download().run((_) {});
     expect(p.basename(second), 'a (1).mp4');
+  });
+
+  test('gives the token only when the user allows it', () async {
+    for (final allow in [true, false]) {
+      final host = await HostServer.start(
+        shared.path,
+        approve: (_, _) async => allow,
+      );
+      final device =
+          NearbyDevice(address: '127.0.0.1', port: host.port, name: 'phone');
+      final result = requestAccess(device, 'laptop');
+      if (allow) {
+        expect((await result).token, host.token);
+      } else {
+        await expectLater(result, throwsA(isA<RemoteException>()));
+      }
+      await host.stop();
+    }
+  });
+
+  test('receives a share sent after scanning', () async {
+    final receiver = await OfferReceiver.start();
+    const share = PairingInfo(
+      hosts: ['192.168.1.5'],
+      port: 4000,
+      token: 'abc',
+      name: 'phone',
+    );
+    await sendOffer(receiver.info(const ['127.0.0.1']), share);
+    expect((await receiver.offer).token, 'abc');
+    await receiver.stop();
   });
 
   test('pairing link survives a round trip', () {

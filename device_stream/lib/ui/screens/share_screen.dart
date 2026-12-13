@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../controllers/host_controller.dart';
+import '../../models/receive_info.dart';
+import 'scan_screen.dart';
 
 class ShareScreen extends StatelessWidget {
   const ShareScreen({super.key, required this.host});
@@ -17,6 +19,22 @@ class ShareScreen extends StatelessWidget {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Pairing link copied.')),
+    );
+  }
+
+  Future<void> _scanReceiver(BuildContext context) async {
+    final value = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => ScanScreen(
+          accepts: (v) => ReceiveInfo.tryParse(v) != null,
+        ),
+      ),
+    );
+    if (value == null) return;
+    final message = await host.sendTo(ReceiveInfo.tryParse(value)!);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
     );
   }
 
@@ -50,6 +68,12 @@ class ShareScreen extends StatelessWidget {
                     'Anyone with it can view and download this folder.',
                     textAlign: TextAlign.center,
                   ),
+                  if (Platform.isAndroid)
+                    FilledButton.icon(
+                      onPressed: () => _scanReceiver(context),
+                      icon: const Icon(Icons.qr_code_scanner),
+                      label: const Text('Scan laptop QR code'),
+                    ),
                   OutlinedButton.icon(
                     onPressed: () => _copy(context, pairing.encode()),
                     icon: const Icon(Icons.copy),

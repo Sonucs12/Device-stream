@@ -2,9 +2,14 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../client/pairing_requests.dart';
 import '../../client/remote_client.dart';
 import '../../controllers/transfer_controller.dart';
+import '../../models/nearby_device.dart';
 import '../../models/pairing_info.dart';
+import '../../services/device_name.dart';
+import '../widgets/nearby_list.dart';
+import '../widgets/receive_dialog.dart';
 import 'browser_screen.dart';
 import 'scan_screen.dart';
 
@@ -30,7 +35,11 @@ class _ConnectScreenState extends State<ConnectScreen> {
 
   Future<void> _scan() async {
     final value = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const ScanScreen()),
+      MaterialPageRoute(
+        builder: (_) => ScanScreen(
+          accepts: (v) => PairingInfo.tryParse(v) != null,
+        ),
+      ),
     );
     if (value == null || !mounted) return;
     _link.text = value;
@@ -38,18 +47,33 @@ class _ConnectScreenState extends State<ConnectScreen> {
   }
 
   Future<void> _connect() async {
-    if (_busy) return;
     final pairing = PairingInfo.tryParse(_link.text);
     if (pairing == null) {
       setState(() => _error = 'That is not a valid pairing link.');
       return;
     }
+    await _open(() async => pairing);
+  }
+
+  Future<void> _openNearby(NearbyDevice device) =>
+      _open(() => requestAccess(device, deviceName()));
+
+  Future<void> _showReceiveCode() async {
+    final pairing = await showDialog<PairingInfo>(
+      context: context,
+      builder: (_) => const ReceiveDialog(),
+    );
+    if (pairing != null && mounted) await _open(() async => pairing);
+  }
+
+  Future<void> _open(Future<PairingInfo> Function() pair) async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final client = await RemoteClient.connect(pairing);
+      final client = await RemoteClient.connect(await pair());
       if (!mounted) {
         client.close();
         return;
@@ -83,6 +107,14 @@ class _ConnectScreenState extends State<ConnectScreen> {
           child: Column(
             spacing: 16,
             children: [
+              NearbyList(onSelected: _openNearby),
+              if (_busy)
+                const Text('Connecting… Press Allow on the other device.'),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _showReceiveCode,
+                icon: const Icon(Icons.qr_code_2),
+                label: const Text('Show QR for a phone to scan'),
+              ),
               if (Platform.isAndroid)
                 FilledButton.icon(
                   onPressed: _busy ? null : _scan,

@@ -1,48 +1,51 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:path/path.dart' as p;
 
 import '../core/media_types.dart';
+import '../core/random_token.dart';
 import '../models/remote_entry.dart';
 import 'byte_range.dart';
 import 'path_guard.dart';
 
 /// Read-only HTTP server for one shared folder.
 ///
-/// Every request needs the session token. Traffic is not encrypted, so it is
+/// Every request except `/pair` needs the session token, and `/pair` hands the
+/// token out only after [approve] says yes.
+/// Traffic is not encrypted, so it is
 /// meant for a trusted local network only.
 class HostServer {
-  HostServer._(this._server, this._guard, this.token) {
+  HostServer._(this._server, this._guard, this.token, this.approve) {
     _server.listen(_handle);
   }
 
   final HttpServer _server;
   final PathGuard _guard;
   final String token;
+  final Future<bool> Function(String name, String address)? approve;
+  bool _asking = false;
 
   int get port => _server.port;
 
-  static Future<HostServer> start(String folder) async {
+  static Future<HostServer> start(
+    String folder, {
+    Future<bool> Function(String name, String address)? approve,
+  }) async {
     final guard = await PathGuard.create(folder);
     final server = await HttpServer.bind(InternetAddress.anyIPv4, 0);
-    return HostServer._(server, guard, _newToken());
+    return HostServer._(server, guard, randomToken(), approve);
   }
 
   Future<void> stop() => _server.close(force: true);
-
-  static String _newToken() {
-    final random = Random.secure();
-    final bytes = List<int>.generate(24, (_) => random.nextInt(256));
-    return base64Url.encode(bytes);
-  }
 
   Future<void> _handle(HttpRequest request) async {
     final response = request.response;
     try {
       final auth = request.headers.value(HttpHeaders.authorizationHeader);
-      if (auth != 'Bearer $token') {
+      if (request.method == 'POST' && request.uri.path == '/pair') {
+        await _pair(request);
+      } else if (auth != 'Bearer $token') {
         response.statusCode = HttpStatus.unauthorized;
       } else if (request.method != 'GET' && request.method != 'HEAD') {
         response.statusCode = HttpStatus.methodNotAllowed;
@@ -66,6 +69,28 @@ class HostServer {
       try {
         await response.close();
       } catch (_) {}
+    }
+  }
+
+  Future<void> _pair(HttpRequest request) async {
+    final ask = approve;
+    // One question at a time, so nobody can flood the screen with dialogs.
+    if (ask == null || _asking) {
+      request.response.statusCode = HttpStatus.forbidden;
+      return;
+    }
+    _asking = true;
+    try {
+      var name = request.uri.queryParameters['name'] ?? 'Unknown device';
+      if (name.length > 40) name = name.substring(0, 40);
+      final address = request.connectionInfo?.remoteAddress.address ?? '';
+      if (await ask(name, address)) {
+        request.response.write(token);
+      } else {
+        request.response.statusCode = HttpStatus.forbidden;
+      }
+    } finally {
+      _asking = false;
     }
   }
 

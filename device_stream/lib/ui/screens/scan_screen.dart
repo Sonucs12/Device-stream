@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
-import '../../models/pairing_info.dart';
-
-/// Returns the first valid pairing link seen by the camera.
+/// Returns the first code seen by the camera that [accepts] approves.
 class ScanScreen extends StatefulWidget {
-  const ScanScreen({super.key});
+  const ScanScreen({super.key, required this.accepts});
+
+  final bool Function(String value) accepts;
 
   @override
   State<ScanScreen> createState() => _ScanScreenState();
@@ -18,7 +18,7 @@ class _ScanScreenState extends State<ScanScreen> {
     if (_found) return;
     for (final barcode in capture.barcodes) {
       final value = barcode.rawValue;
-      if (value != null && PairingInfo.tryParse(value) != null) {
+      if (value != null && widget.accepts(value)) {
         _found = true;
         Navigator.of(context).pop(value);
         return;
@@ -29,7 +29,7 @@ class _ScanScreenState extends State<ScanScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan pairing code')),
+      appBar: AppBar(title: const Text('Scan QR code')),
       body: MobileScanner(onDetect: _onDetect),
     );
   }

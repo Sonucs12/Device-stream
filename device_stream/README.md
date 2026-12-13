@@ -39,7 +39,13 @@ When Windows asks, allow the app on **private** networks.
 ## Use
 
 1. Device A: **Share** tab, choose a folder.
-2. Device B: **Connect** tab, scan the QR code (Android) or paste the link.
+2. Device B: **Connect** tab, then any one of:
+   - tap the device under **Nearby devices** and press **Allow** on device A;
+   - scan A's QR code (Android), or paste the link;
+   - press **Show QR for a phone to scan**, then on the phone use
+     **Share → Scan laptop QR code**.
+
+No internet is needed. A router without internet or a phone hotspot works.
 3. Tap a video or audio file to stream it, or the download icon to save it.
 
 ## Structure
@@ -67,4 +73,4 @@ listening to a changed object rebuilds.
   (`ACCESS_LOCAL_NETWORK`) must also be declared and requested. Not done yet.
 - The download list is cleared when the app closes. Partial files stay on disk
   and continue if you download the same file again.
-- No internet access, automatic discovery or iOS support yet.
+- No access from outside your local network, and no iOS support yet.
