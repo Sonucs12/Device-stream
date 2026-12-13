@@ -32,10 +32,11 @@ jobs:
           name: DeviceStream-Android
           path: device_stream/build/app/outputs/flutter-apk/app-release.apk
 
-  windows:
+   windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - run: choco install unzip -y --no-progress
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
