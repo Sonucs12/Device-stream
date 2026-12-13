@@ -7,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../controllers/host_controller.dart';
 import '../../models/receive_info.dart';
+import '../widgets/action_buttons.dart';
 import '../widgets/connected_devices.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
@@ -72,21 +73,20 @@ class ShareScreen extends StatelessWidget {
           subtitle: 'Others can watch and download. They can never change or '
               'delete your files.',
           children: [
-            if (host.error != null)
-              Text(
-                host.error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
             if (pairing == null) _chooser(context) else ...[
               SectionCard(
                 icon: Icons.folder_shared,
                 title: 'Sharing now',
                 children: [
                   Text(host.folder ?? ''),
-                  FilledButton.tonalIcon(
-                    onPressed: host.stop,
-                    icon: const Icon(Icons.stop),
-                    label: const Text('Stop sharing'),
+                  ActionButtons(
+                    children: [
+                      FilledButton.tonalIcon(
+                        onPressed: host.stop,
+                        icon: const Icon(Icons.stop),
+                        label: const Text('Stop sharing'),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -107,17 +107,21 @@ class ShareScreen extends StatelessWidget {
                     'Removing a device replaces the code.',
                     textAlign: TextAlign.center,
                   ),
-                  OutlinedButton.icon(
-                    onPressed: () => _copy(context, pairing.encode()),
-                    icon: const Icon(Icons.copy),
-                    label: const Text('Copy link'),
+                  ActionButtons(
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => _copy(context, pairing.encode()),
+                        icon: const Icon(Icons.copy),
+                        label: const Text('Copy link'),
+                      ),
+                      if (Platform.isAndroid)
+                        OutlinedButton.icon(
+                          onPressed: () => _scanReceiver(context),
+                          icon: const Icon(Icons.qr_code_scanner),
+                          label: const Text('Scan laptop QR code'),
+                        ),
+                    ],
                   ),
-                  if (Platform.isAndroid)
-                    OutlinedButton.icon(
-                      onPressed: () => _scanReceiver(context),
-                      icon: const Icon(Icons.qr_code_scanner),
-                      label: const Text('Scan laptop QR code'),
-                    ),
                 ],
               ),
             ],
@@ -131,20 +135,25 @@ class ShareScreen extends StatelessWidget {
         icon: Icons.folder_open,
         title: 'Choose what to share',
         children: [
-          FilledButton.icon(
-            onPressed: host.busy
-                ? null
-                : () => host.start(FilePicker.getDirectoryPath),
-            icon: const Icon(Icons.folder),
-            label: const Text('Choose a folder'),
+          ActionButtons(
+            children: [
+              FilledButton.icon(
+                onPressed: host.busy
+                    ? null
+                    : () => host.start(FilePicker.getDirectoryPath),
+                icon: const Icon(Icons.folder),
+                label: const Text('Choose a folder'),
+              ),
+              // Android's folder picker does not allow the storage root.
+              if (Platform.isAndroid)
+                OutlinedButton.icon(
+                  onPressed:
+                      host.busy ? null : () => _shareEverything(context),
+                  icon: const Icon(Icons.phone_android),
+                  label: const Text('Share all phone files'),
+                ),
+            ],
           ),
-          // Android's folder picker does not allow the storage root.
-          if (Platform.isAndroid)
-            OutlinedButton.icon(
-              onPressed: host.busy ? null : () => _shareEverything(context),
-              icon: const Icon(Icons.phone_android),
-              label: const Text('Share all phone files'),
-            ),
         ],
       );
 }

@@ -123,6 +123,12 @@ void main() {
     }
   });
 
+  test('a viewer that leaves is no longer shown as active', () async {
+    expect(server.registry.sessions.single.isActive, isTrue);
+    await client.leave();
+    expect(server.registry.sessions.single.isActive, isFalse);
+  });
+
   test('a removed device loses access and the code changes', () async {
     final oldCode = server.registry.inviteCode;
     server.registry.revoke(server.registry.sessions.single);

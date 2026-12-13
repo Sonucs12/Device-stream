@@ -1,23 +1,43 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 import '../client/file_download.dart';
 import '../client/remote_client.dart';
+import '../core/events.dart';
+import '../core/network_rules.dart';
+import '../core/safe_name.dart';
 import '../models/remote_entry.dart';
+import '../services/android_bridge.dart';
+import '../services/download_library.dart';
 import '../services/storage_service.dart';
+import 'settings_controller.dart';
 
 enum TransferStatus { running, paused, done, failed }
 
 /// State of one download. Each row listens to its own [Transfer], so progress
 /// updates rebuild only that row.
 class Transfer extends ChangeNotifier {
-  Transfer(this._download);
+  Transfer(this._download, this._id, this._blocked);
 
   final FileDownload _download;
+  final int _id;
+
+  /// Returns why downloading is not allowed right now, or null.
+  final Future<String?> Function() _blocked;
+
+  /// Called with the saved path when the file is complete.
+  void Function(String path)? onDone;
+  VoidCallback? onFailed;
+
   final _sinceUpdate = Stopwatch()..start();
+  final _sinceNotice = Stopwatch()..start();
 
   TransferStatus status = TransferStatus.paused;
   int received = 0;
   String? message;
+  bool openWhenDone = false;
 
   RemoteEntry get entry => _download.entry;
   Uri get source => _download.uri;
@@ -31,9 +51,15 @@ class Transfer extends ChangeNotifier {
     status = TransferStatus.running;
     message = null;
     notifyListeners();
+
+    String? saved;
     try {
-      message = await _download.run(_onProgress);
+      final reason = await _blocked();
+      if (reason != null) throw RemoteException(reason);
+      _notice();
+      saved = await _download.run(_onProgress);
       status = TransferStatus.done;
+      message = saved;
     } on RemoteException catch (e) {
       status = e.message == 'Paused'
           ? TransferStatus.paused
@@ -45,7 +71,15 @@ class Transfer extends ChangeNotifier {
       message = _pauseRequested ? 'Paused' : 'Connection lost.';
     }
     _pauseRequested = false;
+    await AndroidBridge.cancelNotification(_id);
     notifyListeners();
+    if (saved != null) {
+      await AndroidBridge.notify(_id, 'Download complete', entry.name);
+      onDone?.call(saved);
+    } else if (status == TransferStatus.failed) {
+      await AndroidBridge.notify(_id, 'Download failed', entry.name);
+      onFailed?.call();
+    }
   }
 
   bool _pauseRequested = false;
@@ -58,21 +92,71 @@ class Transfer extends ChangeNotifier {
 
   void _onProgress(int bytes) {
     received = bytes;
+    if (_sinceNotice.elapsedMilliseconds >= 1000) _notice();
     // At most ten repaints a second.
     if (_sinceUpdate.elapsedMilliseconds < 100) return;
     _sinceUpdate.reset();
     notifyListeners();
   }
+
+  void _notice() {
+    _sinceNotice.reset();
+    AndroidBridge.notify(
+      _id,
+      'Downloading',
+      entry.name,
+      progress: (progress * 100).floor(),
+    );
+  }
 }
 
-/// The list of downloads. It notifies only when a transfer is added.
+/// Downloads in progress, and the files already saved on this device. It
+/// notifies when either list changes, not on progress.
 class TransferController extends ChangeNotifier {
+  TransferController(this._settings) {
+    refresh();
+  }
+
+  final SettingsController _settings;
   final List<Transfer> _items = [];
+  List<SavedFile> saved = const [];
+  EventHandler? onEvent;
+  int _nextId = 100;
 
   List<Transfer> get items => List.unmodifiable(_items);
 
-  Future<String> add(RemoteClient client, RemoteEntry entry) async {
+  bool get downloading =>
+      _items.any((t) => t.status == TransferStatus.running);
+
+  Future<void> refresh() async {
+    saved = await listDownloads();
+    notifyListeners();
+  }
+
+  Future<void> open(String path) async {
+    final problem = await openDownload(path);
+    if (problem != null) onEvent?.call(problem, error: true);
+  }
+
+  /// Opens the file if it was already downloaded, and otherwise downloads it
+  /// first. Returns a message to show, if any.
+  Future<String?> openRemote(RemoteClient client, RemoteEntry entry) async {
     if (!await ensureStorageAccess()) return 'Storage permission is needed.';
+    final directory = await downloadDirectory();
+    final file = File(p.join(directory.path, safeFileName(entry.name)));
+    if (await file.exists() && await file.length() == entry.size) {
+      return openDownload(file.path);
+    }
+    return add(client, entry, open: true);
+  }
+
+  Future<String> add(
+    RemoteClient client,
+    RemoteEntry entry, {
+    bool open = false,
+  }) async {
+    if (!await ensureStorageAccess()) return 'Storage permission is needed.';
+    await AndroidBridge.requestNotifications();
     final directory = await downloadDirectory();
     final uri = client.secureFileUri(entry.path);
 
@@ -82,9 +166,7 @@ class TransferController extends ChangeNotifier {
     if (busy) return 'Already downloading.';
     // A stopped attempt may hold an old token, so it is replaced. The new one
     // continues from the same partial file.
-    _items.removeWhere(
-      (t) => t.source == uri && t.status != TransferStatus.done,
-    );
+    _items.removeWhere((t) => t.source == uri);
 
     final transfer = Transfer(
       FileDownload(
@@ -94,10 +176,42 @@ class TransferController extends ChangeNotifier {
         directory: directory,
         newClient: client.newClient,
       ),
-    );
+      _nextId++,
+      () => _blocked(client),
+    )..openWhenDone = open;
+    transfer.addListener(_onStatus);
+    transfer.onDone = (path) => _finished(transfer, path);
+    transfer.onFailed = () => onEvent?.call(
+          '${entry.name}: ${transfer.message}',
+          error: true,
+        );
     _items.insert(0, transfer);
     notifyListeners();
     transfer.start();
     return 'Download started.';
+  }
+
+  /// Local networks never use mobile data. A VPN can.
+  Future<String?> _blocked(RemoteClient client) async {
+    if (_settings.value.mobileData || !isVpnAddress(client.host)) return null;
+    return await AndroidBridge.onMobileData()
+        ? 'Not downloading over mobile data. Change this in Settings.'
+        : null;
+  }
+
+  bool _wasDownloading = false;
+
+  // Tells listeners when downloading starts or stops, not on every step.
+  void _onStatus() {
+    if (downloading == _wasDownloading) return;
+    _wasDownloading = downloading;
+    notifyListeners();
+  }
+
+  Future<void> _finished(Transfer transfer, String path) async {
+    _items.remove(transfer);
+    await refresh();
+    onEvent?.call('Downloaded ${transfer.entry.name}.');
+    if (transfer.openWhenDone) await open(path);
   }
 }

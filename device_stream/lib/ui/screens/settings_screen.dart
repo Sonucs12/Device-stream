@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../controllers/settings_controller.dart';
 import '../../controllers/update_controller.dart';
 import '../../services/network_service.dart';
+import '../widgets/action_buttons.dart';
+import '../widgets/bluetooth_card.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
@@ -66,7 +68,6 @@ class SettingsScreen extends StatelessWidget {
               title: 'Network',
               children: [
                 ListTile(
-                  contentPadding: EdgeInsets.zero,
                   title: const Text('Device name'),
                   subtitle: Text(value.deviceName),
                   trailing: const Icon(Icons.edit),
@@ -81,14 +82,12 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
                 SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
                   title: const Text('Show in Nearby devices'),
                   value: value.discoverable,
                   onChanged: (on) =>
                       settings.update(value.copyWith(discoverable: on)),
                 ),
                 ListTile(
-                  contentPadding: EdgeInsets.zero,
                   title: const Text('Port'),
                   subtitle: Text(
                     value.port == 0 ? 'Automatic' : '${value.port}',
@@ -103,7 +102,11 @@ class SettingsScreen extends StatelessWidget {
                       final valid = port == 0 ||
                           (port != null && port >= 1024 && port <= 65535);
                       if (!valid) {
-                        showMessage(context, 'Use 0 or 1024 to 65535.');
+                        showMessage(
+                          context,
+                          'Use 0 or 1024 to 65535.',
+                          error: true,
+                        );
                         return;
                       }
                       settings.update(value.copyWith(port: port));
@@ -112,12 +115,28 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ],
             ),
+            BluetoothCard(settings: settings),
+            SectionCard(
+              icon: Icons.data_usage,
+              title: 'Data use',
+              children: [
+                SwitchListTile(
+                  title: const Text('Use mobile data for downloads'),
+                  subtitle: const Text(
+                    'Off: files over a VPN and app updates wait for Wi-Fi. '
+                    'Local transfers never use mobile data.',
+                  ),
+                  value: value.mobileData,
+                  onChanged: (on) =>
+                      settings.update(value.copyWith(mobileData: on)),
+                ),
+              ],
+            ),
             SectionCard(
               icon: Icons.public,
               title: 'Stream over the internet',
               children: [
                 SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
                   title: const Text('Allow VPN connections'),
                   subtitle: const Text(
                     'For use away from home with a VPN such as Tailscale.',
@@ -146,15 +165,20 @@ class SettingsScreen extends StatelessWidget {
               icon: Icons.palette,
               title: 'Appearance',
               children: [
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'system', label: Text('System')),
-                    ButtonSegment(value: 'light', label: Text('Light')),
-                    ButtonSegment(value: 'dark', label: Text('Dark')),
+                ActionButtons(
+                  children: [
+                    SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: 'system', label: Text('System')),
+                        ButtonSegment(value: 'light', label: Text('Light')),
+                        ButtonSegment(value: 'dark', label: Text('Dark')),
+                      ],
+                      selected: {value.theme},
+                      onSelectionChanged: (s) =>
+                          settings.update(value.copyWith(theme: s.first)),
+                    ),
                   ],
-                  selected: {value.theme},
-                  onSelectionChanged: (s) =>
-                      settings.update(value.copyWith(theme: s.first)),
                 ),
               ],
             ),

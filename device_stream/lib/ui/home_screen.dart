@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../controllers/connections_controller.dart';
 import '../controllers/host_controller.dart';
 import '../controllers/settings_controller.dart';
 import '../controllers/transfer_controller.dart';
 import '../controllers/update_controller.dart';
+import '../services/android_bridge.dart';
 import 'screens/connect_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/share_screen.dart';
 import 'screens/transfers_screen.dart';
+import 'widgets/messages.dart';
+import 'widgets/side_bar.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -17,20 +21,20 @@ class HomeScreen extends StatefulWidget {
     required this.transfers,
     required this.settings,
     required this.updates,
+    required this.connections,
   });
 
   final HostController host;
   final TransferController transfers;
   final SettingsController settings;
   final UpdateController updates;
+  final ConnectionsController connections;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-typedef _Destination = ({IconData icon, String label});
-
-const List<_Destination> _destinations = [
+const List<Destination> _destinations = [
   (icon: Icons.home, label: 'Home'),
   (icon: Icons.wifi_tethering, label: 'Share'),
   (icon: Icons.live_tv, label: 'Watch'),
@@ -49,6 +53,8 @@ class _HomeScreenState extends State<HomeScreen> {
     DashboardScreen(
       host: widget.host,
       updates: widget.updates,
+      connections: widget.connections,
+      transfers: widget.transfers,
       onShare: () => _select(1),
       onWatch: () => _select(2),
     ),
@@ -57,6 +63,7 @@ class _HomeScreenState extends State<HomeScreen> {
       transfers: widget.transfers,
       settings: widget.settings,
       host: widget.host,
+      connections: widget.connections,
     ),
     TransfersScreen(transfers: widget.transfers),
     SettingsScreen(settings: widget.settings, updates: widget.updates),
@@ -68,11 +75,41 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     widget.host.pairRequest.addListener(_onPairRequest);
+    widget.host.addListener(_onHostChange);
+    widget.connections.onEvent = _onConnection;
+    widget.host.onEvent = _onConnection;
+    widget.transfers.onEvent = _toast;
+  }
+
+  int _noticeId = 0;
+
+  void _toast(String message, {bool error = false}) {
+    if (mounted) showMessage(context, message, error: error);
+  }
+
+  /// Connections also get a system notification, to be seen outside the app.
+  void _onConnection(String message, {bool error = false}) {
+    _toast(message, error: error);
+    AndroidBridge.notify(10 + _noticeId++ % 10, 'DeviceStream', message);
+  }
+
+  String? _hostError;
+
+  void _onHostChange() {
+    final error = widget.host.error;
+    if (error != null && error != _hostError) {
+      showMessage(context, error, error: true);
+    }
+    _hostError = error;
   }
 
   @override
   void dispose() {
     widget.host.pairRequest.removeListener(_onPairRequest);
+    widget.host.removeListener(_onHostChange);
+    widget.connections.onEvent = null;
+    widget.host.onEvent = null;
+    widget.transfers.onEvent = null;
     super.dispose();
   }
 
@@ -86,7 +123,7 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Allow this device?'),
         content: Text(
-          '${request.name} (${request.address}) wants to view and download '
+          '${request.name} wants to view and download '
           'your shared files.\n\nAllow only if it shows the code '
           '${widget.host.code}.',
         ),
@@ -118,20 +155,11 @@ class _HomeScreenState extends State<HomeScreen> {
         child: wide
             ? Row(
                 children: [
-                  NavigationRail(
-                    extended: width >= 1000,
-                    labelType: width >= 1000
-                        ? NavigationRailLabelType.none
-                        : NavigationRailLabelType.all,
-                    selectedIndex: _index,
-                    onDestinationSelected: _select,
-                    destinations: [
-                      for (final d in _destinations)
-                        NavigationRailDestination(
-                          icon: Icon(d.icon),
-                          label: Text(d.label),
-                        ),
-                    ],
+                  SideBar(
+                    destinations: _destinations,
+                    selected: _index,
+                    onSelected: _select,
+                    expanded: width >= 1000,
                   ),
                   const VerticalDivider(width: 1),
                   Expanded(child: pages),

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 class Option<T> {
@@ -8,42 +10,57 @@ class Option<T> {
   final IconData? icon;
 }
 
-/// A scrollable list of choices, used by every menu in the player.
+/// A list of choices in a bottom sheet, used by every menu. It can be swiped
+/// closed; a long list scrolls first and then pulls the sheet down.
 Future<T?> showOptions<T>(
   BuildContext context, {
   required String title,
   required List<Option<T>> options,
   T? selected,
-}) =>
-    showModalBottomSheet<T>(
-      context: context,
-      isScrollControlled: true,
-      constraints: const BoxConstraints(maxWidth: 480),
-      builder: (context) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.7,
-          ),
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              ListTile(
-                title: Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
+}) {
+  const row = 56.0;
+  // Room for the drag handle and the bottom edge.
+  const extra = 72.0;
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    constraints: const BoxConstraints(maxWidth: 480),
+    builder: (context) {
+      final height = MediaQuery.sizeOf(context).height;
+      final needed = ((options.length + 1) * row + extra) / height;
+      final initial = min(needed, 0.6);
+      return DraggableScrollableSheet(
+        expand: false,
+        snap: true,
+        initialChildSize: initial,
+        minChildSize: 0,
+        maxChildSize: needed > initial ? 0.9 : initial,
+        snapSizes: [initial],
+        builder: (context, scroll) => ListView(
+          controller: scroll,
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+          children: [
+            ListTile(
+              title: Text(
+                title,
+                style: Theme.of(context).textTheme.titleMedium,
               ),
-              for (final option in options)
-                ListTile(
-                  leading: option.icon == null ? null : Icon(option.icon),
-                  title: Text(option.label),
-                  trailing: option.value == selected
-                      ? const Icon(Icons.check)
-                      : null,
-                  onTap: () => Navigator.pop(context, option.value),
-                ),
-            ],
-          ),
+            ),
+            for (final option in options)
+              ListTile(
+                mouseCursor: SystemMouseCursors.click,
+                leading: option.icon == null ? null : Icon(option.icon),
+                title: Text(option.label),
+                trailing: option.value == selected
+                    ? const Icon(Icons.check)
+                    : null,
+                onTap: () => Navigator.pop(context, option.value),
+              ),
+          ],
         ),
-      ),
-    );
+      );
+    },
+  );
+}

@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../client/remote_client.dart';
+import '../../controllers/connections_controller.dart';
 import '../../controllers/host_controller.dart';
 import '../../controllers/settings_controller.dart';
 import '../../controllers/transfer_controller.dart';
@@ -11,13 +12,15 @@ import '../../core/tls_identity.dart';
 import '../../models/nearby_device.dart';
 import '../../models/pairing_info.dart';
 import '../../models/receive_info.dart';
+import '../../services/android_bridge.dart';
+import '../browse.dart';
+import '../widgets/action_buttons.dart';
 import '../widgets/nearby_list.dart';
 import '../widgets/messages.dart';
 import '../widgets/options_sheet.dart';
 import '../widgets/page_body.dart';
 import '../widgets/receive_dialog.dart';
 import '../widgets/section_card.dart';
-import 'browser_screen.dart';
 import 'scan_screen.dart';
 
 class ConnectScreen extends StatefulWidget {
@@ -26,11 +29,13 @@ class ConnectScreen extends StatefulWidget {
     required this.transfers,
     required this.settings,
     required this.host,
+    required this.connections,
   });
 
   final TransferController transfers;
   final SettingsController settings;
   final HostController host;
+  final ConnectionsController connections;
 
   @override
   State<ConnectScreen> createState() => _ConnectScreenState();
@@ -39,7 +44,6 @@ class ConnectScreen extends StatefulWidget {
 class _ConnectScreenState extends State<ConnectScreen> {
   final _link = TextEditingController();
   bool _busy = false;
-  String? _error;
   String? _code;
 
   @override
@@ -103,15 +107,27 @@ class _ConnectScreenState extends State<ConnectScreen> {
   Future<void> _connect() async {
     final invite = PairingInfo.tryParse(_link.text);
     if (invite == null) {
-      setState(() => _error = 'That is not a valid pairing link.');
+      showMessage(context, 'That is not a valid pairing link.', error: true);
       return;
     }
     await _open(() => RemoteClient.join(invite, _myName));
   }
 
-  Future<void> _openNearby(NearbyDevice device) => _open(
-        () => RemoteClient.request(device, _myName),
-        code: verificationCode(device.fingerprint),
+  Future<void> _openNearby(NearbyDevice device) async {
+    // Already connected devices open straight into their files.
+    final existing = widget.connections.find(device.fingerprint);
+    if (existing != null) return _browse(existing.client);
+    await _open(
+      () => RemoteClient.request(device, _myName),
+      code: verificationCode(device.fingerprint),
+    );
+  }
+
+  Future<void> _browse(RemoteClient client) => openBrowser(
+        context,
+        client: client,
+        transfers: widget.transfers,
+        connections: widget.connections,
       );
 
   Future<void> _showReceiveCode() async {
@@ -132,7 +148,6 @@ class _ConnectScreenState extends State<ConnectScreen> {
     setState(() {
       _code = code;
       _busy = true;
-      _error = null;
     });
     try {
       final client = await connect();
@@ -141,21 +156,13 @@ class _ConnectScreenState extends State<ConnectScreen> {
         return;
       }
       setState(() => _busy = false);
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => BrowserScreen(
-            client: client,
-            transfers: widget.transfers,
-          ),
-        ),
-      );
+      await AndroidBridge.requestNotifications();
+      widget.connections.add(client);
+      await _browse(client);
     } on RemoteException catch (e) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = e.message;
-        });
-      }
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showMessage(context, e.message, error: true);
     }
   }
 
@@ -172,39 +179,47 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 : 'Press Allow on the other device if it shows $_code.',
             style: Theme.of(context).textTheme.titleMedium,
           ),
-        if (_error != null)
-          Text(
-            _error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
         SectionCard(
           icon: Icons.radar,
           title: 'Nearby devices',
-          children: [NearbyList(onSelected: _openNearby)],
+          children: [
+            NearbyList(
+              connections: widget.connections,
+              onSelected: _openNearby,
+            ),
+          ],
         ),
         SectionCard(
           icon: Icons.qr_code_2,
           title: 'Pair with a code',
           children: [
-            if (Platform.isAndroid)
-              FilledButton.icon(
-                onPressed: _busy ? null : _scan,
-                icon: const Icon(Icons.qr_code_scanner),
-                label: const Text('Scan QR code'),
-              ),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _showReceiveCode,
-              icon: const Icon(Icons.qr_code_2),
-              label: const Text('Show QR for a phone to scan'),
+            ActionButtons(
+              children: [
+                if (Platform.isAndroid)
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _scan,
+                    icon: const Icon(Icons.qr_code_scanner),
+                    label: const Text('Scan QR code'),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _showReceiveCode,
+                  icon: const Icon(Icons.qr_code_2),
+                  label: const Text('Show QR for a phone to scan'),
+                ),
+              ],
             ),
             TextField(
               controller: _link,
               decoration: const InputDecoration(labelText: 'Pairing link'),
               onSubmitted: (_) => _connect(),
             ),
-            FilledButton.tonal(
-              onPressed: _busy ? null : _connect,
-              child: const Text('Connect with link'),
+            ActionButtons(
+              children: [
+                FilledButton.tonal(
+                  onPressed: _busy ? null : _connect,
+                  child: const Text('Connect with link'),
+                ),
+              ],
             ),
           ],
         ),

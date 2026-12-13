@@ -118,6 +118,10 @@ class HostServer {
       response.statusCode = HttpStatus.unauthorized;
       return;
     }
+    if (request.method == 'POST' && path == '/leave') {
+      registry.leave(session);
+      return;
+    }
     if (request.method != 'GET' && request.method != 'HEAD') {
       response.statusCode = HttpStatus.methodNotAllowed;
       return;

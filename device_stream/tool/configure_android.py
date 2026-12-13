@@ -20,6 +20,10 @@ PERMISSIONS = [
 SERVICE = (
     '        <service android:name=".SharingService" android:exported="false" '
     'android:foregroundServiceType="connectedDevice"/>\n'
+    # Lets another app read one downloaded file that the user opens.
+    '        <provider android:name=".DownloadsProvider" '
+    'android:authorities="${applicationId}.files" android:exported="false" '
+    'android:grantUriPermissions="true"/>\n'
 )
 
 manifest = pathlib.Path('android/app/src/main/AndroidManifest.xml')
@@ -40,6 +44,13 @@ if not (kotlin / 'MainActivity.kt').exists():
     raise SystemExit('MainActivity.kt is not where expected')
 for source in pathlib.Path('tool/android').glob('*.kt'):
     shutil.copy(source, kotlin / source.name)
+
+# The app icon and the notification icon.
+shutil.copytree(
+    'tool/assets/android/res',
+    'android/app/src/main/res',
+    dirs_exist_ok=True,
+)
 
 gradle = pathlib.Path('android/app/build.gradle.kts')
 text = gradle.read_text(encoding='utf-8')

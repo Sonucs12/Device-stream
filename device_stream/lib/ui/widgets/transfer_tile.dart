@@ -23,6 +23,8 @@ class TransferTile extends StatelessWidget {
             children: [
               if (status != TransferStatus.done)
                 LinearProgressIndicator(value: transfer.progress),
+              if (status == TransferStatus.running)
+                Text('${(transfer.progress * 100).floor()}%'),
               Text(
                 switch (status) {
                   TransferStatus.running =>

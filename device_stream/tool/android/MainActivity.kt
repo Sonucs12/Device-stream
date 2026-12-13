@@ -1,9 +1,11 @@
 package com.example.device_stream
 
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -15,6 +17,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import kotlin.math.roundToInt
 
 class MainActivity : FlutterActivity() {
     private var wifiCallback: ConnectivityManager.NetworkCallback? = null
@@ -28,17 +31,24 @@ class MainActivity : FlutterActivity() {
         SharingService.onStopRequested = { channel.invokeMethod("stopRequested", null) }
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
-                "startSharing" -> {
+                "startService" -> {
                     val intent = Intent(this, SharingService::class.java)
-                        .putExtra("text", call.arguments as? String)
-                    if (Build.VERSION.SDK_INT >= 26) {
-                        startForegroundService(intent)
-                    } else {
-                        startService(intent)
+                        .putExtra("title", call.argument<String>("title"))
+                        .putExtra("text", call.argument<String>("text"))
+                        .putExtra("stoppable", call.argument<Boolean>("stoppable") ?: false)
+                    try {
+                        if (Build.VERSION.SDK_INT >= 26) {
+                            startForegroundService(intent)
+                        } else {
+                            startService(intent)
+                        }
+                        result.success(null)
+                    } catch (e: Exception) {
+                        // Android does not allow this from the background.
+                        result.error("service", e.message, null)
                     }
-                    result.success(null)
                 }
-                "stopSharing" -> {
+                "stopService" -> {
                     stopService(Intent(this, SharingService::class.java))
                     result.success(null)
                 }
@@ -46,9 +56,91 @@ class MainActivity : FlutterActivity() {
                     preferWifi(call.arguments as? Boolean ?: true)
                     result.success(null)
                 }
+                "openSettings" -> {
+                    openSettings(call.arguments as String)
+                    result.success(null)
+                }
+                "notify" -> {
+                    Notifications.show(
+                        this,
+                        call.argument<Int>("id") ?: 0,
+                        call.argument<String>("title") ?: "",
+                        call.argument<String>("text") ?: "",
+                        call.argument<Int>("progress"),
+                    )
+                    result.success(null)
+                }
+                "cancelNotification" -> {
+                    Notifications.cancel(this, call.arguments as Int)
+                    result.success(null)
+                }
+                "openFile" -> result.success(openFile(call.arguments as String))
+                "onMobileData" -> result.success(onMobileData())
+                "getBrightness" -> result.success(brightness())
+                "setBrightness" -> {
+                    val value = (call.arguments as Double).toFloat()
+                    window.attributes = window.attributes.apply {
+                        screenBrightness =
+                            if (value < 0) -1f else value.coerceIn(0.01f, 1f)
+                    }
+                    result.success(null)
+                }
+                "getVolume" -> {
+                    val max = audio().getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                    val now = audio().getStreamVolume(AudioManager.STREAM_MUSIC)
+                    result.success(now.toDouble() / max)
+                }
+                "setVolume" -> {
+                    val max = audio().getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                    val index = ((call.arguments as Double) * max).roundToInt()
+                    audio().setStreamVolume(AudioManager.STREAM_MUSIC, index, 0)
+                    result.success(null)
+                }
                 "installApk" -> installApk(call.arguments as String, result)
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun audio() = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+    private fun brightness(): Double {
+        val own = window.attributes.screenBrightness
+        if (own >= 0) return own.toDouble()
+        val system = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+        return (system / 255.0).coerceIn(0.0, 1.0)
+    }
+
+    private fun openFile(path: String): Boolean {
+        val uri = Uri.parse("content://$packageName.files/" + Uri.encode(File(path).name))
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, contentResolver.getType(uri) ?: "*/*")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return try {
+            startActivity(intent)
+            true
+        } catch (e: ActivityNotFoundException) {
+            false
+        }
+    }
+
+    private fun onMobileData(): Boolean {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val active = manager.getNetworkCapabilities(manager.activeNetwork)
+        return active?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+    }
+
+    private fun openSettings(page: String) {
+        val action = if (page == "tether") {
+            "android.settings.TETHER_SETTINGS"
+        } else {
+            Settings.ACTION_BLUETOOTH_SETTINGS
+        }
+        try {
+            startActivity(Intent(action))
+        } catch (e: Exception) {
+            // Not every phone has a direct tethering page.
+            startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
         }
     }
 
@@ -143,9 +235,7 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         preferWifi(false)
         // The server lives in this activity, so the notification must go too.
-        if (isFinishing) {
-            stopService(Intent(this, SharingService::class.java))
-        }
+        stopService(Intent(this, SharingService::class.java))
         SharingService.onStopRequested = null
         super.onDestroy()
     }

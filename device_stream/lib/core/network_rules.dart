@@ -13,3 +13,9 @@ bool isAllowedAddress(String address, {required bool allowVpn}) {
   // 100.64.0.0/10 is used by VPNs such as Tailscale.
   return allowVpn && a == 100 && b >= 64 && b <= 127;
 }
+
+/// VPN addresses (100.64.0.0/10) are the only ones whose traffic can travel
+/// over mobile data.
+bool isVpnAddress(String address) =>
+    !isAllowedAddress(address, allowVpn: false) &&
+    isAllowedAddress(address, allowVpn: true);

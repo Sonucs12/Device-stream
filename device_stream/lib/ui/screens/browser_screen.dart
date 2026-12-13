@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../../client/remote_client.dart';
 import '../../controllers/browser_controller.dart';
+import '../../controllers/connections_controller.dart';
 import '../../controllers/transfer_controller.dart';
 import '../../core/media_types.dart';
 import '../../models/remote_entry.dart';
-import '../remote_image.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/entry_tile.dart';
 import '../widgets/messages.dart';
+import '../widgets/remote_thumbnail.dart';
+import '../widgets/search_field.dart';
+import '../widgets/smooth_scroll.dart';
 import 'image_screen.dart';
 import 'player_screen.dart';
 
@@ -17,10 +20,12 @@ class BrowserScreen extends StatefulWidget {
     super.key,
     required this.client,
     required this.transfers,
+    required this.connections,
   });
 
   final RemoteClient client;
   final TransferController transfers;
+  final ConnectionsController connections;
 
   @override
   State<BrowserScreen> createState() => _BrowserScreenState();
@@ -29,6 +34,21 @@ class BrowserScreen extends StatefulWidget {
 class _BrowserScreenState extends State<BrowserScreen> {
   late final _browser = BrowserController(widget.client);
   bool? _grid;
+  String? _shownError;
+
+  @override
+  void initState() {
+    super.initState();
+    _browser.addListener(_onError);
+  }
+
+  void _onError() {
+    final error = _browser.error;
+    if (error != null && error != _shownError && mounted) {
+      showMessage(context, error, error: true);
+    }
+    _shownError = error;
+  }
 
   @override
   void dispose() {
@@ -50,7 +70,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
     }
     switch (entry.kind) {
       case MediaKind.other:
-        _download(entry);
+        _openFile(entry);
       case MediaKind.image:
         final images = _files((e) => e.kind == MediaKind.image);
         _push(
@@ -70,6 +90,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
             subtitleFiles: _files((e) => isSubtitle(e.name)),
             initialIndex: playlist.indexOf(entry),
             onDownload: widget.transfers.add,
+            onNowPlaying: (name) =>
+                widget.connections.setWatching(widget.client, name),
           ),
         );
     }
@@ -80,9 +102,31 @@ class _BrowserScreenState extends State<BrowserScreen> {
     if (mounted) showMessage(context, message);
   }
 
+  /// Documents such as PDFs open in the device's own viewer.
+  Future<void> _openFile(RemoteEntry entry) async {
+    final message =
+        await widget.transfers.openRemote(widget.client, entry);
+    if (mounted && message != null) showMessage(context, message);
+  }
+
+  void _disconnect() {
+    widget.connections.disconnect(widget.client);
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  /// Keeps the list readable on wide windows, like the other pages.
+  Widget _centered(Widget child) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1000),
+          child: child,
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final grid = _grid ?? MediaQuery.sizeOf(context).width >= 720;
+    final theme = Theme.of(context);
     return ListenableBuilder(
       listenable: _browser,
       builder: (context, _) => PopScope(
@@ -92,7 +136,17 @@ class _BrowserScreenState extends State<BrowserScreen> {
         },
         child: Scaffold(
           appBar: AppBar(
-            title: Text(_browser.title),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_browser.title),
+                Text(
+                  _browser.isRoot ? 'Shared files' : '/${_browser.path}',
+                  style: theme.textTheme.bodySmall,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
             actions: [
               IconButton(
                 onPressed: () => setState(() => _grid = !grid),
@@ -105,29 +159,29 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 tooltip: 'Refresh',
               ),
               IconButton(
-                onPressed: () =>
-                    Navigator.of(context).popUntil((route) => route.isFirst),
-                icon: const Icon(Icons.close),
+                onPressed: _disconnect,
+                icon: const Icon(Icons.link_off),
                 tooltip: 'Disconnect',
               ),
+              const SizedBox(width: 8),
             ],
           ),
-          body: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(8),
-                child: TextField(
-                  key: ValueKey(_browser.path),
-                  onChanged: _browser.search,
-                  decoration: const InputDecoration(
-                    hintText: 'Search this folder',
-                    prefixIcon: Icon(Icons.search),
-                    isDense: true,
+          body: SafeArea(
+            child: _centered(
+              Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    child: SearchField(
+                      key: ValueKey(_browser.path),
+                      hint: 'Search this folder',
+                      onChanged: _browser.search,
+                    ),
                   ),
-                ),
+                  Expanded(child: _content(grid)),
+                ],
               ),
-              Expanded(child: _content(grid)),
-            ],
+            ),
           ),
         ),
       ),
@@ -152,24 +206,40 @@ class _BrowserScreenState extends State<BrowserScreen> {
         grid: grid,
         onOpen: () => _open(entry),
         onDownload: () => _download(entry),
-        thumbnail: !entry.isDirectory && entry.kind == MediaKind.image
-            ? ResizeImage(remoteImage(widget.client, entry), width: 360)
+        preview: !entry.isDirectory && entry.kind == MediaKind.image
+            ? (icon) => RemoteThumbnail(
+                  client: widget.client,
+                  entry: entry,
+                  fallback: icon,
+                )
             : null,
       );
     }
 
-    if (!grid) {
-      return ListView.builder(itemCount: entries.length, itemBuilder: tile);
-    }
-    return GridView.builder(
-      padding: const EdgeInsets.all(12),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 220,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-      ),
-      itemCount: entries.length,
-      itemBuilder: tile,
+    // The key keeps each folder's scroll position when coming back to it.
+    final position = PageStorageKey('${grid ? 'grid' : 'list'}:${_browser.path}');
+    return SmoothScroll(
+      builder: (context, controller) => grid
+          ? GridView.builder(
+              key: position,
+              controller: controller,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 220,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+              ),
+              itemCount: entries.length,
+              itemBuilder: tile,
+            )
+          : ListView.separated(
+              key: position,
+              controller: controller,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              itemCount: entries.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              itemBuilder: (context, i) => Card(child: tile(context, i)),
+            ),
     );
   }
 }

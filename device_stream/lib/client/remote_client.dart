@@ -40,6 +40,11 @@ class RemoteClient {
   final String _fingerprint;
   final String deviceName;
 
+  String get fingerprint => _fingerprint;
+
+  /// The address currently used to reach the device.
+  String get host => _host;
+
   Map<String, String> get headers => {
         HttpHeaders.authorizationHeader: 'Bearer $_token',
       };
@@ -205,6 +210,19 @@ class RemoteClient {
 
   /// For small text files such as subtitles.
   Future<String> readText(String path) => _get(secureFileUri(path));
+
+  /// Tells the host this device is disconnecting, so it can say so.
+  Future<void> leave() async {
+    const limit = Duration(seconds: 2);
+    try {
+      final request = await _client.postUrl(_uri('/leave')).timeout(limit);
+      headers.forEach(request.headers.set);
+      final response = await request.close().timeout(limit);
+      await response.drain<void>().timeout(limit);
+    } catch (_) {
+      // The host notices by itself a little later.
+    }
+  }
 
   void close() {
     _client.close(force: true);

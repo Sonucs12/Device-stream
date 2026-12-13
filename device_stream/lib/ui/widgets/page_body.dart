@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'smooth_scroll.dart';
+
 /// The common layout of a page: a heading and a centred, scrollable column.
 class PageBody extends StatelessWidget {
   const PageBody({
@@ -16,7 +18,9 @@ class PageBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return SingleChildScrollView(
+    return SmoothScroll(
+      builder: (context, controller) => SingleChildScrollView(
+        controller: controller,
       padding: const EdgeInsets.all(20),
       child: Center(
         child: ConstrainedBox(
@@ -36,6 +40,7 @@ class PageBody extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

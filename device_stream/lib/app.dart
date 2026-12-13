@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 
+import 'controllers/connections_controller.dart';
 import 'controllers/host_controller.dart';
 import 'controllers/settings_controller.dart';
 import 'controllers/transfer_controller.dart';
@@ -7,6 +9,7 @@ import 'controllers/update_controller.dart';
 import 'services/android_bridge.dart';
 import 'ui/home_screen.dart';
 import 'ui/theme.dart';
+import 'ui/widgets/smooth_scroll.dart';
 
 /// Owns the controllers that must outlive individual screens.
 class DeviceStreamApp extends StatefulWidget {
@@ -18,13 +21,44 @@ class DeviceStreamApp extends StatefulWidget {
 
 class _DeviceStreamAppState extends State<DeviceStreamApp> {
   final _settings = SettingsController();
-  final _transfers = TransferController();
-  final _updates = UpdateController();
+  late final _transfers = TransferController(_settings);
+  late final _updates = UpdateController(_settings);
+  final _connections = ConnectionsController();
   late final _host = HostController(_settings);
+
+  String? _service;
+
+  /// The background service and its notification exist only while this device
+  /// is sharing or downloading.
+  void _applyService() {
+    final folder = _host.isSharing ? _host.folder : null;
+    final next = folder != null
+        ? 'share:$folder'
+        : _transfers.downloading
+            ? 'download'
+            : null;
+    if (next == _service) return;
+    _service = next;
+    if (next == null) {
+      AndroidBridge.stopService();
+    } else {
+      AndroidBridge.startService(
+        title: folder != null
+            ? 'DeviceStream is sharing'
+            : 'DeviceStream is downloading',
+        text: folder != null
+            ? p.basename(folder)
+            : 'Downloads continue in the background',
+        stoppable: folder != null,
+      );
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    _host.addListener(_applyService);
+    _transfers.addListener(_applyService);
     _updates.check(quiet: true);
     _settings.load().then((_) => _applyRouting());
     _settings.addListener(_applyRouting);
@@ -34,7 +68,8 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> {
 
   // A VPN needs the normal route, so Wi-Fi is only forced without one.
   void _applyRouting() {
-    final prefer = !_settings.value.allowVpn;
+    // Forcing Wi-Fi would block a VPN or a Bluetooth network.
+    final prefer = !_settings.value.allowVpn && !_settings.value.bluetooth;
     if (prefer == _preferWifi) return;
     _preferWifi = prefer;
     AndroidBridge.preferWifi(prefer);
@@ -42,9 +77,11 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> {
 
   @override
   void dispose() {
+    AndroidBridge.stopService();
     _host.dispose();
     _transfers.dispose();
     _updates.dispose();
+    _connections.dispose();
     _settings.dispose();
     super.dispose();
   }
@@ -56,6 +93,7 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> {
       builder: (context, home) => MaterialApp(
         title: 'DeviceStream',
         debugShowCheckedModeBanner: false,
+        scrollBehavior: const AppScrollBehavior(),
         theme: appTheme(Brightness.light),
         darkTheme: appTheme(Brightness.dark),
         themeMode: switch (_settings.value.theme) {
@@ -70,6 +108,7 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> {
         transfers: _transfers,
         settings: _settings,
         updates: _updates,
+        connections: _connections,
       ),
     );
   }

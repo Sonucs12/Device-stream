@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/update_controller.dart';
 import '../../services/update_service.dart';
+import 'action_buttons.dart';
 import 'section_card.dart';
 
 /// Update status and buttons. With [onlyWhenAvailable] it stays hidden until
@@ -39,17 +40,22 @@ class UpdateCard extends StatelessWidget {
               const Text('You have the latest version.'),
             if (updates.message != null) Text(updates.message!),
             if (downloading) LinearProgressIndicator(value: updates.progress),
-            if (next != null)
-              FilledButton.icon(
-                onPressed: updates.busy ? null : updates.install,
-                icon: const Icon(Icons.download),
-                label: Text(downloading ? 'Downloading…' : 'Update now'),
-              )
-            else
-              OutlinedButton(
-                onPressed: updates.busy || appBuild == 0 ? null : updates.check,
-                child: const Text('Check for updates'),
-              ),
+            ActionButtons(
+              children: [
+                if (next != null)
+                  FilledButton.icon(
+                    onPressed: updates.busy ? null : updates.install,
+                    icon: const Icon(Icons.download),
+                    label: Text(downloading ? 'Downloading…' : 'Update now'),
+                  )
+                else
+                  OutlinedButton(
+                    onPressed:
+                        updates.busy || appBuild == 0 ? null : updates.check,
+                    child: const Text('Check for updates'),
+                  ),
+              ],
+            ),
           ],
         );
       },

@@ -2,10 +2,14 @@ import 'package:flutter/foundation.dart';
 
 import '../services/android_bridge.dart';
 import '../services/update_service.dart';
+import 'settings_controller.dart';
 
 enum UpdateStatus { idle, checking, current, available, downloading, failed }
 
 class UpdateController extends ChangeNotifier {
+  UpdateController(this._settings);
+
+  final SettingsController _settings;
   UpdateStatus status = UpdateStatus.idle;
   UpdateInfo? update;
   double progress = 0;
@@ -33,6 +37,13 @@ class UpdateController extends ChangeNotifier {
   Future<void> install() async {
     final next = update;
     if (next == null || busy) return;
+    if (!_settings.value.mobileData && await AndroidBridge.onMobileData()) {
+      _set(
+        UpdateStatus.available,
+        'Connect to Wi-Fi, or allow mobile data under Data use.',
+      );
+      return;
+    }
     progress = 0;
     _set(UpdateStatus.downloading);
     try {

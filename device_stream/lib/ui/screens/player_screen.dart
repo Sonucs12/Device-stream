@@ -10,6 +10,7 @@ import '../../core/media_types.dart';
 import '../../models/remote_entry.dart';
 import '../widgets/messages.dart';
 import '../widgets/player/player_controls.dart';
+import '../widgets/player/player_gestures.dart';
 
 /// Plays audio or video straight from the host, without saving it.
 ///
@@ -23,6 +24,7 @@ class PlayerScreen extends StatefulWidget {
     required this.subtitleFiles,
     required this.initialIndex,
     required this.onDownload,
+    required this.onNowPlaying,
   });
 
   final RemoteClient client;
@@ -30,6 +32,9 @@ class PlayerScreen extends StatefulWidget {
   final List<RemoteEntry> subtitleFiles;
   final int initialIndex;
   final Future<String> Function(RemoteClient, RemoteEntry) onDownload;
+
+  /// Reports the file being played, and null on leaving.
+  final ValueChanged<String?> onNowPlaying;
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -41,7 +46,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final _visible = ValueNotifier(true);
   Timer? _hideTimer;
   bool _fullscreen = false;
-  Offset _doubleTapAt = Offset.zero;
 
   @override
   void initState() {
@@ -54,14 +58,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
     _errors = _controller.player.stream.error.listen((message) {
       if (mounted && !_controller.reconnecting.value) {
-        showMessage(context, 'Playback problem: $message');
+        showMessage(context, 'Playback problem: $message', error: true);
       }
     });
+    _controller.index.addListener(_report);
+    _report();
     _show();
   }
 
+  void _report() => widget.onNowPlaying(_controller.current.name);
+
   @override
   void dispose() {
+    widget.onNowPlaying(null);
     _hideTimer?.cancel();
     _errors.cancel();
     _visible.dispose();
@@ -82,18 +91,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
   }
 
-  void _toggleControls() {
-    if (_visible.value) {
-      _hideTimer?.cancel();
-      _visible.value = false;
-    } else {
-      _show();
-    }
-  }
-
-  void _doubleTap() {
-    final left = _doubleTapAt.dx < MediaQuery.sizeOf(context).width / 2;
-    _controller.seekBy(Duration(seconds: left ? -10 : 10));
+  /// A click or tap anywhere on the picture.
+  void _togglePlay() {
+    _controller.player.playOrPause();
+    _show();
   }
 
   Future<void> _toggleFullscreen() async {
@@ -152,11 +153,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
               fit: StackFit.expand,
               children: [
                 _picture(),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _toggleControls,
-                  onDoubleTapDown: (d) => _doubleTapAt = d.localPosition,
-                  onDoubleTap: _doubleTap,
+                PlayerGestures(
+                  controller: _controller,
+                  onTap: _togglePlay,
+                  onDoubleTap: _toggleFullscreen,
                 ),
                 ValueListenableBuilder(
                   valueListenable: _controller.reconnecting,

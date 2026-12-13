@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../client/remote_client.dart';
 import '../../models/remote_entry.dart';
 import '../remote_image.dart';
+import '../widgets/messages.dart';
 
 /// Shows the images of one folder. Swipe or use the arrows to move between them.
 class ImageScreen extends StatefulWidget {
@@ -44,10 +45,7 @@ class _ImageScreenState extends State<ImageScreen> {
   Future<void> _download() async {
     final message =
         await widget.onDownload(widget.client, widget.images[_index.value]);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    if (mounted) showMessage(context, message);
   }
 
   @override

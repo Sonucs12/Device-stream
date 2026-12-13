@@ -30,27 +30,38 @@ class PlayerControls extends StatelessWidget {
     final wide = MediaQuery.sizeOf(context).width >= 700;
     return IconTheme(
       data: const IconThemeData(color: Colors.white),
-      child: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Colors.black87, Colors.transparent, Colors.black87],
-          ),
-        ),
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Column(
-              children: [
-                _topBar(),
-                Expanded(child: Center(child: _transport())),
-                SeekBar(player: controller.player),
-                _toolBar(context, wide),
-              ],
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black87,
+                    Colors.transparent,
+                    Colors.black87,
+                  ],
+                ),
+              ),
             ),
           ),
-        ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                children: [
+                  _topBar(),
+                  Expanded(child: Center(child: _transport())),
+                  SeekBar(player: controller.player),
+                  _toolBar(context, wide),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

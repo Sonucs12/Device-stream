@@ -17,13 +17,68 @@ class AndroidBridge {
     });
   }
 
-  static Future<void> startSharing(String text) async {
+  static Future<void> requestNotifications() async {
     if (!Platform.isAndroid) return;
-    await Permission.notification.request();
-    await _channel.invokeMethod<void>('startSharing', text);
+    try {
+      await Permission.notification.request();
+    } on PlatformException {
+      // Another permission question is open. Ask again next time.
+    }
   }
 
-  static Future<void> stopSharing() => _invoke('stopSharing');
+  /// Keeps the app running in the background, with a notification saying why.
+  static Future<void> startService({
+    required String title,
+    required String text,
+    required bool stoppable,
+  }) =>
+      _invoke('startService', {
+        'title': title,
+        'text': text,
+        'stoppable': stoppable,
+      });
+
+  static Future<void> stopService() => _invoke('stopService');
+
+  /// With [progress] (0 to 100) it is a silent progress notification.
+  static Future<void> notify(
+    int id,
+    String title,
+    String text, {
+    int? progress,
+  }) =>
+      _invoke('notify', {
+        'id': id,
+        'title': title,
+        'text': text,
+        'progress': progress,
+      });
+
+  static Future<void> cancelNotification(int id) =>
+      _invoke('cancelNotification', id);
+
+  /// Opens a file from the download folder in the phone's default app.
+  /// Returns false when no app can open it.
+  static Future<bool> openFile(String path) async =>
+      await _query<bool>('openFile', path) ?? false;
+
+  static Future<bool> onMobileData() async =>
+      await _query<bool>('onMobileData') ?? false;
+
+  /// Screen brightness and media volume, from 0 to 1.
+  static Future<double?> brightness() => _query<double>('getBrightness');
+
+  /// A negative value hands brightness back to the system.
+  static Future<void> setBrightness(double value) =>
+      _invoke('setBrightness', value);
+
+  static Future<double?> volume() => _query<double>('getVolume');
+
+  static Future<void> setVolume(double value) => _invoke('setVolume', value);
+
+  /// [page] is "bluetooth" or "tether".
+  static Future<void> openSettings(String page) =>
+      _invoke('openSettings', page);
 
   /// Returns false when Android first needs permission to install apps.
   static Future<bool> installApk(String path) async =>
@@ -33,11 +88,16 @@ class AndroidBridge {
       _invoke('preferWifi', enabled);
 
   static Future<void> _invoke(String method, [Object? argument]) async {
-    if (!Platform.isAndroid) return;
+    await _query<void>(method, argument);
+  }
+
+  static Future<T?> _query<T>(String method, [Object? argument]) async {
+    if (!Platform.isAndroid) return null;
     try {
-      await _channel.invokeMethod<void>(method, argument);
+      return await _channel.invokeMethod<T>(method, argument);
     } on PlatformException {
       // Sharing and playback still work, only without this help.
+      return null;
     }
   }
 }

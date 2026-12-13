@@ -2,10 +2,21 @@ import 'package:flutter/material.dart';
 
 const _seed = Color(0xFF00897B);
 
+/// A hand pointer over everything that can be clicked.
+final _pointer = WidgetStateProperty.resolveWith<MouseCursor?>(
+  (states) => states.contains(WidgetState.disabled)
+      ? SystemMouseCursors.basic
+      : SystemMouseCursors.click,
+);
+
 ThemeData appTheme(Brightness brightness) {
   final colors = ColorScheme.fromSeed(
     seedColor: _seed,
     brightness: brightness,
+  );
+  final button = ButtonStyle(mouseCursor: _pointer);
+  final rounded = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(12),
   );
   return ThemeData(
     colorScheme: colors,
@@ -15,8 +26,28 @@ ThemeData appTheme(Brightness brightness) {
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
-    inputDecorationTheme: const InputDecorationTheme(
-      border: OutlineInputBorder(),
+    filledButtonTheme: FilledButtonThemeData(style: button),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: button),
+    textButtonTheme: TextButtonThemeData(style: button),
+    iconButtonTheme: IconButtonThemeData(style: button),
+    segmentedButtonTheme: SegmentedButtonThemeData(style: button),
+    switchTheme: SwitchThemeData(mouseCursor: _pointer),
+    // Padding keeps the hover highlight away from the text.
+    listTileTheme: ListTileThemeData(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+      shape: rounded,
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: colors.surfaceContainerHighest,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: colors.primary, width: 1.5),
+      ),
     ),
   );
 }

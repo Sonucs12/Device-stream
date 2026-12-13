@@ -11,9 +11,11 @@ class ClientSession {
   int streams = 0;
   bool revoked = false;
 
-  /// Viewers ping every 10 seconds while they are browsing.
-  bool get isActive =>
-      streams > 0 || DateTime.now().difference(lastSeen).inSeconds < 25;
+  /// Viewers ping every 10 seconds while they are connected.
+  bool get isActive {
+    final quiet = DateTime.now().difference(lastSeen).inSeconds;
+    return quiet < 25 || (streams > 0 && quiet < 60);
+  }
 }
 
 /// The devices allowed to read the current share.
@@ -34,7 +36,11 @@ class SessionRegistry {
   /// Returns null when too many devices are connected.
   ClientSession? add(String name, String address) {
     for (final session in _sessions) {
-      if (session.name == name && session.address == address) return session;
+      if (session.name == name && session.address == address) {
+        session.lastSeen = DateTime.now();
+        onChanged();
+        return session;
+      }
     }
     if (_sessions.length >= _limit) return null;
     final session = ClientSession._(name, address);
@@ -51,6 +57,12 @@ class SessionRegistry {
   }
 
   bool isInvite(String code) => _sameText(inviteCode, code);
+
+  /// The viewer disconnected. Its token stays valid until removed.
+  void leave(ClientSession session) {
+    session.lastSeen = DateTime.fromMillisecondsSinceEpoch(0);
+    onChanged();
+  }
 
   void revoke(ClientSession session) {
     session.revoked = true;

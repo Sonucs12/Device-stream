@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../../controllers/connections_controller.dart';
 import '../../models/nearby_device.dart';
 import '../../services/discovery_service.dart';
+import 'online_dot.dart';
 
-/// Sharing devices on this network. It rebuilds only when the set changes.
+/// Sharing devices on this network. Connected ones are marked.
 class NearbyList extends StatefulWidget {
-  const NearbyList({super.key, required this.onSelected});
+  const NearbyList({
+    super.key,
+    required this.connections,
+    required this.onSelected,
+  });
 
+  final ConnectionsController connections;
   final void Function(NearbyDevice device) onSelected;
 
   @override
@@ -16,6 +23,7 @@ class NearbyList extends StatefulWidget {
 class _NearbyListState extends State<NearbyList> {
   final _devices = ValueNotifier<List<NearbyDevice>>(const []);
   late final _finder = DeviceFinder((found) => _devices.value = found);
+  late final _changes = Listenable.merge([_devices, widget.connections]);
 
   @override
   void initState() {
@@ -33,11 +41,11 @@ class _NearbyListState extends State<NearbyList> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder(
-      valueListenable: _devices,
-      builder: (context, devices, _) => Column(
+    return ListenableBuilder(
+      listenable: _changes,
+      builder: (context, _) => Column(
         children: [
-          if (devices.isEmpty)
+          if (_devices.value.isEmpty)
             const Padding(
               padding: EdgeInsets.all(12),
               child: Text(
@@ -45,17 +53,23 @@ class _NearbyListState extends State<NearbyList> {
                 textAlign: TextAlign.center,
               ),
             ),
-          for (final device in devices)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.devices),
-              title: Text(device.name),
-              subtitle: Text(device.address),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => widget.onSelected(device),
-            ),
+          for (final device in _devices.value) _tile(device),
         ],
       ),
+    );
+  }
+
+  Widget _tile(NearbyDevice device) {
+    final connected = widget.connections.find(device.fingerprint) != null;
+    return ListTile(
+      mouseCursor: SystemMouseCursors.click,
+      leading: const Icon(Icons.devices),
+      title: Text(device.name),
+      subtitle: connected
+          ? const OnlineDot(online: true, label: 'Connected · Open files')
+          : null,
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => widget.onSelected(device),
     );
   }
 }

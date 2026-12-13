@@ -21,6 +21,15 @@ const _types = <String, String>{
   '.gif': 'image/gif',
   '.webp': 'image/webp',
   '.bmp': 'image/bmp',
+  '.pdf': 'application/pdf',
+  '.txt': 'text/plain',
+  '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.ppt': 'application/vnd.ms-powerpoint',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.zip': 'application/zip',
 };
 
 String mimeTypeFor(String name) =>
@@ -28,6 +37,14 @@ String mimeTypeFor(String name) =>
 
 bool isSubtitle(String name) => const {'.srt', '.vtt', '.ass', '.ssa'}
     .contains(p.extension(name).toLowerCase());
+
+/// Files that could run code. They are never opened from inside the app,
+/// because they came from another device.
+bool isRunnable(String name) => const {
+      '.apk', '.appx', '.bat', '.cmd', '.com', '.cpl', '.exe', '.hta', '.jar',
+      '.js', '.jse', '.lnk', '.msc', '.msi', '.msix', '.pif', '.ps1', '.reg',
+      '.scf', '.scr', '.url', '.vbe', '.vbs', '.wsf',
+    }.contains(p.extension(name).toLowerCase());
 
 MediaKind mediaKindFor(String name) {
   final type = mimeTypeFor(name);

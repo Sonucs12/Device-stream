@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../controllers/connections_controller.dart';
 import '../../controllers/host_controller.dart';
+import '../../controllers/transfer_controller.dart';
 import '../../controllers/update_controller.dart';
+import '../widgets/connected_devices.dart';
+import '../widgets/smooth_scroll.dart';
 import '../widgets/update_card.dart';
+import '../widgets/viewing_list.dart';
 
 /// The first page: the two things the app does, and what is happening now.
 class DashboardScreen extends StatelessWidget {
@@ -10,12 +15,16 @@ class DashboardScreen extends StatelessWidget {
     super.key,
     required this.host,
     required this.updates,
+    required this.connections,
+    required this.transfers,
     required this.onShare,
     required this.onWatch,
   });
 
   final HostController host;
   final UpdateController updates;
+  final ConnectionsController connections;
+  final TransferController transfers;
   final VoidCallback onShare;
   final VoidCallback onWatch;
 
@@ -23,7 +32,9 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return SingleChildScrollView(
+    return SmoothScroll(
+      builder: (context, controller) => SingleChildScrollView(
+        controller: controller,
       padding: const EdgeInsets.all(20),
       child: Center(
         child: ConstrainedBox(
@@ -80,9 +91,17 @@ class DashboardScreen extends StatelessWidget {
                       : Column(spacing: 16, children: [share, watch]);
                 },
               ),
+              ListenableBuilder(
+                listenable: host,
+                builder: (_, _) => host.isSharing
+                    ? ConnectedDevices(host: host)
+                    : const SizedBox.shrink(),
+              ),
+              ViewingList(connections: connections, transfers: transfers),
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -120,6 +139,7 @@ class _ActionCard extends StatelessWidget {
         ),
         child: InkWell(
           onTap: onTap,
+          mouseCursor: SystemMouseCursors.click,
           child: SizedBox(
             width: double.infinity,
             height: 190,

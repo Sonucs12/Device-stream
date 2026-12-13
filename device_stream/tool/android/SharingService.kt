@@ -1,7 +1,6 @@
 package com.example.device_stream
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -13,7 +12,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 
-/** Keeps sharing alive in the background and shows a notification for it. */
+/** Keeps sharing and downloads alive in the background, with a notification. */
 class SharingService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
@@ -27,7 +26,11 @@ class SharingService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        val notification = buildNotification(intent?.getStringExtra("text") ?: "")
+        val notification = buildNotification(
+            intent?.getStringExtra("title") ?: "DeviceStream",
+            intent?.getStringExtra("text") ?: "",
+            intent?.getBooleanExtra("stoppable", false) ?: false,
+        )
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         } else {
@@ -38,38 +41,21 @@ class SharingService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun buildNotification(text: String): Notification {
-        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        val open = PendingIntent.getActivity(
-            this, 0,
-            Intent(this, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            flags,
-        )
-        val stop = PendingIntent.getService(
-            this, 1,
-            Intent(this, SharingService::class.java).setAction(ACTION_STOP),
-            flags,
-        )
-        val builder = if (Build.VERSION.SDK_INT >= 26) {
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(
-                NotificationChannel("sharing", "Sharing", NotificationManager.IMPORTANCE_LOW),
-            )
-            Notification.Builder(this, "sharing")
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
-        @Suppress("DEPRECATION")
-        return builder
-            .setSmallIcon(android.R.drawable.stat_sys_upload)
-            .setContentTitle("DeviceStream is sharing")
+    private fun buildNotification(title: String, text: String, stoppable: Boolean): Notification {
+        val builder = Notifications.builder(this, "sharing", "Sharing", NotificationManager.IMPORTANCE_LOW)
+            .setContentTitle(title)
             .setContentText(text)
-            .setContentIntent(open)
             .setOngoing(true)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop sharing", stop)
-            .build()
+        if (stoppable) {
+            val stop = PendingIntent.getService(
+                this, 1,
+                Intent(this, SharingService::class.java).setAction(ACTION_STOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            @Suppress("DEPRECATION")
+            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop sharing", stop)
+        }
+        return builder.build()
     }
 
     private fun holdLocks() {

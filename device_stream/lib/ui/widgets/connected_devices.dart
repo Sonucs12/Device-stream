@@ -51,16 +51,17 @@ class _ConnectedDevicesState extends State<ConnectedDevices> {
 
   Widget _tile(ClientSession device) => ListTile(
         key: ValueKey(device.token),
-        contentPadding: EdgeInsets.zero,
         leading: Badge(
           backgroundColor: device.isActive ? Colors.green : Colors.grey,
           child: const Icon(Icons.devices_other),
         ),
         title: Text(device.name),
         subtitle: Text(
-          device.streams > 0
-              ? 'Watching now · ${device.address}'
-              : '${device.isActive ? 'Browsing' : 'Idle'} · ${device.address}',
+          !device.isActive
+              ? 'Disconnected'
+              : device.streams > 0
+                  ? 'Streaming now'
+                  : 'Connected',
         ),
         trailing: TextButton(
           onPressed: () => widget.host.remove(device),

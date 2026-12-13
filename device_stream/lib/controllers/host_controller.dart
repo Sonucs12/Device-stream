@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../client/offer_sender.dart';
 import '../client/remote_client.dart';
+import '../core/events.dart';
 import '../core/tls_identity.dart';
 import '../host/host_server.dart';
 import '../host/session_registry.dart';
@@ -54,6 +55,11 @@ class HostController extends ChangeNotifier {
   String? folder;
   String? error;
   bool busy = false;
+
+  /// Told when a viewer connects or disconnects, and when the network drops.
+  EventHandler? onEvent;
+  final _active = <String, bool>{};
+  bool _offline = false;
 
   bool get isSharing => _server != null;
 
@@ -110,11 +116,11 @@ class HostController extends ChangeNotifier {
       _addresses = addresses;
       _name = options.deviceName;
       folder = picked;
-      await AndroidBridge.startSharing(picked);
-      _addressTimer = Timer.periodic(
-        const Duration(seconds: 5),
-        (_) => _refreshAddresses(),
-      );
+      await AndroidBridge.requestNotifications();
+      _addressTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+        _reportViewers();
+        _refreshAddresses();
+      });
       if (options.discoverable) {
         try {
           _responder = await DiscoveryResponder.start(
@@ -158,28 +164,55 @@ class HostController extends ChangeNotifier {
   /// The QR code must follow when Wi-Fi or hotspot gives a new address.
   Future<void> _refreshAddresses() async {
     final found = await localAddresses(allowVpn: settings.value.allowVpn);
-    if (_server == null || found.isEmpty || listEquals(found, _addresses)) {
-      return;
+    if (_server == null) return;
+    if (found.isEmpty != _offline) {
+      _offline = found.isEmpty;
+      if (_offline) {
+        onEvent?.call(
+          'Network is off. Other devices cannot reach this one.',
+          error: true,
+        );
+      } else {
+        onEvent?.call('Network is back.');
+      }
     }
+    if (found.isEmpty || listEquals(found, _addresses)) return;
     _addresses = found;
     _notify();
   }
 
   Future<void> _shutDown() async {
     _addressTimer?.cancel();
-    if (_server != null) await AndroidBridge.stopSharing();
     _responder?.stop();
     _responder = null;
     await _server?.stop();
     _server = null;
     folder = null;
+    _active.clear();
+    _offline = false;
     if (!_disposed) devices.value = const [];
   }
 
   void _onDevicesChanged() {
     if (_disposed) return;
     devices.value = _server?.registry.sessions ?? const [];
+    _reportViewers();
     _notify();
+  }
+
+  void _reportViewers() {
+    if (_disposed) return;
+    for (final session in _server?.registry.sessions ?? <ClientSession>[]) {
+      final active = session.isActive;
+      final before = _active[session.token] ?? false;
+      _active[session.token] = active;
+      if (active == before) continue;
+      if (active) {
+        onEvent?.call('${session.name} connected.');
+      } else {
+        onEvent?.call('${session.name} disconnected.', error: true);
+      }
+    }
   }
 
   Future<bool> _approve(String name, String address) async {
@@ -202,7 +235,6 @@ class HostController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _addressTimer?.cancel();
-    AndroidBridge.stopSharing();
     _responder?.stop();
     _server?.stop();
     pairRequest.dispose();
