@@ -68,6 +68,14 @@ and on Windows choose the paired phone → **Join a Personal Area Network →
 Access point**. Then pair in the app with the link or QR code. Turn the phone's
 Wi-Fi off. It is slow: fine for music and photos, not for HD video.
 
+## Updates
+
+Every push to `main` publishes a release. The app checks it at startup and in
+**Settings**, and installs it on request. Android needs the repository secrets
+`ANDROID_KEYSTORE` and `ANDROID_KEY_PASSWORD`; keep a copy of both. Changing
+the key means uninstalling the app once. On Windows, keep the app in a folder
+you can write to, not in Program Files.
+
 ## Limits
 
 - On Android, sharing continues in the background with a notification. Swiping

@@ -12,6 +12,7 @@ PERMISSIONS = [
     ('FOREGROUND_SERVICE', ''),
     ('FOREGROUND_SERVICE_CONNECTED_DEVICE', ''),
     ('POST_NOTIFICATIONS', ''),
+    ('REQUEST_INSTALL_PACKAGES', ''),
     ('MANAGE_EXTERNAL_STORAGE', ''),
     ('READ_EXTERNAL_STORAGE', ' android:maxSdkVersion="29"'),
     ('WRITE_EXTERNAL_STORAGE', ' android:maxSdkVersion="29"'),

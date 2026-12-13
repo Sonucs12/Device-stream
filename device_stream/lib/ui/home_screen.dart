@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../controllers/host_controller.dart';
 import '../controllers/settings_controller.dart';
 import '../controllers/transfer_controller.dart';
+import '../controllers/update_controller.dart';
 import 'screens/connect_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/settings_screen.dart';
@@ -15,11 +16,13 @@ class HomeScreen extends StatefulWidget {
     required this.host,
     required this.transfers,
     required this.settings,
+    required this.updates,
   });
 
   final HostController host;
   final TransferController transfers;
   final SettingsController settings;
+  final UpdateController updates;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -45,6 +48,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late final List<Widget> _pages = [
     DashboardScreen(
       host: widget.host,
+      updates: widget.updates,
       onShare: () => _select(1),
       onWatch: () => _select(2),
     ),
@@ -55,7 +59,7 @@ class _HomeScreenState extends State<HomeScreen> {
       host: widget.host,
     ),
     TransfersScreen(transfers: widget.transfers),
-    SettingsScreen(settings: widget.settings),
+    SettingsScreen(settings: widget.settings, updates: widget.updates),
   ];
 
   void _select(int index) => setState(() => _index = index);

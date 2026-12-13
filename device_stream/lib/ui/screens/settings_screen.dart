@@ -1,15 +1,22 @@
 import 'package:flutter/material.dart';
 
 import '../../controllers/settings_controller.dart';
+import '../../controllers/update_controller.dart';
 import '../../services/network_service.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
+import '../widgets/update_card.dart';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.settings});
+  const SettingsScreen({
+    super.key,
+    required this.settings,
+    required this.updates,
+  });
 
   final SettingsController settings;
+  final UpdateController updates;
 
   Future<void> _edit(
     BuildContext context, {
@@ -53,6 +60,7 @@ class SettingsScreen extends StatelessWidget {
           title: 'Settings',
           subtitle: 'Network changes apply the next time you start sharing.',
           children: [
+            UpdateCard(updates: updates),
             SectionCard(
               icon: Icons.wifi,
               title: 'Network',

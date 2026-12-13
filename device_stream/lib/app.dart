@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'controllers/host_controller.dart';
 import 'controllers/settings_controller.dart';
 import 'controllers/transfer_controller.dart';
+import 'controllers/update_controller.dart';
 import 'services/android_bridge.dart';
 import 'ui/home_screen.dart';
 import 'ui/theme.dart';
@@ -18,11 +19,13 @@ class DeviceStreamApp extends StatefulWidget {
 class _DeviceStreamAppState extends State<DeviceStreamApp> {
   final _settings = SettingsController();
   final _transfers = TransferController();
+  final _updates = UpdateController();
   late final _host = HostController(_settings);
 
   @override
   void initState() {
     super.initState();
+    _updates.check(quiet: true);
     _settings.load().then((_) => _applyRouting());
     _settings.addListener(_applyRouting);
   }
@@ -41,6 +44,7 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> {
   void dispose() {
     _host.dispose();
     _transfers.dispose();
+    _updates.dispose();
     _settings.dispose();
     super.dispose();
   }
@@ -65,6 +69,7 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> {
         host: _host,
         transfers: _transfers,
         settings: _settings,
+        updates: _updates,
       ),
     );
   }

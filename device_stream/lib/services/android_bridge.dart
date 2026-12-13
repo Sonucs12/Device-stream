@@ -25,6 +25,10 @@ class AndroidBridge {
 
   static Future<void> stopSharing() => _invoke('stopSharing');
 
+  /// Returns false when Android first needs permission to install apps.
+  static Future<bool> installApk(String path) async =>
+      await _channel.invokeMethod<bool>('installApk', path) ?? false;
+
   static Future<void> preferWifi(bool enabled) =>
       _invoke('preferWifi', enabled);
 

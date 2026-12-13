@@ -1,17 +1,21 @@
 import 'package:flutter/material.dart';
 
 import '../../controllers/host_controller.dart';
+import '../../controllers/update_controller.dart';
+import '../widgets/update_card.dart';
 
 /// The first page: the two things the app does, and what is happening now.
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({
     super.key,
     required this.host,
+    required this.updates,
     required this.onShare,
     required this.onWatch,
   });
 
   final HostController host;
+  final UpdateController updates;
   final VoidCallback onShare;
   final VoidCallback onWatch;
 
@@ -43,6 +47,7 @@ class DashboardScreen extends StatelessWidget {
                   ),
                 ],
               ),
+              UpdateCard(updates: updates, onlyWhenAvailable: true),
               LayoutBuilder(
                 builder: (context, box) {
                   final share = ListenableBuilder(
