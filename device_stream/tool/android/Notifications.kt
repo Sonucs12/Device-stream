@@ -33,7 +33,7 @@ object Notifications {
         )
         return builder
             .setSmallIcon(R.drawable.ic_stat_devicestream)
-            .setLargeIcon(BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher))
+            .setLargeIcon(BitmapFactory.decodeResource(context.resources, R.drawable.logo_large))
             .setContentIntent(open)
     }
 

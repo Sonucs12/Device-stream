@@ -20,11 +20,17 @@ class ClientSession {
 
 /// The devices allowed to read the current share.
 class SessionRegistry {
-  SessionRegistry(this.onChanged);
+  SessionRegistry(this.onChanged, {int Function()? limit})
+      : _limit = limit ?? (() => 20);
 
-  static const _limit = 20;
+  /// Devices that disconnected are remembered up to this many.
+  static const _remembered = 40;
 
   final void Function() onChanged;
+
+  /// How many devices may be connected at once. Read on every use, so a new
+  /// setting applies without restarting.
+  final int Function() _limit;
   final _sessions = <ClientSession>[];
 
   /// Shown in the QR code and link. Replaced whenever a device is removed,
@@ -33,16 +39,37 @@ class SessionRegistry {
 
   List<ClientSession> get sessions => List.unmodifiable(_sessions);
 
-  /// Returns null when too many devices are connected.
-  ClientSession? add(String name, String address) {
+  int get activeCount => _sessions.where((s) => s.isActive).length;
+
+  /// Whether [session] may use the share now. A connected device always may;
+  /// a new or returning one needs a free place.
+  bool admits(ClientSession? session) =>
+      (session?.isActive ?? false) || activeCount < _limit();
+
+  /// The same check before a device has a token.
+  bool hasRoom(String name, String address) => admits(_known(name, address));
+
+  ClientSession? _known(String name, String address) {
     for (final session in _sessions) {
-      if (session.name == name && session.address == address) {
-        session.lastSeen = DateTime.now();
-        onChanged();
-        return session;
-      }
+      if (session.name == name && session.address == address) return session;
     }
-    if (_sessions.length >= _limit) return null;
+    return null;
+  }
+
+  /// Returns null when the connection limit is reached.
+  ClientSession? add(String name, String address) {
+    final known = _known(name, address);
+    if (!admits(known)) return null;
+    if (known != null) {
+      known.lastSeen = DateTime.now();
+      onChanged();
+      return known;
+    }
+    if (_sessions.length >= _remembered) {
+      final idle = _sessions.indexWhere((s) => !s.isActive);
+      if (idle < 0) return null;
+      _sessions.removeAt(idle);
+    }
     final session = ClientSession._(name, address);
     _sessions.add(session);
     onChanged();

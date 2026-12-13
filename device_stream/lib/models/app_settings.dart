@@ -6,11 +6,13 @@ class AppSettings {
     this.bluetooth = false,
     this.mobileData = false,
     this.port = 0,
+    this.maxDevices = 5,
     this.theme = 'system',
   });
 
   factory AppSettings.fromJson(Map<String, dynamic> json, AppSettings base) {
     final port = json['port'];
+    final limit = json['maxDevices'];
     return AppSettings(
       deviceName: json['deviceName'] as String? ?? base.deviceName,
       discoverable: json['discoverable'] as bool? ?? base.discoverable,
@@ -18,9 +20,17 @@ class AppSettings {
       bluetooth: json['bluetooth'] as bool? ?? base.bluetooth,
       mobileData: json['mobileData'] as bool? ?? base.mobileData,
       port: port is int && port >= 0 && port <= 65535 ? port : base.port,
+      maxDevices: limit is int && limit >= 1 && limit <= maxLimit
+          ? limit
+          : base.maxDevices,
       theme: json['theme'] as String? ?? base.theme,
     );
   }
+
+  static const maxLimit = 20;
+
+  /// How many devices may be connected to this one at the same time.
+  final int maxDevices;
 
   final String deviceName;
 
@@ -49,6 +59,7 @@ class AppSettings {
     bool? bluetooth,
     bool? mobileData,
     int? port,
+    int? maxDevices,
     String? theme,
   }) =>
       AppSettings(
@@ -58,6 +69,7 @@ class AppSettings {
         bluetooth: bluetooth ?? this.bluetooth,
         mobileData: mobileData ?? this.mobileData,
         port: port ?? this.port,
+        maxDevices: maxDevices ?? this.maxDevices,
         theme: theme ?? this.theme,
       );
 
@@ -68,6 +80,7 @@ class AppSettings {
         'bluetooth': bluetooth,
         'mobileData': mobileData,
         'port': port,
+        'maxDevices': maxDevices,
         'theme': theme,
       };
 }

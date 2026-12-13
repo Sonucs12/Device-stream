@@ -15,6 +15,10 @@ class RemoteException implements Exception {
   final int? status;
 
   bool get accessRemoved => status == HttpStatus.unauthorized;
+  bool get limitReached => status == HttpStatus.serviceUnavailable;
+
+  static const limitMessage =
+      'That device has reached its limit of connected devices.';
 
   @override
   String toString() => message;
@@ -63,6 +67,7 @@ class RemoteClient {
   /// Uses a scanned or pasted invitation, trying each address in turn.
   static Future<RemoteClient> join(PairingInfo invite, String myName) async {
     var refused = false;
+    var full = false;
     for (final host in invite.hosts) {
       try {
         final token = await _post(
@@ -85,11 +90,15 @@ class RemoteClient {
           invite.hosts,
           invite.fingerprint,
         )._withProxy();
-      } on RemoteException {
+      } on RemoteException catch (e) {
         refused = true;
+        full = full || e.limitReached;
       } catch (_) {
         // Try the next address.
       }
+    }
+    if (full) {
+      throw const RemoteException(RemoteException.limitMessage);
     }
     throw RemoteException(
       refused
@@ -124,8 +133,12 @@ class RemoteClient {
         [device.address],
         device.fingerprint,
       )._withProxy();
-    } on RemoteException {
-      throw const RemoteException('The other device did not allow it.');
+    } on RemoteException catch (e) {
+      throw RemoteException(
+        e.limitReached
+            ? RemoteException.limitMessage
+            : 'The other device did not allow it.',
+      );
     } catch (_) {
       throw const RemoteException('No answer from that device.');
     }
@@ -251,9 +264,11 @@ class RemoteClient {
     }
     if (response.statusCode != HttpStatus.ok) {
       throw RemoteException(
-        response.statusCode == HttpStatus.unauthorized
-            ? 'The other device removed your access.'
-            : 'The device replied ${response.statusCode}.',
+        switch (response.statusCode) {
+          HttpStatus.unauthorized => 'The other device removed your access.',
+          HttpStatus.serviceUnavailable => RemoteException.limitMessage,
+          final status => 'The device replied $status.',
+        },
         response.statusCode,
       );
     }

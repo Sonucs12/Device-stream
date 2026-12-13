@@ -129,6 +129,45 @@ void main() {
     expect(server.registry.sessions.single.isActive, isFalse);
   });
 
+  test('no more devices than the limit can connect', () async {
+    final small = await HostServer.start(
+      shared.path,
+      identity: identity,
+      maxDevices: () => 1,
+    );
+    addTearDown(small.stop);
+    final invite = PairingInfo(
+      hosts: const ['127.0.0.1'],
+      port: small.port,
+      code: small.registry.inviteCode,
+      name: 'test',
+      fingerprint: identity.fingerprint,
+    );
+    final first = await RemoteClient.join(invite, 'first');
+    addTearDown(first.close);
+    await expectLater(
+      RemoteClient.join(invite, 'second'),
+      throwsA(
+        isA<RemoteException>().having(
+          (e) => e.message,
+          'message',
+          RemoteException.limitMessage,
+        ),
+      ),
+    );
+
+    // A place is free again once the first device leaves.
+    await first.leave();
+    final second = await RemoteClient.join(invite, 'second');
+    addTearDown(second.close);
+    await expectLater(
+      first.ping(),
+      throwsA(
+        isA<RemoteException>().having((e) => e.limitReached, 'full', true),
+      ),
+    );
+  });
+
   test('a removed device loses access and the code changes', () async {
     final oldCode = server.registry.inviteCode;
     server.registry.revoke(server.registry.sessions.single);

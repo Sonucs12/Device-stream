@@ -40,7 +40,9 @@ class _ConnectedDevicesState extends State<ConnectedDevices> {
       valueListenable: widget.host.devices,
       builder: (context, devices, _) => SectionCard(
         icon: Icons.devices,
-        title: 'Connected devices (${devices.length})',
+        title: 'Connected devices '
+            '(${devices.where((d) => d.isActive).length} of '
+            '${widget.host.settings.value.maxDevices})',
         children: [
           if (devices.isEmpty) const Text('Waiting for a device to connect.'),
           for (final device in devices) _tile(device),

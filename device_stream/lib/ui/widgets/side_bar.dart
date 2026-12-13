@@ -25,6 +25,14 @@ class SideBar extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.all(10),
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 16),
+            child: Align(
+              alignment:
+                  expanded ? Alignment.centerLeft : Alignment.center,
+              child: Image.asset('assets/logo.png', width: 40, height: 40),
+            ),
+          ),
           for (final (i, item) in destinations.indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),

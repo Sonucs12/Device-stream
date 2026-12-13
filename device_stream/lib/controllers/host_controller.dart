@@ -107,6 +107,7 @@ class HostController extends ChangeNotifier {
         onDevicesChanged: _onDevicesChanged,
         port: options.port,
         allowVpn: options.allowVpn,
+        maxDevices: () => settings.value.maxDevices,
       );
       if (_disposed) {
         await server.stop();

@@ -47,6 +47,7 @@ class HostServer {
     void Function()? onDevicesChanged,
     int port = 0,
     bool allowVpn = false,
+    int Function()? maxDevices,
   }) async {
     final guard = await PathGuard.create(folder);
     final server = await HttpServer.bindSecure(
@@ -58,7 +59,7 @@ class HostServer {
     return HostServer._(
       server,
       guard,
-      SessionRegistry(onDevicesChanged ?? () {}),
+      SessionRegistry(onDevicesChanged ?? () {}, limit: maxDevices),
       approve,
       allowVpn,
     );
@@ -122,6 +123,10 @@ class HostServer {
       registry.leave(session);
       return;
     }
+    if (!registry.admits(session)) {
+      response.statusCode = HttpStatus.serviceUnavailable;
+      return;
+    }
     if (request.method != 'GET' && request.method != 'HEAD') {
       response.statusCode = HttpStatus.methodNotAllowed;
       return;
@@ -162,7 +167,10 @@ class HostServer {
     try {
       var name = request.uri.queryParameters['name'] ?? 'Unknown device';
       if (name.length > 40) name = name.substring(0, 40);
-      if (await ask(name, address)) {
+      // No point asking the user when there is no place left.
+      if (!registry.hasRoom(name, address)) {
+        request.response.statusCode = HttpStatus.serviceUnavailable;
+      } else if (await ask(name, address)) {
         _grant(request, address);
       } else {
         _limiter.fail(address);

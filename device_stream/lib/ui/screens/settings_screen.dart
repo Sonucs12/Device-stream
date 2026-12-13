@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/settings_controller.dart';
 import '../../controllers/update_controller.dart';
+import '../../models/app_settings.dart';
 import '../../services/network_service.dart';
 import '../widgets/action_buttons.dart';
 import '../widgets/bluetooth_card.dart';
 import '../widgets/messages.dart';
+import '../widgets/options_sheet.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
 import '../widgets/update_card.dart';
@@ -52,6 +54,21 @@ class SettingsScreen extends StatelessWidget {
     if (result != null) onSave(result.trim());
   }
 
+  Future<void> _chooseLimit(BuildContext context) async {
+    final limit = await showOptions<int>(
+      context,
+      title: 'Devices that can connect at once',
+      selected: settings.value.maxDevices,
+      options: [
+        for (final n in const [1, 2, 3, 5, 10, AppSettings.maxLimit])
+          Option(n, n == 1 ? '1 device' : '$n devices'),
+      ],
+    );
+    if (limit != null) {
+      settings.update(settings.value.copyWith(maxDevices: limit));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -60,7 +77,8 @@ class SettingsScreen extends StatelessWidget {
         final value = settings.value;
         return PageBody(
           title: 'Settings',
-          subtitle: 'Network changes apply the next time you start sharing.',
+          subtitle: 'Port and VPN changes apply the next time you start '
+              'sharing.',
           children: [
             UpdateCard(updates: updates),
             SectionCard(
@@ -80,6 +98,14 @@ class SettingsScreen extends StatelessWidget {
                       settings.update(value.copyWith(deviceName: name));
                     },
                   ),
+                ),
+                ListTile(
+                  title: const Text('Connected devices limit'),
+                  subtitle: Text(
+                    'Up to ${value.maxDevices} at the same time',
+                  ),
+                  trailing: const Icon(Icons.edit),
+                  onTap: () => _chooseLimit(context),
                 ),
                 SwitchListTile(
                   title: const Text('Show in Nearby devices'),
