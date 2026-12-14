@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
@@ -40,6 +41,54 @@ int? velopackBuildNumber(String version) {
 
 typedef VelopackUpdate = ({int build, int size, bool ready});
 typedef _Progress = Void Function(Pointer<Void>, Size);
+typedef UpdatePackage = ({String name, int size});
+typedef UpdateDownloadBytes = ({int received, int total, bool preparing});
+typedef _DownloadPlan = ({UpdatePackage full, List<UpdatePackage> deltas});
+
+/// Read only the package files selected by Velopack. In particular, a full
+/// package reconstructed from delta files is not counted as network data.
+class UpdatePackageMeter {
+  UpdatePackageMeter(this.directory, this.full, this.deltas);
+  final Directory directory;
+  final UpdatePackage full;
+  final List<UpdatePackage> deltas;
+  bool _fullFallback = false;
+  double _highestProgress = 0;
+  int _deltaBytes = 0;
+
+  int _length(UpdatePackage package) {
+    int length(String name) {
+      try { return File(p.join(directory.path, name)).lengthSync(); }
+      on FileSystemException { return 0; }
+    }
+    final complete = length(package.name);
+    final partial = length(p.setExtension(package.name, '.partial'));
+    return (complete > partial ? complete : partial).clamp(0, package.size).toInt();
+  }
+
+  UpdateDownloadBytes sample(double progress) {
+    final fullBytes = _length(full);
+    if (deltas.isEmpty) {
+      return (received: fullBytes, total: full.size, preparing: fullBytes >= full.size);
+    }
+    final total = deltas.fold<int>(0, (sum, item) => sum + item.size);
+    final received = deltas.fold<int>(0, (sum, item) => sum + _length(item));
+    // Velopack can switch to the full package if patching fails. Its progress
+    // restarts, while normal reconstruction advances from 70 to 100.
+    if (fullBytes > 0 &&
+        ((received < total && _deltaBytes < total) ||
+         (_highestProgress >= .7 && progress < _highestProgress))) {
+      _fullFallback = true;
+    }
+    if (progress > _highestProgress) _highestProgress = progress;
+    if (received > _deltaBytes) _deltaBytes = received;
+    if (_fullFallback) {
+      return (received: fullBytes, total: full.size, preparing: fullBytes >= full.size);
+    }
+    return (received: _deltaBytes, total: total, preparing: _deltaBytes >= total);
+  }
+}
+
 
 // Upstream 1.2.161 C ABI.
 final class _Asset extends Struct {
@@ -152,6 +201,23 @@ class _Api {
     return (build: build, size: asset.ref.size, ready: ready);
   }
 
+  UpdatePackage package(Pointer<_Asset> asset) {
+    final name = p.basename(asset.ref.fileName.toDartString());
+    return (name: name, size: asset.ref.size);
+  }
+
+  _DownloadPlan plan(Pointer<_Info> info) {
+    final full = package(info.ref.targetFullRelease);
+    final deltas = <UpdatePackage>[];
+    if (info.ref.baseRelease != nullptr && info.ref.deltasToTarget != nullptr) {
+      for (var i = 0; i < info.ref.deltasToTargetCount; i++) {
+        final asset = info.ref.deltasToTarget[i];
+        if (asset != nullptr) deltas.add(package(asset));
+      }
+    }
+    return (full: full, deltas: deltas);
+  }
+
   T withPending<T>(Pointer<Void> manager, T Function(Pointer<_Asset>) action) {
     final result = calloc<Pointer<_Asset>>();
     try {
@@ -188,12 +254,18 @@ Future<VelopackUpdate?> checkVelopackUpdate({String? localFeed}) => Isolate.run(
     final cached = api.withPending(manager, (asset) =>
       asset == nullptr ? null : api.describe(asset, ready: true));
     if (cached != null) return cached;
-    return api.withUpdate(manager, (info) =>
-      info == nullptr ? null : api.describe(info.ref.targetFullRelease, ready: false));
+    return api.withUpdate<VelopackUpdate?>(manager, (info) {
+      if (info == nullptr) return null;
+      final next = api.describe(info.ref.targetFullRelease, ready: false);
+      final plan = api.plan(info);
+      final size = plan.deltas.isEmpty ? plan.full.size :
+          plan.deltas.fold<int>(0, (sum, item) => sum + item.size);
+      return (build: next.build, size: size, ready: false);
+    });
   });
 });
 
-void _download(int build, int callbackAddress, String? localFeed) {
+void _download(int build, int callbackAddress, String? localFeed, SendPort plans) {
   final api = _Api(localFeed);
   api.withManager<void>((manager) {
     final cached = api.withPending(manager, (asset) =>
@@ -204,6 +276,7 @@ void _download(int build, int callbackAddress, String? localFeed) {
           api.describe(info.ref.targetFullRelease, ready: false).build != build) {
         throw StateError('The available update changed. Check for updates again.');
       }
+      plans.send(api.plan(info));
       final callback = Pointer<NativeFunction<_Progress>>.fromAddress(callbackAddress);
       if (!api.download(manager, info, callback, nullptr)) {
         api.fail('Could not download Windows update');
@@ -212,23 +285,51 @@ void _download(int build, int callbackAddress, String? localFeed) {
   });
 }
 
-Future<void> downloadVelopackUpdate(int build, void Function(double) onProgress, {String? localFeed}) async {
+Future<void> downloadVelopackUpdate(int build, void Function(double) onProgress, {
+  String? localFeed,
+  void Function(UpdateDownloadBytes)? onBytes,
+}) async {
+  final plans = ReceivePort();
+  final packages = Directory(p.join(File(Platform.resolvedExecutable).parent.parent.path, 'packages'));
+  UpdatePackageMeter? meter;
+  double progress = 0;
+  UpdateDownloadBytes? previous;
+  void sample() {
+    if (meter == null || onBytes == null) return;
+    final next = meter!.sample(progress);
+    if (next != previous) {
+      previous = next;
+      onBytes(next);
+    }
+  }
+  final subscription = plans.listen((message) {
+    final plan = message as _DownloadPlan;
+    meter = UpdatePackageMeter(packages, plan.full, plan.deltas);
+    sample();
+  });
+  final timer = onBytes == null ? null : Timer.periodic(const Duration(milliseconds: 250), (_) => sample());
   void report(Pointer<Void> context, int percent) {
-    onProgress((percent / 100).clamp(0.0, 1.0).toDouble());
+    progress = (percent / 100).clamp(0.0, 1.0).toDouble();
+    sample();
+    onProgress(progress);
   }
   final callback = NativeCallable<_Progress>.listener(report);
   final address = callback.nativeFunction.address;
   try {
-    await _runDownload(build, address, localFeed);
+    await _runDownload(build, address, localFeed, plans.sendPort);
+    // Completion is reported by the SDK, not by an inferred byte count.
     onProgress(1);
   } finally {
+    timer?.cancel();
+    await subscription.cancel();
+    plans.close();
     callback.close();
   }
 }
 
-// The worker captures only primitive arguments, not Flutter or FFI handles.
-Future<void> _runDownload(int build, int address, String? localFeed) =>
-    Isolate.run(() => _download(build, address, localFeed));
+// The worker captures only sendable arguments, not Flutter or FFI handles.
+Future<void> _runDownload(int build, int address, String? localFeed, SendPort plans) =>
+    Isolate.run(() => _download(build, address, localFeed, plans));
 
 Future<void> applyVelopackUpdate(int build, {String? localFeed}) => Isolate.run(() {
   final api = _Api(localFeed);

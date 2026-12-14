@@ -53,6 +53,7 @@ class UpdateController extends ChangeNotifier {
   UpdateStatus status = UpdateStatus.idle;
   UpdateInfo? update;
   double progress = 0;
+  UpdateDownloadBytes? windowsDownloadBytes;
   String? message;
 
   bool get busy =>
@@ -206,10 +207,14 @@ class UpdateController extends ChangeNotifier {
     try {
       if (!next.isVelopack) throw StateError('Check for updates again.');
       if (!_velopackReady) {
+        windowsDownloadBytes = null;
         progress = 0;
         _set(UpdateStatus.downloading);
         await downloadVelopackUpdate(next.build, (value) {
           progress = value;
+          notifyListeners();
+        }, onBytes: (value) {
+          windowsDownloadBytes = value;
           notifyListeners();
         });
         _velopackReady = true;

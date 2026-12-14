@@ -8,6 +8,7 @@ class SectionCard extends StatelessWidget {
     required this.children,
     this.subtitle,
     this.trailing,
+    this.spacing = 12,
   });
 
   final IconData icon;
@@ -15,6 +16,7 @@ class SectionCard extends StatelessWidget {
   final List<Widget> children;
   final Widget? subtitle;
   final Widget? trailing;
+  final double spacing;
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +26,7 @@ class SectionCard extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
+          spacing: spacing,
           children: [
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
