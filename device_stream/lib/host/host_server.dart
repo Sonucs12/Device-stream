@@ -350,6 +350,7 @@ class HostServer {
         )
             .map((chunk) {
           // Revoking access or saving permission stops further download chunks.
+          if (outgoing?.cancelled == true) throw const HttpException('Transfer cancelled');
           if (!permitted()) throw const HttpException('Permission changed');
           session.lastSeen = DateTime.now();
           if (outgoing != null) outgoing.sent += chunk.length;

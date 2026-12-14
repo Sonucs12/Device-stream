@@ -133,6 +133,54 @@ void main() {
         throwsA(isA<RemoteException>()));
   });
 
+  test('discarding an incomplete download never removes a completed file', () async {
+    final entry = (await client.list('')).single;
+    final directory = await Directory(p.join(temp.path, 'downloads')).create();
+    final completed = await File(p.join(directory.path, entry.name)).writeAsString('keep');
+    final download = FileDownload(
+      uri: client.secureDownloadUri(entry.path), headers: client.headers,
+      entry: entry, directory: directory, newClient: client.newClient,
+    );
+    await download.partialFile.writeAsString('012');
+    await download.discardPartial();
+    expect(await download.partialFile.exists(), isFalse);
+    expect(await completed.readAsString(), 'keep');
+    await download.discardPartial();
+  });
+
+  test('cancelling an outgoing response leaves the share and previews available', () async {
+    var cancelled = false;
+    var cancelNext = true;
+    late HostServer activityHost;
+    activityHost = await HostServer.start(shared.path, identity: identity,
+      onDevicesChanged: () {
+        if (!cancelNext) return;
+        for (final session in activityHost.registry.sessions) {
+          if (session.outgoing.isEmpty) continue;
+          cancelNext = false;
+          activityHost.registry.cancelOutgoing(session, session.outgoing.first);
+          cancelled = session.outgoing.first.cancelled;
+        }
+      },
+    );
+    addTearDown(activityHost.stop);
+    final viewer = await RemoteClient.join(
+      PairingInfo(hosts: const ['127.0.0.1'], port: activityHost.port,
+          code: activityHost.registry.inviteCode, name: 'test', fingerprint: identity.fingerprint),
+      'viewer',
+    );
+    addTearDown(viewer.close);
+    final entry = (await viewer.list('')).single;
+    final download = FileDownload(uri: viewer.secureDownloadUri(entry.path),
+      headers: viewer.headers, entry: entry,
+      directory: Directory(p.join(temp.path, 'cancelled')), newClient: viewer.newClient);
+    await expectLater(download.run((_) {}).timeout(const Duration(seconds: 5)), throwsA(anything));
+    expect(cancelled, isTrue);
+    expect(activityHost.registry.sessions.single.revoked, isFalse);
+    expect(await status(viewer.secureFileUri('a.mp4'), viewer.previewHeaders), 200);
+    expect(await status(viewer.secureDownloadUri('a.mp4'), viewer.headers), 200);
+  });
+
   test('lists shared files', () async {
     final entries = await client.list('');
     expect(entries.map((e) => e.name), ['a.mp4']);

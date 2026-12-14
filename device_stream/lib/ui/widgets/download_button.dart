@@ -68,6 +68,9 @@ class DownloadButton extends StatelessWidget {
   }
 
   Widget _progress(BuildContext context, Transfer transfer) {
+    if (transfer.cancelling) {
+      return const IconButton(onPressed: null, icon: Icon(Icons.hourglass_top), tooltip: 'Cancelling…');
+    }
     if (transfer.status != TransferStatus.running) {
       final waiting = transfer.message == 'Waiting';
       return IconButton(

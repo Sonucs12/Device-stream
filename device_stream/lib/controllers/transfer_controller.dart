@@ -48,7 +48,19 @@ class Transfer extends ChangeNotifier {
 
   double get progress => entry.size == 0 ? 0 : received / entry.size;
 
-  Future<void> start() async {
+  bool cancelling = false;
+  Future<void>? _running;
+
+  Future<void> start() {
+    if (_running != null || cancelling || status == TransferStatus.done) {
+      return Future.value();
+    }
+    final run = _start();
+    _running = run;
+    return run.whenComplete(() => _running = null);
+  }
+
+  Future<void> _start() async {
     if (status == TransferStatus.running || status == TransferStatus.done) {
       return;
     }
@@ -59,6 +71,7 @@ class Transfer extends ChangeNotifier {
     String? saved;
     try {
       final reason = await _blocked();
+      if (cancelling || _pauseRequested) throw const RemoteException('Paused');
       if (reason != null) throw RemoteException(reason);
       _notice();
       saved = await _download.run(_onProgress);
@@ -80,16 +93,38 @@ class Transfer extends ChangeNotifier {
     if (saved != null) {
       await AndroidBridge.notify(_id, 'Download complete', entry.name);
       onDone?.call(saved);
-    } else if (status == TransferStatus.failed) {
+    } else if (status == TransferStatus.failed && !cancelling) {
       await AndroidBridge.notify(_id, 'Download failed', entry.name);
       onFailed?.call();
+    }
+  }
+
+  /// Stop a queued, paused or running transfer and discard its incomplete data.
+  /// A file already successfully renamed into the library is never deleted.
+  Future<bool> discard() async {
+    if (cancelling || status == TransferStatus.done) return false;
+    cancelling = true;
+    _download.cancel();
+    notifyListeners();
+    try {
+      await _running;
+      if (status == TransferStatus.done) return false;
+      await _download.discardPartial();
+      await AndroidBridge.cancelNotification(_id);
+      return true;
+    } catch (_) {
+      message = 'Could not remove the incomplete download. Try again.';
+      return false;
+    } finally {
+      cancelling = false;
+      notifyListeners();
     }
   }
 
   bool _pauseRequested = false;
 
   void pause() {
-    if (status != TransferStatus.running) return;
+    if (status != TransferStatus.running || cancelling) return;
     _pauseRequested = true;
     _download.cancel();
   }
@@ -142,6 +177,15 @@ class TransferController extends ChangeNotifier {
   Transfer? find(RemoteClient client, String path) {
     final key = _keyOf(client, path);
     return _items.where((t) => t.key == key).firstOrNull;
+  }
+
+  Future<void> cancel(Transfer transfer) async {
+    if (!_items.contains(transfer) || transfer.cancelling) return;
+    if (!await transfer.discard()) return;
+    _items.remove(transfer);
+    transfer.removeListener(_onStatus);
+    notifyListeners();
+    onEvent?.call('Cancelled ${transfer.entry.name}.');
   }
 
   /// Where a remote file was already downloaded to, if it was.
@@ -230,7 +274,7 @@ class TransferController extends ChangeNotifier {
     final uri = client.secureDownloadUri(entry.path);
 
     final busy = _items.any(
-      (t) => t.source == uri && t.status == TransferStatus.running,
+      (t) => t.source == uri && (t.status == TransferStatus.running || t.cancelling),
     );
     if (busy) return null;
     // A stopped attempt may hold an old token, so it is replaced. The new one

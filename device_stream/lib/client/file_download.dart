@@ -35,6 +35,17 @@ class FileDownload {
     _client?.close(force: true);
   }
 
+  File get partialFile {
+    final key = '${entry.size}-${entry.modified}-${_hash(entry.path)}';
+    return File(p.join(directory.path, '$_name.$key.part'));
+  }
+
+  /// Call only once the running download has closed its file handle.
+  Future<void> discardPartial() async {
+    final part = partialFile;
+    if (await part.exists()) await part.delete();
+  }
+
   /// Returns the path of the saved file.
   Future<String> run(void Function(int received) onProgress) async {
     _cancelled = false;
@@ -42,8 +53,7 @@ class FileDownload {
 
     // Size, date and path are in the name so that a changed or different
     // remote file is never appended to an old partial one.
-    final key = '${entry.size}-${entry.modified}-${_hash(entry.path)}';
-    final part = File(p.join(directory.path, '$_name.$key.part'));
+    final part = partialFile;
     var received = await part.exists() ? await part.length() : 0;
     if (received > entry.size) {
       await part.delete();
@@ -78,6 +88,7 @@ class FileDownload {
         );
         await sink.addStream(
           response.timeout(const Duration(seconds: 20)).map((chunk) {
+            if (_cancelled) throw const RemoteException('Paused');
             received += chunk.length;
             onProgress(received);
             return chunk;
@@ -94,6 +105,7 @@ class FileDownload {
       throw const RemoteException('The download is incomplete. Try again.');
     }
     final target = await _freePath();
+    if (_cancelled) throw const RemoteException('Paused');
     await part.rename(target);
     onProgress(entry.size);
     return target;

@@ -8,6 +8,7 @@ class OutgoingTransfer {
   final String name;
   final int total;
   int sent;
+  bool cancelled = false;
   double get progress => total == 0 ? 1.0 : (sent / total).clamp(0.0, 1.0).toDouble();
 }
 
@@ -131,6 +132,13 @@ class SessionRegistry {
     session.revoked = true;
     _sessions.remove(session);
     inviteCode = randomToken();
+    onChanged();
+  }
+
+  /// Cancel just one active response, without revoking the device or its share.
+  void cancelOutgoing(ClientSession session, OutgoingTransfer transfer) {
+    if (!_sessions.contains(session) || !session.outgoing.contains(transfer) || transfer.cancelled) return;
+    transfer.cancelled = true;
     onChanged();
   }
 

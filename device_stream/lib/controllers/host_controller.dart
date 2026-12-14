@@ -201,6 +201,9 @@ class HostController extends ChangeNotifier {
     }
   }
 
+  void cancelOutgoing(ClientSession session, OutgoingTransfer transfer) =>
+      _server?.registry.cancelOutgoing(session, transfer);
+
   /// Takes away one device's access and replaces the QR code.
   void remove(ClientSession session) => _server?.registry.revoke(session);
 

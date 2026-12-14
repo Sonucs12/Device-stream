@@ -4,9 +4,10 @@ import '../../controllers/transfer_controller.dart';
 import '../../core/formatters.dart';
 
 class TransferTile extends StatelessWidget {
-  const TransferTile({super.key, required this.transfer});
+  const TransferTile({super.key, required this.transfer, this.onCancel});
 
   final Transfer transfer;
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +27,7 @@ class TransferTile extends StatelessWidget {
               if (status == TransferStatus.running)
                 Text('${(transfer.progress * 100).floor()}%'),
               Text(
-                switch (status) {
+                transfer.cancelling ? 'Cancelling…' : switch (status) {
                   TransferStatus.running =>
                     '${formatBytes(transfer.received)} of $size',
                   TransferStatus.done => 'Saved to ${transfer.message}',
@@ -35,7 +36,10 @@ class TransferTile extends StatelessWidget {
               ),
             ],
           ),
-          trailing: switch (status) {
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!transfer.cancelling) switch (status) {
             TransferStatus.running => IconButton(
                 onPressed: transfer.pause,
                 icon: const Icon(Icons.pause),
@@ -47,7 +51,16 @@ class TransferTile extends StatelessWidget {
                 icon: const Icon(Icons.play_arrow),
                 tooltip: 'Resume',
               ),
-          },
+              },
+              if (status != TransferStatus.done && onCancel != null)
+                IconButton(
+                  onPressed: transfer.cancelling ? null : onCancel,
+                  icon: const Icon(Icons.delete_outline),
+                  tooltip: 'Cancel transfer',
+                  color: Theme.of(context).colorScheme.error,
+                ),
+            ],
+          ),
         );
       },
     );

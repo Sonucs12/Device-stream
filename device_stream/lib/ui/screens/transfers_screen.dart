@@ -33,6 +33,21 @@ class TransfersScreen extends StatelessWidget {
   final VoidCallback onShowCode;
   final VoidCallback? onWatch;
 
+  Future<void> _confirmCancel(BuildContext context, Transfer item) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cancel download?'),
+        content: Text('Stop ${item.entry.name} and remove its incomplete download?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Cancel transfer')),
+        ],
+      ),
+    );
+    if (yes == true) await transfers.cancel(item);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -49,7 +64,8 @@ class TransfersScreen extends StatelessWidget {
           if (transfers.items.isNotEmpty)
             Text('Receiving files', style: heading),
           for (final item in transfers.items)
-            Card(child: TransferTile(key: ObjectKey(item), transfer: item)),
+            Card(child: TransferTile(key: ObjectKey(item), transfer: item,
+              onCancel: () => _confirmCancel(context, item))),
           SendFilesCard(host: host, onShowCode: onShowCode),
           ReceiveFilesCard(
             transfers: transfers,
@@ -155,11 +171,30 @@ class _OutgoingTransfersState extends State<_OutgoingTransfers> {
               child: ListTile(
                 leading: const Icon(Icons.upload),
                 title: Text(transfer.name),
+                trailing: IconButton(
+                  onPressed: transfer.cancelled ? null : () async {
+                    final yes = await showDialog<bool>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        title: const Text('Cancel sending?'),
+                        content: Text('Stop sending ${transfer.name} to ${device.name}? Other transfers will continue.'),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep')),
+                          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Cancel transfer')),
+                        ],
+                      ),
+                    );
+                    if (yes == true && mounted) widget.host.cancelOutgoing(device, transfer);
+                  },
+                  icon: const Icon(Icons.delete_outline),
+                  tooltip: 'Cancel transfer',
+                  color: Theme.of(context).colorScheme.error,
+                ),
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 6,
                   children: [
-                    Text('To ${device.name}'),
+                    Text(transfer.cancelled ? 'Cancelling…' : 'To ${device.name}'),
                     LinearProgressIndicator(value: transfer.progress),
                     Text('${formatBytes(transfer.sent)} of ${formatBytes(transfer.total)} · ${(transfer.progress * 100).floor()}%'),
                   ],
