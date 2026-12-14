@@ -36,10 +36,17 @@ class DiscoveryResponder {
     socket.listen(
       (event) {
         if (event != RawSocketEvent.read) return;
-        final packet = socket.receive();
-        if (packet == null) return;
-        if (utf8.decode(packet.data, allowMalformed: true) != _query) return;
-        socket.send(reply, packet.address, packet.port);
+        Datagram? packet;
+        while ((packet = socket.receive()) != null) {
+          final request = packet!;
+          if (utf8.decode(request.data, allowMalformed: true) == _query) {
+            try {
+              socket.send(reply, request.address, request.port);
+            } on SocketException {
+              // A network may disappear before we answer.
+            }
+          }
+        }
       },
       onError: (Object _) {},
     );
@@ -119,7 +126,12 @@ class DeviceFinder {
       }
       _socket = socket..broadcastEnabled = true;
       socket.listen((event) {
-        if (event == RawSocketEvent.read) _read(socket);
+        if (event == RawSocketEvent.read) {
+          Datagram? packet;
+          while ((packet = socket.receive()) != null) {
+            _read(packet!);
+          }
+        }
       }, onError: (Object _) {});
       onState?.call(DiscoveryState.searching);
     }
@@ -137,10 +149,8 @@ class DeviceFinder {
     }
   }
 
-  void _read(RawDatagramSocket socket) {
+  void _read(Datagram packet) {
     if (_stopped) return;
-    final packet = socket.receive();
-    if (packet == null) return;
     try {
       final data = jsonDecode(utf8.decode(packet.data)) as Map<String, dynamic>;
       if (data['app'] != 'devicestream') return;

@@ -6,7 +6,6 @@ import '../../controllers/host_controller.dart';
 import '../../host/session_registry.dart';
 import 'section_card.dart';
 import 'dialog_details.dart';
-import 'setting_switch.dart';
 
 /// The devices that can read your share, with a way to remove each one.
 class ConnectedDevices extends StatefulWidget {
@@ -53,29 +52,8 @@ class _ConnectedDevicesState extends State<ConnectedDevices> {
     );
   }
 
-  Future<void> _permissions(ClientSession device) => showDialog<void>(
-    context: context,
-    builder: (context) => ListenableBuilder(
-      listenable: widget.host,
-      builder: (context, _) => AlertDialog(
-        title: DialogHeading(icon: Icons.devices_other, title: device.name),
-        content: SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Allow downloads'),
-          subtitle: Text(widget.host.allowDownloads
-              ? 'Allow this device to save shared files.'
-              : 'Downloads are disabled for the entire share.'),
-          value: widget.host.canDownload(device),
-          onChanged: widget.host.allowDownloads && !device.revoked && widget.host.isSharing
-              ? (allowed) => widget.host.setDeviceDownloads(device, allowed)
-              : null,
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
-        ],
-      ),
-    ),
-  );
+  Future<void> _permissions(ClientSession device) =>
+      _showDownloadSettings(context, widget.host, device: device);
 
   Widget _tile(ClientSession device) {
     final state = !device.isActive
@@ -83,7 +61,6 @@ class _ConnectedDevicesState extends State<ConnectedDevices> {
         : device.streams > 0
             ? 'Streaming now'
             : 'Connected';
-    final permission = widget.host.canDownload(device) ? 'Downloads allowed' : 'View only';
     return ListTile(
       key: ValueKey(device.token),
       mouseCursor: SystemMouseCursors.click,
@@ -92,7 +69,7 @@ class _ConnectedDevicesState extends State<ConnectedDevices> {
         child: const Icon(Icons.devices_other),
       ),
       title: Text(device.name),
-      subtitle: Text('$state · $permission'),
+      subtitle: Text(state),
       onTap: () => _permissions(device),
       trailing: TextButton(
         onPressed: () => widget.host.remove(device),
@@ -102,16 +79,62 @@ class _ConnectedDevicesState extends State<ConnectedDevices> {
   }
 }
 
-/// Shared by the active Share and Send cards.
+/// Shared by the active Share and Send cards. Details stay in the sheet.
 class ShareDownloadSwitch extends StatelessWidget {
   const ShareDownloadSwitch({super.key, required this.host});
   final HostController host;
 
   @override
-  Widget build(BuildContext context) => SettingSwitch(
-    title: 'Allow downloads',
-    description: 'When off, devices can only view supported media.',
-    value: host.allowDownloads,
-    onChanged: host.setAllowDownloads,
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    onPressed: () => _showDownloadSettings(context, host),
+    icon: const Icon(Icons.settings_outlined),
+    label: const Text('Download settings'),
   );
 }
+
+Future<void> _showDownloadSettings(BuildContext context, HostController host,
+    {ClientSession? device}) => showModalBottomSheet<void>(
+  context: context,
+  showDragHandle: true,
+  useSafeArea: true,
+  constraints: const BoxConstraints(maxWidth: 480),
+  builder: (context) => SafeArea(
+    top: false,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: ListenableBuilder(
+        listenable: host,
+        builder: (context, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            DialogHeading(
+              icon: device == null ? Icons.settings_outlined : Icons.devices_other,
+              title: device?.name ?? 'Download settings',
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Allow downloads'),
+              subtitle: Text(device == null
+                  ? 'When off, devices can only view supported media.'
+                  : host.allowDownloads
+                      ? 'Allow this device to save shared files.'
+                      : 'Downloads are disabled for the entire share.'),
+              value: device == null ? host.allowDownloads : host.canDownload(device),
+              onChanged: !host.isSharing || (device != null && (device.revoked || !host.allowDownloads))
+                  ? null
+                  : (allowed) {
+                      if (device == null) {
+                        host.setAllowDownloads(allowed);
+                      } else {
+                        host.setDeviceDownloads(device, allowed);
+                      }
+                    },
+            ),
+          ],
+        ),
+      ),
+    ),
+  ),
+);

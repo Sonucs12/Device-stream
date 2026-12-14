@@ -213,18 +213,26 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         ),
         if (_verificationCode != null)
           VerificationCodePanel(code: _verificationCode!),
-        BusyButton(
-          label: 'Show QR code',
-          icon: LucideIcons.qrCode,
-          onPressed: _busy ? null : _showCode,
-        ),
+        if (Platform.isAndroid)
+          BusyButton(
+            label: 'Show QR code',
+            icon: LucideIcons.qrCode,
+            onPressed: _busy ? null : _showCode,
+          ),
         TransferActionGrid(
+          minColumnWidth: Platform.isAndroid ? 116 : 176,
           children: [
             if (Platform.isAndroid)
               TransferOutlineButton(
                 label: 'Scan QR',
                 icon: LucideIcons.scanLine,
                 onPressed: _busy ? null : _scan,
+              )
+            else
+              BusyButton(
+                label: 'Show QR code',
+                icon: LucideIcons.qrCode,
+                onPressed: _busy ? null : _showCode,
               ),
             TransferOutlineButton(
               label: 'Nearby',

@@ -29,6 +29,7 @@ class ConnectionsController extends ChangeNotifier {
 
   /// Told when a device connects, is lost, comes back or removes this one.
   EventHandler? onEvent;
+  EventHandler? onPermissionChanged;
 
   List<Connection> get items => List.unmodifiable(_items);
 
@@ -119,7 +120,7 @@ class ConnectionsController extends ChangeNotifier {
     final allowed = item.client.downloadsAllowed.value;
     if (item.downloadsAllowed == allowed) return;
     item.downloadsAllowed = allowed;
-    onEvent?.call('${item.client.deviceName} ${allowed ? 'allowed' : 'disabled'} downloads.');
+    onPermissionChanged?.call('${item.client.deviceName} ${allowed ? 'allowed' : 'disabled'} downloads.');
     notifyListeners();
   }
 

@@ -42,7 +42,9 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
   bool _foreground = true;
   bool _routeCurrent = false;
   bool _visible = false;
-  bool _networkAvailable = false;
+  String _networkKey = '';
+  int _idleChecks = 0;
+  bool _quietScan = false;
   Timer? _networkTimer;
   bool _checkingNetwork = false;
   int _visibilityGeneration = 0;
@@ -104,57 +106,69 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
         });
       }
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
+
+  static String _key(List<String> addresses) =>
+      (addresses.toSet().toList()..sort()).join(',');
 
   Future<void> _checkNetwork() async {
     if (!mounted || !_visible || _searching || _checkingNetwork) return;
     final generation = _visibilityGeneration;
     _checkingNetwork = true;
     try {
-      final available = (await widget.addressLookup()).isNotEmpty;
+      final key = _key(await widget.addressLookup());
       if (!mounted || !_visible || generation != _visibilityGeneration || _searching) return;
-      if (!available) {
-        if (_networkAvailable || _state != DiscoveryState.noNetwork) {
+      if (key.isEmpty) {
+        _networkKey = '';
+        _idleChecks = 0;
+        if (_state != DiscoveryState.noNetwork) {
           setState(() {
-            _networkAvailable = false;
             _state = DiscoveryState.noNetwork;
             _devices = const [];
           });
         }
-      } else if (_state == DiscoveryState.noNetwork) {
-        // One bounded automatic scan when a usable network becomes available.
+        return;
+      }
+      // Start immediately after a network change; otherwise use quiet
+      // refresh rounds so a host that starts sharing later appears itself.
+      if (key != _networkKey || _state == DiscoveryState.noNetwork) {
         _scan();
-      } else if (!_networkAvailable) {
-        setState(() => _networkAvailable = true);
+      } else if (++_idleChecks >= 4) {
+        _scan(quiet: true);
       }
     } catch (_) {
-      if (mounted && _visible && generation == _visibilityGeneration && !_searching) {
-        setState(() => _networkAvailable = false);
-      }
+      // Retry the local interface check on the next foreground tick.
     } finally {
       _checkingNetwork = false;
     }
   }
 
-  void _scan() {
+  void _scan({bool quiet = false}) {
     if (!_visible || !mounted) return;
     _finder?.stop();
+    _idleChecks = 0;
+    _quietScan = quiet;
     setState(() {
-      _devices = const [];
-      _networkAvailable = false;
+      if (!quiet) _devices = const [];
       _state = DiscoveryState.checking;
     });
+    var foundThisRound = <NearbyDevice>[];
     late final DeviceFinder finder;
     finder = DeviceFinder(
       (found) {
         if (mounted && _visible && identical(_finder, finder)) {
-          setState(() => _devices = found);
+          foundThisRound = found;
+          // Keep the old list until the refresh finishes, avoiding flicker.
+          setState(() {
+            _devices = quiet ? {..._devices, ...found}.toList() : found;
+          });
         }
       },
       addressLookup: () async {
         final addresses = await widget.addressLookup();
         if (mounted && _visible && identical(_finder, finder)) {
-          _networkAvailable = addresses.isNotEmpty;
+          _networkKey = _key(addresses);
         }
         return addresses;
       },
@@ -163,11 +177,12 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
           setState(() {
             _state = state;
             if (state == DiscoveryState.noNetwork) {
-              _networkAvailable = false;
+              _networkKey = '';
               _devices = const [];
+            } else if (state == DiscoveryState.complete) {
+              _devices = foundThisRound;
             }
           });
-          if (!_searching) unawaited(_checkNetwork());
         }
       },
     );
@@ -186,8 +201,7 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final searching = _searching;
-    final canRetry = nearbyCanRetry(_state, _networkAvailable);
+    final searching = _searching && !_quietScan && _devices.isEmpty;
     final content = ListenableBuilder(
       listenable: widget.connections,
       builder: (context, _) => Column(
@@ -208,17 +222,8 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
           else if (_state == DiscoveryState.failed)
             const Text('Could not search for devices. Check your connection.')
           else if (_devices.isEmpty)
-            const Text('No nearby devices found. Start sharing on the other device.'),
+            const Text('Start sharing on the other device. Nearby devices appear automatically.'),
           for (final device in _devices) _tile(device),
-          if (canRetry && !widget.inDialog)
-            Align(
-              alignment: Alignment.centerRight,
-              child: OutlinedButton.icon(
-                onPressed: _scan,
-                icon: const Icon(Icons.refresh, size: 18),
-                label: const Text('Search again'),
-              ),
-            ),
         ],
       ),
     );
@@ -232,12 +237,6 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        if (canRetry)
-          TextButton.icon(
-            onPressed: _scan,
-            icon: const Icon(Icons.refresh, size: 18),
-            label: const Text('Search again'),
-          ),
       ],
     );
   }
@@ -259,7 +258,3 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
   }
 }
 
-/// A retry is useful only after a search finishes on a usable local network.
-bool nearbyCanRetry(DiscoveryState state, bool networkAvailable) =>
-    networkAvailable &&
-    (state == DiscoveryState.complete || state == DiscoveryState.failed);

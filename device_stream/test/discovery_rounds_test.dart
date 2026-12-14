@@ -37,10 +37,10 @@ void main() {
     expect(probes, 1);
   });
   test('Android discovery excludes cellular and VPN interface names', () {
-    for (final name in ['wlan0', 'ap0', 'bt-pan', 'bnep0']) {
+    for (final name in ['wlan0', 'ap0', 'bt-pan', 'bnep0', 'vendor_hotspot0']) {
       expect(isAndroidLocalInterface(name), isTrue);
     }
-    for (final name in ['rmnet_data0', 'ccmni0', 'tun0']) {
+    for (final name in ['rmnet_data0', 'ccmni0', 'tun0', 'v4-rmnet0', 'wwan0', 'wg0']) {
       expect(isAndroidLocalInterface(name), isFalse);
     }
   });

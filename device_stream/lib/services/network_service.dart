@@ -37,8 +37,11 @@ Future<List<String>> discoveryAddresses() async {
 
 bool isAndroidLocalInterface(String name) {
   final value = name.toLowerCase();
-  return const ['wlan', 'swlan', 'wifi', 'ap', 'softap', 'p2p', 'bt-pan',
-    'btpan', 'bnep', 'pan', 'eth', 'usb', 'rndis'].any(value.startsWith);
+  // Vendor hotspot interfaces do not all use wlan/ap names. Match the
+  // original local-address discovery, excluding cellular and VPN interfaces.
+  return !const ['rmnet', 'ccmni', 'pdp', 'wwan', 'cell', 'ccemni',
+    'v4-rmnet', 'v6-rmnet', 'clat', 'tun', 'tap', 'wg', 'ipsec',
+    'ppp', 'dummy', 'lo', 'sit', 'gre'].any(value.startsWith);
 }
 
 

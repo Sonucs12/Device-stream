@@ -98,8 +98,9 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
     super.initState();
     widget.host.pairRequest.addListener(_onPairRequest);
     widget.host.addListener(_onHostChange);
-    widget.connections.onEvent = _onConnection;
-    widget.host.onEvent = _onConnection;
+    widget.connections.onEvent = _toast;
+    widget.connections.onPermissionChanged = _onPermissionChanged;
+    widget.host.onEvent = _toast;
     widget.transfers.onEvent = _toast;
   }
 
@@ -109,8 +110,9 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
     if (mounted) showMessage(context, message, error: error);
   }
 
-  /// Connections also get a system notification, to be seen outside the app.
-  void _onConnection(String message, {bool error = false}) {
+  /// Only permission changes need a system alert; ordinary connection events
+  /// remain in-app messages.
+  void _onPermissionChanged(String message, {bool error = false}) {
     _toast(message, error: error);
     AndroidBridge.notify(10 + _noticeId++ % 10, 'DeviceStream', message);
   }
@@ -130,6 +132,7 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
     widget.host.pairRequest.removeListener(_onPairRequest);
     widget.host.removeListener(_onHostChange);
     widget.connections.onEvent = null;
+    widget.connections.onPermissionChanged = null;
     widget.host.onEvent = null;
     widget.transfers.onEvent = null;
     _watchActive.dispose();
