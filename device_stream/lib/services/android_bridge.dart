@@ -69,6 +69,16 @@ class AndroidBridge {
   static Future<bool> isUpdateNetworkMetered() async =>
       await _query<bool>('isUpdateNetworkMetered') ?? await onMobileData();
 
+  /// Conservative forward-cache allowance in MiB, not total player RAM.
+  static Future<int> playbackCacheCap() async {
+    if (!Platform.isAndroid) return 32;
+    try {
+      return await _query<int>('playbackCacheCap') ?? 32;
+    } catch (_) {
+      return 32;
+    }
+  }
+
   /// Screen brightness and media volume, from 0 to 1.
   static Future<double?> brightness() => _query<double>('getBrightness');
 

@@ -5,7 +5,10 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../client/remote_client.dart';
+import '../core/media_types.dart';
+import '../core/playback_cache.dart';
 import '../models/remote_entry.dart';
+import '../services/android_bridge.dart';
 import '../services/resume_store.dart';
 
 /// Playback of the media files in one folder. It continues from where a file
@@ -17,7 +20,12 @@ class PlayerController {
     required this.subtitleFiles,
     required int initialIndex,
   }) : index = ValueNotifier(initialIndex) {
-    video = VideoController(player);
+    video = VideoController(
+      player,
+      configuration: const VideoControllerConfiguration(
+        enableHardwareAcceleration: true,
+      ),
+    );
     _subscriptions = [
       player.stream.position.listen(_track),
       player.stream.completed.listen(_onCompleted),
@@ -31,7 +39,9 @@ class PlayerController {
   final RemoteClient client;
   final List<RemoteEntry> playlist;
   final List<RemoteEntry> subtitleFiles;
-  final player = Player();
+  final player = Player(
+    configuration: const PlayerConfiguration(bufferSize: 32 * mib),
+  );
   late final VideoController video;
   late final List<StreamSubscription<Object?>> _subscriptions;
   late final Timer _watchdog;
@@ -46,6 +56,10 @@ class PlayerController {
   bool _wasPlaying = true;
   bool _checking = false;
   bool _disposed = false;
+  bool _opening = false;
+  int _openVersion = 0;
+  int? _appliedCache;
+  Future<void> _cacheWork = Future<void>.value();
 
   RemoteEntry get current => playlist[index.value];
   bool get hasPrevious => index.value > 0;
@@ -108,8 +122,51 @@ class PlayerController {
     }
   }
 
+  /// Tune compressed-packet caching without altering the original video.
+  Future<void> _setCache(int forwardMiB, int version) {
+    return _cacheWork = _cacheWork.then((_) async {
+      if (_disposed || version != _openVersion ||
+          _appliedCache == forwardMiB) return;
+      final native = player.platform;
+      if (native is! NativePlayer) return;
+      try {
+        // Keep a small backward cache; the host supports byte-range seeking.
+        await native.setProperty('demuxer-max-back-bytes', '${8 * mib}');
+        if (_disposed || version != _openVersion) return;
+        await native.setProperty('demuxer-max-bytes', '${forwardMiB * mib}');
+        if (!_disposed && version == _openVersion) {
+          _appliedCache = forwardMiB;
+        } else {
+          _appliedCache = null;
+        }
+      } catch (_) {
+        // Unsupported native tuning must not prevent normal playback.
+        _appliedCache = null;
+      }
+    });
+  }
+
+  Future<void> _tuneCache() async {
+    if (_opening || _disposed || reconnecting.value) return;
+    final version = _openVersion;
+    final cap = await AndroidBridge.playbackCacheCap();
+    if (_disposed || _opening || version != _openVersion) return;
+    final params = player.state.videoParams;
+    await _setCache(
+      playbackCacheMiB(
+        audio: current.kind == MediaKind.audio,
+        memoryCapMiB: cap,
+        width: params.w,
+        height: params.h,
+        fileBytes: current.size,
+        duration: player.state.duration,
+      ),
+      version,
+    );
+  }
+
   Future<void> _check() async {
-    if (_checking || reconnecting.value) return;
+    if (_disposed || _checking || reconnecting.value) return;
     _checking = true;
     try {
       await client.ping().timeout(const Duration(seconds: 3));
@@ -120,6 +177,7 @@ class PlayerController {
     } finally {
       _checking = false;
     }
+    if (!_disposed) await _tuneCache();
   }
 
   /// Waits for the device to come back, then continues at the same position.
@@ -146,17 +204,34 @@ class PlayerController {
   }
 
   Future<void> _open({Duration? at, bool play = true}) async {
-    await _resume.load();
-    if (_disposed) return;
-    final start = at ?? _resume.position(_key);
-    _last = start;
-    await player.open(
-      Media(
-        client.fileUri(current.path).toString(),
-        start: start,
-      ),
-      play: play,
-    );
+    final version = ++_openVersion;
+    _opening = true;
+    try {
+      await _resume.load();
+      final cap = await AndroidBridge.playbackCacheCap();
+      if (_disposed || version != _openVersion) return;
+      await _setCache(
+        playbackCacheMiB(
+          audio: current.kind == MediaKind.audio,
+          memoryCapMiB: cap,
+        ),
+        version,
+      );
+      if (_disposed || version != _openVersion) return;
+      final start = at ?? _resume.position(_key);
+      _last = start;
+      await player.open(
+        Media(
+          client.fileUri(current.path).toString(),
+          start: start,
+        ),
+        play: play,
+      );
+    } finally {
+      if (!_disposed && version == _openVersion) {
+        _opening = false;
+      }
+    }
   }
 
   void dispose() {

@@ -157,8 +157,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ValueListenableBuilder(
                   valueListenable: _controller.reconnecting,
                   builder: (_, waiting, _) => waiting
-                      ? const IgnorePointer(child: _Reconnecting())
-                      : const SizedBox.shrink(),
+                      ? const IgnorePointer(
+                          child: _PlaybackWait(label: 'Reconnecting…'),
+                        )
+                      : StreamBuilder<bool>(
+                          stream: _controller.player.stream.buffering,
+                          initialData: _controller.player.state.buffering,
+                          builder: (_, snapshot) => snapshot.data == true
+                              ? const IgnorePointer(
+                                  child: _PlaybackWait(label: 'Buffering…'),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
                 ),
                 ValueListenableBuilder(
                   valueListenable: _visible,
@@ -219,19 +229,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
       );
 }
 
-class _Reconnecting extends StatelessWidget {
-  const _Reconnecting();
+class _PlaybackWait extends StatelessWidget {
+  const _PlaybackWait({required this.label});
+
+  final String label;
 
   @override
   Widget build(BuildContext context) {
-    return const Align(
-      alignment: Alignment(0, -0.5),
+    return Align(
+      alignment: const Alignment(0, -0.5),
       child: Chip(
-        avatar: SizedBox.square(
+        avatar: const SizedBox.square(
           dimension: 16,
           child: CircularProgressIndicator(strokeWidth: 2),
         ),
-        label: Text('Reconnecting…'),
+        label: Text(label),
       ),
     );
   }

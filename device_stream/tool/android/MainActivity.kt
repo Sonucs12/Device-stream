@@ -1,5 +1,6 @@
 package com.example.device_stream
 
+import android.app.ActivityManager
 import android.app.DownloadManager
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
@@ -84,6 +85,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "openFile" -> result.success(openFile(call.arguments as String))
                 "onMobileData" -> result.success(onMobileData())
+                "playbackCacheCap" -> result.success(playbackCacheCap())
                 "isUpdateNetworkMetered" -> result.success(isUpdateNetworkMetered())
                 "getBrightness" -> result.success(brightness())
                 "setBrightness" -> {
@@ -282,6 +284,18 @@ class MainActivity : FlutterActivity() {
                 "total" to number(DownloadManager.COLUMN_TOTAL_SIZE_BYTES),
                 "path" to saved?.let { Uri.parse(it).path },
             )
+        }
+    }
+
+    private fun playbackCacheCap(): Int {
+        val manager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memory = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        val mib = 1024L * 1024L
+        return when {
+            manager.isLowRamDevice || memory.lowMemory || memory.availMem < 256L * mib -> 16
+            memory.totalMem >= 3072L * mib && memory.availMem >= 768L * mib -> 64
+            else -> 32
         }
     }
 
