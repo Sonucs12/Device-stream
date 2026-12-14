@@ -1,8 +1,8 @@
-"""Draws the DeviceStream logo and every icon size from it.
+"""Draws the DeviceStream icon and every size of it.
 
-Three sets of arcs turn around a play button: files travelling between
-devices. Run `python3 tool/make_icons.py` after changing the design; it needs
-playwright and Pillow. The results are committed, so builds do not run this.
+A white play button with two signal arcs on teal to blue. Run
+`python3 tool/make_icons.py` after changing the design; it needs playwright and
+Pillow. The results are committed, so builds do not run this.
 """
 import base64
 import io
@@ -14,42 +14,28 @@ from playwright.sync_api import sync_playwright
 
 ASSETS = pathlib.Path('tool/assets')
 CENTRE = 512
-COLOURS = ('#2ee6c5', '#3fb8ff', '#8b7bff')
-# Radius of each ring, the length of its arcs in degrees, and their opacity.
-RINGS = ((150, 108, 1), (245, 86, 1), (340, 65, 0.85))
+COLOURS = ('#00897b', '#1558a0')
 
 
-def point(radius, angle):
-    angle = math.radians(angle)
-    x = CENTRE + radius * math.cos(angle)
-    y = CENTRE + radius * math.sin(angle)
-    return f'{x:.1f},{y:.1f}'
-
-
-def pattern(rings=RINGS, width=58, colours=COLOURS, play='#ffffff'):
-    shapes = []
-    for arm, colour in enumerate(colours):
-        for radius, span, opacity in rings:
-            # Each ring starts a little later, which makes the pattern swirl.
-            start = arm * 120 - 90 + (radius - 150) * 0.42
-            shapes.append(
-                f'<path d="M{point(radius, start)} A{radius},{radius} 0 0 1 '
-                f'{point(radius, start + span)}" fill="none" '
-                f'stroke="{colour}" stroke-width="{width}" '
-                f'stroke-linecap="round" opacity="{opacity}"/>'
-            )
-    shapes.append(
-        f'<path d="M470,450 L580,512 L470,574 Z" fill="{play}" '
-        f'stroke="{play}" stroke-width="30" stroke-linejoin="round"/>'
-    )
+def pattern():
+    """The white play button and its two signal arcs."""
+    shapes = ['<path d="M266,307 L266,717 L594,512 Z" fill="#fff"/>']
+    for radius in (146, 269):
+        x = 531 + radius * math.cos(math.radians(50))
+        y = radius * math.sin(math.radians(50))
+        shapes.append(
+            f'<path d="M{x:.1f},{CENTRE - y:.1f} A{radius},{radius} 0 0 1 '
+            f'{x:.1f},{CENTRE + y:.1f}" fill="none" stroke="#fff" '
+            'stroke-width="56"/>'
+        )
     return ''.join(shapes)
 
 
 def background(radius):
     return (
         '<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">'
-        '<stop offset="0" stop-color="#10233f"/>'
-        '<stop offset="1" stop-color="#071a1f"/></linearGradient></defs>'
+        f'<stop offset="0" stop-color="{COLOURS[0]}"/>'
+        f'<stop offset="1" stop-color="{COLOURS[1]}"/></linearGradient></defs>'
         f'<rect width="1024" height="1024" rx="{radius}" fill="url(#bg)"/>'
     )
 
@@ -69,12 +55,9 @@ def scaled(body, factor):
 LOGO = svg(background(224) + pattern())
 BACKGROUND = svg(background(0))
 # Android may cut the outer third of this layer into any shape.
-FOREGROUND = svg(scaled(pattern(), 0.82))
-# The status bar shows one colour at a tiny size, so it has fewer rings.
-STATUS = svg(
-    pattern(RINGS[:2], width=66, colours=('#fff',) * 3, play='#fff'),
-    box='222 222 580 580',
-)
+FOREGROUND = svg(scaled(pattern(), 0.8))
+# The status bar shows only the white shape, so it fills the picture.
+STATUS = svg(pattern(), box='252 217 590 590')
 
 ADAPTIVE = '''<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">

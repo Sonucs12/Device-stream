@@ -43,31 +43,18 @@ class DashboardScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 20,
             children: [
-              Row(
-                spacing: 14,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Image.asset('assets/logo.png', width: 56, height: 56),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'DeviceStream',
-                          style: theme.textTheme.headlineMedium,
-                        ),
-                        Row(
-                          spacing: 6,
-                          children: [
-                            Icon(Icons.lock, size: 16, color: colors.primary),
-                            const Expanded(
-                              child: Text(
-                                'Encrypted · No internet or cloud needed',
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+                  Text('DeviceStream', style: theme.textTheme.headlineMedium),
+                  Row(
+                    spacing: 6,
+                    children: [
+                      Icon(Icons.lock, size: 16, color: colors.primary),
+                      const Expanded(
+                        child: Text('Encrypted · No internet or cloud needed'),
+                      ),
+                    ],
                   ),
                 ],
               ),

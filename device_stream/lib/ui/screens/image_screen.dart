@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../client/remote_client.dart';
+import '../../controllers/transfer_controller.dart';
 import '../../models/remote_entry.dart';
 import '../remote_image.dart';
-import '../widgets/busy_button.dart';
-import '../widgets/messages.dart';
+import '../widgets/download_button.dart';
 
 /// Shows the images of one folder. Swipe or use the arrows to move between them.
 class ImageScreen extends StatefulWidget {
@@ -13,13 +13,13 @@ class ImageScreen extends StatefulWidget {
     required this.client,
     required this.images,
     required this.initialIndex,
-    required this.onDownload,
+    required this.transfers,
   });
 
   final RemoteClient client;
   final List<RemoteEntry> images;
   final int initialIndex;
-  final Future<String> Function(RemoteClient, RemoteEntry) onDownload;
+  final TransferController transfers;
 
   @override
   State<ImageScreen> createState() => _ImageScreenState();
@@ -43,12 +43,6 @@ class _ImageScreenState extends State<ImageScreen> {
         curve: Curves.easeOut,
       );
 
-  Future<void> _download() async {
-    final message =
-        await widget.onDownload(widget.client, widget.images[_index.value]);
-    if (mounted) showMessage(context, message);
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -58,10 +52,14 @@ class _ImageScreenState extends State<ImageScreen> {
           builder: (_, i, _) => Text(widget.images[i].name),
         ),
         actions: [
-          BusyIconButton(
-            onPressed: _download,
-            icon: Icons.download,
-            tooltip: 'Download',
+          ValueListenableBuilder(
+            valueListenable: _index,
+            builder: (_, i, _) => DownloadButton(
+              key: ValueKey(widget.images[i].path),
+              transfers: widget.transfers,
+              client: widget.client,
+              entry: widget.images[i],
+            ),
           ),
         ],
       ),

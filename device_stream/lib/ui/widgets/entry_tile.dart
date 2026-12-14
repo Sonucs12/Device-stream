@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/formatters.dart';
 import '../../models/remote_entry.dart';
-import 'busy_button.dart';
 import 'file_icon.dart';
 
 /// One file or folder, as a list row or a grid card.
@@ -11,14 +10,16 @@ class EntryTile extends StatelessWidget {
     super.key,
     required this.entry,
     required this.onOpen,
-    required this.onDownload,
+    required this.download,
     this.preview,
     this.grid = false,
   });
 
   final RemoteEntry entry;
   final VoidCallback onOpen;
-  final Future<void> Function() onDownload;
+
+  /// The button that saves this file.
+  final Widget download;
   /// Replaces the file icon, such as with a small picture.
   final Widget Function(Widget icon)? preview;
   final bool grid;
@@ -31,12 +32,6 @@ class EntryTile extends StatelessWidget {
     return preview?.call(icon) ?? icon;
   }
 
-  Widget get _download => BusyIconButton(
-        onPressed: onDownload,
-        icon: Icons.download,
-        tooltip: 'Download',
-      );
-
   @override
   Widget build(BuildContext context) {
     if (!grid) {
@@ -47,7 +42,7 @@ class EntryTile extends StatelessWidget {
         subtitle: entry.isDirectory ? null : Text(formatBytes(entry.size)),
         trailing: entry.isDirectory
             ? const Icon(Icons.chevron_right)
-            : _download,
+            : download,
         onTap: onOpen,
       );
     }
@@ -72,7 +67,7 @@ class EntryTile extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (!entry.isDirectory) _download,
+                if (!entry.isDirectory) download,
               ],
             ),
           ],

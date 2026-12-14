@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../controllers/player_controller.dart';
-import '../busy_button.dart';
 import '../options_sheet.dart';
 import 'player_menus.dart';
 import 'seek_bar.dart';
@@ -15,14 +14,14 @@ class PlayerControls extends StatelessWidget {
     required this.fullscreen,
     required this.onFullscreen,
     required this.onBack,
-    required this.onDownload,
+    required this.download,
   });
 
   final PlayerController controller;
   final bool fullscreen;
   final VoidCallback onFullscreen;
   final VoidCallback onBack;
-  final Future<void> Function() onDownload;
+  final Widget download;
 
   static const _skip = Duration(seconds: 10);
 
@@ -80,13 +79,7 @@ class PlayerControls extends StatelessWidget {
               ),
             ),
           ),
-          BusyIconButton(
-            icon: Icons.download,
-            tooltip: 'Download',
-            onPressed: onDownload,
-            color: Colors.white,
-            size: 26,
-          ),
+          download,
         ],
       );
 

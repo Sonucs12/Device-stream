@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-/// Full width buttons on phones; buttons of their natural width elsewhere.
+/// Full width buttons on phones; centred buttons of natural width elsewhere.
 class ActionButtons extends StatelessWidget {
   const ActionButtons({super.key, required this.children});
 
@@ -17,9 +17,13 @@ class ActionButtons extends StatelessWidget {
         children: children,
       );
     }
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Wrap(spacing: 10, runSpacing: 10, children: children),
+    return Center(
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 10,
+        runSpacing: 10,
+        children: children,
+      ),
     );
   }
 }

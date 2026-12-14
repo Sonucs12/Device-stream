@@ -5,11 +5,13 @@ import '../../controllers/update_controller.dart';
 import '../../models/app_settings.dart';
 import '../../services/network_service.dart';
 import '../widgets/action_buttons.dart';
+import '../widgets/app_text_field.dart';
 import '../widgets/bluetooth_card.dart';
 import '../widgets/messages.dart';
 import '../widgets/options_sheet.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
+import '../widgets/setting_switch.dart';
 import '../widgets/update_card.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -33,11 +35,11 @@ class SettingsScreen extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: TextFormField(
+        content: AppTextField(
           initialValue: initial,
           autofocus: true,
           onChanged: (v) => text = v,
-          onFieldSubmitted: (v) => Navigator.pop(context, v),
+          onSubmitted: (v) => Navigator.pop(context, v),
         ),
         actions: [
           TextButton(
@@ -107,8 +109,8 @@ class SettingsScreen extends StatelessWidget {
                   trailing: const Icon(Icons.edit),
                   onTap: () => _chooseLimit(context),
                 ),
-                SwitchListTile(
-                  title: const Text('Show in Nearby devices'),
+                SettingSwitch(
+                  title: 'Show in Nearby devices',
                   value: value.discoverable,
                   onChanged: (on) =>
                       settings.update(value.copyWith(discoverable: on)),
@@ -146,12 +148,11 @@ class SettingsScreen extends StatelessWidget {
               icon: Icons.data_usage,
               title: 'Data use',
               children: [
-                SwitchListTile(
-                  title: const Text('Use mobile data for downloads'),
-                  subtitle: const Text(
-                    'Off: files over a VPN and app updates wait for Wi-Fi. '
-                    'Local transfers never use mobile data.',
-                  ),
+                SettingSwitch(
+                  title: 'Use mobile data for downloads',
+                  description:
+                      'Off: files over a VPN and app updates wait for Wi-Fi. '
+                      'Local transfers never use mobile data.',
                   value: value.mobileData,
                   onChanged: (on) =>
                       settings.update(value.copyWith(mobileData: on)),
@@ -162,11 +163,10 @@ class SettingsScreen extends StatelessWidget {
               icon: Icons.public,
               title: 'Stream over the internet',
               children: [
-                SwitchListTile(
-                  title: const Text('Allow VPN connections'),
-                  subtitle: const Text(
-                    'For use away from home with a VPN such as Tailscale.',
-                  ),
+                SettingSwitch(
+                  title: 'Allow VPN connections',
+                  description:
+                      'For use away from home with a VPN such as Tailscale.',
                   value: value.allowVpn,
                   onChanged: (on) =>
                       settings.update(value.copyWith(allowVpn: on)),

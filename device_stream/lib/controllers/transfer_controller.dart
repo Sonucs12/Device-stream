@@ -39,6 +39,9 @@ class Transfer extends ChangeNotifier {
   String? message;
   bool openWhenDone = false;
 
+  /// Which remote file this is, to show progress on its button.
+  String key = '';
+
   RemoteEntry get entry => _download.entry;
   Uri get source => _download.uri;
 
@@ -131,6 +134,25 @@ class TransferController extends ChangeNotifier {
   bool get downloading =>
       _batches > 0 || _items.any((t) => t.status == TransferStatus.running);
 
+  static String _keyOf(RemoteClient client, String path) =>
+      '${client.fingerprint}|$path';
+
+  /// The unfinished download of a remote file, if any.
+  Transfer? find(RemoteClient client, String path) {
+    final key = _keyOf(client, path);
+    return _items.where((t) => t.key == key).firstOrNull;
+  }
+
+  /// Where a remote file was already downloaded to, if it was.
+  String? savedPath(RemoteEntry entry) {
+    final name = safeFileName(entry.name);
+    return saved
+        .where((f) => f.name == name && f.size == entry.size)
+        .firstOrNull
+        ?.file
+        .path;
+  }
+
   Future<void> refresh() async {
     saved = await listDownloads();
     notifyListeners();
@@ -222,7 +244,9 @@ class TransferController extends ChangeNotifier {
       ),
       _nextId++,
       () => _blocked(client),
-    )..openWhenDone = open;
+    )
+      ..openWhenDone = open
+      ..key = _keyOf(client, entry.path);
     transfer.addListener(_onStatus);
     transfer.onDone = (path) => _finished(transfer, path);
     transfer.onFailed = () => onEvent?.call(
@@ -252,8 +276,10 @@ class TransferController extends ChangeNotifier {
   }
 
   Future<void> _finished(Transfer transfer, String path) async {
+    // Listed first, so its button never falls back to "Download".
+    saved = await listDownloads();
     _items.remove(transfer);
-    await refresh();
+    notifyListeners();
     onEvent?.call('Downloaded ${transfer.entry.name}.');
     if (transfer.openWhenDone) await open(path);
   }

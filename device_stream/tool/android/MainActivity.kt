@@ -116,6 +116,15 @@ class MainActivity : FlutterActivity() {
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, contentResolver.getType(uri) ?: "*/*")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // PDFs open in Google Drive's viewer, which almost every phone has.
+        if (intent.type == "application/pdf") {
+            try {
+                startActivity(Intent(intent).setPackage("com.google.android.apps.docs"))
+                return true
+            } catch (e: ActivityNotFoundException) {
+                // No Drive: fall through to any other PDF app.
+            }
+        }
         return try {
             startActivity(intent)
             true

@@ -40,7 +40,10 @@ class UpdateCard extends StatelessWidget {
             if (updates.status == UpdateStatus.current)
               const Text('You have the latest version.'),
             if (updates.message != null) Text(updates.message!),
-            if (downloading) LinearProgressIndicator(value: updates.progress),
+            if (downloading) ...[
+              LinearProgressIndicator(value: updates.progress),
+              Text('${(updates.progress * 100).floor()}% downloaded'),
+            ],
             ActionButtons(
               children: [
                 if (next != null)

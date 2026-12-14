@@ -6,8 +6,10 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../../client/remote_client.dart';
 import '../../controllers/player_controller.dart';
+import '../../controllers/transfer_controller.dart';
 import '../../core/media_types.dart';
 import '../../models/remote_entry.dart';
+import '../widgets/download_button.dart';
 import '../widgets/messages.dart';
 import '../widgets/player/player_controls.dart';
 import '../widgets/player/player_gestures.dart';
@@ -23,7 +25,7 @@ class PlayerScreen extends StatefulWidget {
     required this.playlist,
     required this.subtitleFiles,
     required this.initialIndex,
-    required this.onDownload,
+    required this.transfers,
     required this.onNowPlaying,
   });
 
@@ -31,7 +33,7 @@ class PlayerScreen extends StatefulWidget {
   final List<RemoteEntry> playlist;
   final List<RemoteEntry> subtitleFiles;
   final int initialIndex;
-  final Future<String> Function(RemoteClient, RemoteEntry) onDownload;
+  final TransferController transfers;
 
   /// Reports the file being played, and null on leaving.
   final ValueChanged<String?> onNowPlaying;
@@ -106,12 +108,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _leave() => Navigator.of(context).maybePop();
 
-  Future<void> _download() async {
-    final message =
-        await widget.onDownload(widget.client, _controller.current);
-    if (mounted) showMessage(context, message);
-  }
-
   Map<ShortcutActivator, VoidCallback> get _shortcuts {
     void run(VoidCallback action) {
       action();
@@ -183,7 +179,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         fullscreen: _fullscreen,
                         onFullscreen: _toggleFullscreen,
                         onBack: _leave,
-                        onDownload: _download,
+                        download: ValueListenableBuilder(
+                          valueListenable: _controller.index,
+                          builder: (_, _, _) => DownloadButton(
+                            key: ValueKey(_controller.current.path),
+                            transfers: widget.transfers,
+                            client: widget.client,
+                            entry: _controller.current,
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
                     ),
                   ),

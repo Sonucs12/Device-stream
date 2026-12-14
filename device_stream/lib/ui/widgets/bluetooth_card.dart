@@ -6,6 +6,7 @@ import '../../controllers/settings_controller.dart';
 import '../../services/android_bridge.dart';
 import 'action_buttons.dart';
 import 'section_card.dart';
+import 'setting_switch.dart';
 
 /// Streaming without Wi-Fi, over a Bluetooth network set up in the system.
 class BluetoothCard extends StatelessWidget {
@@ -21,10 +22,9 @@ class BluetoothCard extends StatelessWidget {
       icon: Icons.bluetooth,
       title: 'Stream over Bluetooth',
       children: [
-        SwitchListTile(
-          mouseCursor: SystemMouseCursors.click,
-          title: const Text('Bluetooth mode'),
-          subtitle: const Text('Turn on when there is no Wi-Fi.'),
+        SettingSwitch(
+          title: 'Bluetooth mode',
+          description: 'Turn on when there is no Wi-Fi.',
           value: value.bluetooth,
           onChanged: (on) => settings.update(value.copyWith(bluetooth: on)),
         ),

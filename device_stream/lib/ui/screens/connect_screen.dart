@@ -16,6 +16,7 @@ import '../../models/receive_info.dart';
 import '../../services/android_bridge.dart';
 import '../browse.dart';
 import '../widgets/action_buttons.dart';
+import '../widgets/app_text_field.dart';
 import '../widgets/busy_button.dart';
 import '../widgets/nearby_list.dart';
 import '../widgets/messages.dart';
@@ -228,10 +229,14 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 ),
               ],
             ),
-            TextField(
-              controller: _link,
-              decoration: const InputDecoration(labelText: 'Pairing link'),
-              onSubmitted: (_) => _connect(),
+            // A little air between the buttons above and below.
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: AppTextField(
+                controller: _link,
+                label: 'Pairing link',
+                onSubmitted: (_) => _connect(),
+              ),
             ),
             ActionButtons(
               children: [

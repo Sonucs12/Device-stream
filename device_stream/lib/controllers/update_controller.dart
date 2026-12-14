@@ -23,7 +23,12 @@ class UpdateController extends ChangeNotifier {
     if (busy || appBuild == 0) return;
     _set(UpdateStatus.checking);
     try {
+      // Long enough for the spinner to be seen.
+      final seen = Future<void>.delayed(
+        Duration(milliseconds: quiet ? 0 : 800),
+      );
       update = await findUpdate();
+      await seen;
       _set(update == null ? UpdateStatus.current : UpdateStatus.available);
     } catch (_) {
       if (quiet) {

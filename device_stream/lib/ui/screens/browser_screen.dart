@@ -7,6 +7,7 @@ import '../../controllers/transfer_controller.dart';
 import '../../core/media_types.dart';
 import '../../models/remote_entry.dart';
 import '../widgets/busy_button.dart';
+import '../widgets/download_button.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/entry_tile.dart';
 import '../widgets/messages.dart';
@@ -79,7 +80,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
             client: widget.client,
             images: images,
             initialIndex: images.indexOf(entry),
-            onDownload: widget.transfers.add,
+            transfers: widget.transfers,
           ),
         );
       case MediaKind.video || MediaKind.audio:
@@ -90,17 +91,12 @@ class _BrowserScreenState extends State<BrowserScreen> {
             playlist: playlist,
             subtitleFiles: _files((e) => isSubtitle(e.name)),
             initialIndex: playlist.indexOf(entry),
-            onDownload: widget.transfers.add,
+            transfers: widget.transfers,
             onNowPlaying: (name) =>
                 widget.connections.setWatching(widget.client, name),
           ),
         );
     }
-  }
-
-  Future<void> _download(RemoteEntry entry) async {
-    final message = await widget.transfers.add(widget.client, entry);
-    if (mounted) showMessage(context, message);
   }
 
   Future<void> _downloadAll() async {
@@ -218,7 +214,11 @@ class _BrowserScreenState extends State<BrowserScreen> {
         entry: entry,
         grid: grid,
         onOpen: () => _open(entry),
-        onDownload: () => _download(entry),
+        download: DownloadButton(
+          transfers: widget.transfers,
+          client: widget.client,
+          entry: entry,
+        ),
         preview: !entry.isDirectory && entry.kind == MediaKind.image
             ? (icon) => RemoteThumbnail(
                   client: widget.client,
