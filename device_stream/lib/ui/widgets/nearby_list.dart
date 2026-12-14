@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../controllers/connections_controller.dart';
 import '../../models/nearby_device.dart';
 import '../../services/discovery_service.dart';
+import '../../services/network_service.dart';
+import 'dialog_details.dart';
 import 'busy_button.dart';
 import 'online_dot.dart';
 
@@ -17,12 +20,16 @@ class NearbyList extends StatefulWidget {
     required this.onSelected,
     this.connecting,
     this.activeTab,
+    this.inDialog = false,
+    this.addressLookup = discoveryAddresses,
   });
 
   final ConnectionsController connections;
   final String? connecting;
   final void Function(NearbyDevice device) onSelected;
   final ValueNotifier<bool>? activeTab;
+  final bool inDialog;
+  final Future<List<String>> Function() addressLookup;
 
   @override
   State<NearbyList> createState() => _NearbyListState();
@@ -35,6 +42,13 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
   bool _foreground = true;
   bool _routeCurrent = false;
   bool _visible = false;
+  bool _networkAvailable = false;
+  Timer? _networkTimer;
+  bool _checkingNetwork = false;
+  int _visibilityGeneration = 0;
+
+  bool get _searching => _state == DiscoveryState.checking ||
+      _state == DiscoveryState.searching;
 
   @override
   void initState() {
@@ -72,15 +86,54 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
     final visible = _foreground && _routeCurrent && (widget.activeTab?.value ?? true);
     if (_visible == visible) return;
     _visible = visible;
+    _visibilityGeneration++;
     if (!visible) {
+      _networkTimer?.cancel();
+      _networkTimer = null;
       _finder?.stop();
       _finder = null;
       return;
     }
     // Do not call setState from a route/dependency build notification.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _visible && _finder == null) _scan();
+      if (mounted && _visible && _finder == null) {
+        _scan();
+        // Inspect local interfaces only; this sends no discovery packets.
+        _networkTimer ??= Timer.periodic(const Duration(seconds: 2), (_) {
+          unawaited(_checkNetwork());
+        });
+      }
     });
+  }
+
+  Future<void> _checkNetwork() async {
+    if (!mounted || !_visible || _searching || _checkingNetwork) return;
+    final generation = _visibilityGeneration;
+    _checkingNetwork = true;
+    try {
+      final available = (await widget.addressLookup()).isNotEmpty;
+      if (!mounted || !_visible || generation != _visibilityGeneration || _searching) return;
+      if (!available) {
+        if (_networkAvailable || _state != DiscoveryState.noNetwork) {
+          setState(() {
+            _networkAvailable = false;
+            _state = DiscoveryState.noNetwork;
+            _devices = const [];
+          });
+        }
+      } else if (_state == DiscoveryState.noNetwork) {
+        // One bounded automatic scan when a usable network becomes available.
+        _scan();
+      } else if (!_networkAvailable) {
+        setState(() => _networkAvailable = true);
+      }
+    } catch (_) {
+      if (mounted && _visible && generation == _visibilityGeneration && !_searching) {
+        setState(() => _networkAvailable = false);
+      }
+    } finally {
+      _checkingNetwork = false;
+    }
   }
 
   void _scan() {
@@ -88,6 +141,7 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
     _finder?.stop();
     setState(() {
       _devices = const [];
+      _networkAvailable = false;
       _state = DiscoveryState.checking;
     });
     late final DeviceFinder finder;
@@ -97,12 +151,23 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
           setState(() => _devices = found);
         }
       },
+      addressLookup: () async {
+        final addresses = await widget.addressLookup();
+        if (mounted && _visible && identical(_finder, finder)) {
+          _networkAvailable = addresses.isNotEmpty;
+        }
+        return addresses;
+      },
       onState: (state) {
         if (mounted && _visible && identical(_finder, finder)) {
           setState(() {
             _state = state;
-            if (state == DiscoveryState.noNetwork) _devices = const [];
+            if (state == DiscoveryState.noNetwork) {
+              _networkAvailable = false;
+              _devices = const [];
+            }
           });
+          if (!_searching) unawaited(_checkNetwork());
         }
       },
     );
@@ -114,15 +179,16 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
   void dispose() {
     widget.activeTab?.removeListener(_sync);
     WidgetsBinding.instance.removeObserver(this);
+    _networkTimer?.cancel();
     _finder?.stop();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final searching = _state == DiscoveryState.checking ||
-        _state == DiscoveryState.searching;
-    return ListenableBuilder(
+    final searching = _searching;
+    final canRetry = nearbyCanRetry(_state, _networkAvailable);
+    final content = ListenableBuilder(
       listenable: widget.connections,
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -138,15 +204,15 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
               ],
             )
           else if (_state == DiscoveryState.noNetwork)
-            const Text('Connect to Wi-Fi, a hotspot or Bluetooth tethering, then retry.')
+            const Text('Connect to Wi-Fi, a hotspot or Bluetooth tethering.')
           else if (_state == DiscoveryState.failed)
             const Text('Could not search for devices. Check your connection.')
           else if (_devices.isEmpty)
             const Text('No nearby devices found. Start sharing on the other device.'),
           for (final device in _devices) _tile(device),
-          if (!searching)
+          if (canRetry && !widget.inDialog)
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: Alignment.centerRight,
               child: OutlinedButton.icon(
                 onPressed: _scan,
                 icon: const Icon(Icons.refresh, size: 18),
@@ -155,6 +221,24 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
             ),
         ],
       ),
+    );
+    if (!widget.inDialog) return content;
+    return AlertDialog(
+      scrollable: true,
+      title: const DialogHeading(icon: LucideIcons.radar, title: 'Nearby devices'),
+      content: SizedBox(width: 320, child: content),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        if (canRetry)
+          TextButton.icon(
+            onPressed: _scan,
+            icon: const Icon(Icons.refresh, size: 18),
+            label: const Text('Search again'),
+          ),
+      ],
     );
   }
 
@@ -174,3 +258,8 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
     );
   }
 }
+
+/// A retry is useful only after a search finishes on a usable local network.
+bool nearbyCanRetry(DiscoveryState state, bool networkAvailable) =>
+    networkAvailable &&
+    (state == DiscoveryState.complete || state == DiscoveryState.failed);
