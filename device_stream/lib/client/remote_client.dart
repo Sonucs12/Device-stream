@@ -53,6 +53,7 @@ class RemoteClient {
   final String deviceName;
   bool _permissionProtocol;
   final ValueNotifier<bool> downloadsAllowed;
+  final shareRevision = ValueNotifier<String>('original');
 
   void _updatePermission(String? permission) {
     if (permission == null) return;
@@ -298,6 +299,8 @@ class RemoteClient {
     (preview ? previewHeaders : headers).forEach(request.headers.set);
     final response = await request.close().timeout(limit);
     _updatePermission(response.headers.value(downloadPermissionHeader));
+    final revision = response.headers.value('x-devicestream-share');
+    if (revision != null) shareRevision.value = revision;
     final bytes = <int>[];
     await for (final chunk in response.timeout(limit)) {
       bytes.addAll(chunk);

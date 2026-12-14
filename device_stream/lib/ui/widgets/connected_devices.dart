@@ -1,9 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 
 import '../../controllers/host_controller.dart';
 import '../../host/session_registry.dart';
+import '../../services/storage_service.dart';
+import 'busy_button.dart';
+import 'messages.dart';
 import 'section_card.dart';
 import 'dialog_details.dart';
 
@@ -132,6 +136,29 @@ Future<void> _showDownloadSettings(BuildContext context, HostController host,
                       }
                     },
             ),
+            if (device != null) ...[
+              const Divider(),
+              Text('Shared files', style: Theme.of(context).textTheme.titleMedium),
+              Text(host.deviceShareLabel(device)),
+              BusyButton(
+                kind: ButtonKind.outlined,
+                label: 'Choose another folder',
+                icon: Icons.folder_open,
+                onPressed: !host.isSharing || device.revoked || host.busy ? null : () async {
+                  final message = await host.replaceDeviceShare(device, pickFolder: FilePicker.getDirectoryPath);
+                  if (context.mounted && message != null) showMessage(context, message);
+                },
+              ),
+              BusyButton(
+                kind: ButtonKind.outlined,
+                label: 'Choose other files',
+                icon: Icons.file_present,
+                onPressed: !host.isSharing || device.revoked || host.busy ? null : () async {
+                  final message = await host.replaceDeviceShare(device, pickFiles: () => pickFilesToSend(FileType.any));
+                  if (context.mounted && message != null) showMessage(context, message);
+                },
+              ),
+            ],
           ],
         ),
       ),

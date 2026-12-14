@@ -3,6 +3,7 @@ import 'dart:io';
 
 
 import '../core/media_types.dart';
+import '../core/random_token.dart';
 import '../core/download_permission.dart';
 import '../core/network_rules.dart';
 import '../core/tls_identity.dart';
@@ -70,6 +71,24 @@ class HostServer {
   }
 
   Future<void> stop() => _server.close(force: true);
+
+  /// Replace just this device's allowed paths, preserving its session/token.
+  Future<void> replaceDeviceShare(ClientSession session, {required String folder, required List<String> files, required String label}) async {
+    final guard = files.isEmpty ? await PathGuard.folder(folder) : await PathGuard.files(files);
+    if (session.revoked || !registry.sessions.contains(session)) throw StateError('Device removed');
+    session.shareGuard = guard;
+    session.shareLabel = label;
+    session.shareRevision = randomToken().replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '');
+    registry.onChanged();
+  }
+
+  String _prefix(ClientSession session) => session.shareRevision.isEmpty ? '' : '@share-${session.shareRevision}/';
+
+  String? _relative(ClientSession session, String path) {
+    final prefix = _prefix(session);
+    if (prefix.isEmpty || path.isEmpty) return path;
+    return path.startsWith(prefix) ? path.substring(prefix.length) : null;
+  }
 
   Future<void> _handle(HttpRequest request) async {
     final response = request.response;
@@ -142,7 +161,7 @@ class HostServer {
       case '/ping':
         response.write('ok');
       case '/list':
-        await _list(request, target);
+        await _list(request, target, session);
       case '/file':
         await _file(request, target, session, download: false);
       case '/download':
@@ -189,10 +208,18 @@ class HostServer {
     }
   }
 
-  Future<void> _list(HttpRequest request, String path) async {
+  Future<void> _list(HttpRequest request, String path, ClientSession session) async {
+    final relative = _relative(session, path);
+    if (relative == null) {
+      request.response.statusCode = HttpStatus.notFound;
+      return;
+    }
+    final guard = session.shareGuard ?? _guard;
+    final prefix = _prefix(session);
+    final revision = session.shareRevision;
     final entries = <RemoteEntry>[];
     try {
-      final children = await _guard.children(path);
+      final children = await guard.children(relative);
       if (children == null) {
         request.response.statusCode = HttpStatus.notFound;
         return;
@@ -202,7 +229,7 @@ class HostServer {
         entries.add(
           RemoteEntry(
             name: name,
-            path: path.isEmpty ? name : '$path/$name',
+            path: path.isEmpty ? '$prefix$name' : '$path/$name',
             isDirectory: item is Directory,
             size: item is Directory ? 0 : stat.size,
             modified: stat.modified.millisecondsSinceEpoch,
@@ -219,12 +246,17 @@ class HostServer {
       return a.name.toLowerCase().compareTo(b.name.toLowerCase());
     });
 
+    if (session.revoked || session.shareRevision != revision) {
+      request.response.statusCode = HttpStatus.conflict;
+      return;
+    }
     request.response.headers.contentType = ContentType.json;
     request.response.write(jsonEncode([for (final e in entries) e.toJson()]));
   }
 
   void _permissionHeader(HttpResponse response, ClientSession session) {
     response.headers.set(downloadPermissionHeader, registry.canDownload(session) ? 'allowed' : 'blocked');
+    response.headers.set('x-devicestream-share', session.shareRevision.isEmpty ? 'original' : session.shareRevision);
   }
 
   Future<void> _file(
@@ -239,7 +271,9 @@ class HostServer {
       response.statusCode = HttpStatus.forbidden;
       return;
     }
-    final real = await _guard.resolve(path);
+    final revision = session.shareRevision;
+    final relative = _relative(session, path);
+    final real = relative == null ? null : await (session.shareGuard ?? _guard).resolve(relative);
     if (real == null || !await File(real).exists()) {
       response.statusCode = HttpStatus.notFound;
       return;
@@ -248,7 +282,7 @@ class HostServer {
     final file = File(real);
     final canPreview = preview &&
         (mediaKindFor(real) != MediaKind.other || isSubtitle(real));
-    bool permitted() => !session.revoked &&
+    bool permitted() => !session.revoked && session.shareRevision == revision &&
         (registry.canDownload(session) || canPreview);
     if (!permitted()) {
       response.statusCode = HttpStatus.forbidden;

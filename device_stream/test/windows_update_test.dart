@@ -27,7 +27,8 @@ void main() {
         '-ExecutionPolicy', 'Bypass', '-File', script.path, plan.path, '-TestOnly']);
     }
     final good = await apply(hash);
-    expect(good.exitCode, 0, reason: '${good.stdout}\n${good.stderr}');
+    final log = File(p.join(work.path, 'update.log'));
+    expect(good.exitCode, 0, reason: '${good.stdout}\n${good.stderr}\n${await log.exists() ? await log.readAsString() : 'No installer log'}');
     expect(await installed.readAsString(), 'new');
     expect(await untouched.readAsString(), 'keep');
     await staged.writeAsString('broken');

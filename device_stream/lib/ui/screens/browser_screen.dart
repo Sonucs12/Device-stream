@@ -78,6 +78,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
     super.initState();
     _browser.addListener(_onError);
     widget.client.downloadsAllowed.addListener(_permissionChanged);
+    widget.client.shareRevision.addListener(_clearSelection);
   }
 
   void _onError() {
@@ -91,6 +92,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
   @override
   void dispose() {
     widget.client.downloadsAllowed.removeListener(_permissionChanged);
+    widget.client.shareRevision.removeListener(_clearSelection);
     _browser.dispose();
     super.dispose();
   }
@@ -191,7 +193,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
               children: [
                 Text(_browser.title),
                 Text(
-                  _browser.isRoot ? 'Shared files' : '/${_browser.path}',
+                  _browser.isRoot ? 'Shared files' : '/${_browser.displayPath}',
                   style: theme.textTheme.bodySmall,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -252,10 +254,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
             ],
           ),
           body: SafeArea(
-            child: _centered(
-              Column(
+            child: Column(
                 children: [
-                  Padding(
+                  _centered(Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                     child: SearchField(
                       key: ValueKey(_browser.path),
@@ -265,10 +266,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
                         _browser.search(query);
                       },
                     ),
-                  ),
+                  )),
                   Expanded(child: _content(grid)),
                 ],
-              ),
             ),
           ),
         ),
@@ -324,11 +324,15 @@ class _BrowserScreenState extends State<BrowserScreen> {
     // The key keeps each folder's scroll position when coming back to it.
     final position = PageStorageKey('${grid ? 'grid' : 'list'}:${_browser.path}');
     return SmoothScroll(
-      builder: (context, controller) => grid
+      builder: (context, controller) {
+        final width = MediaQuery.sizeOf(context).width;
+        final inset = 16.0 + ((width - 1000) / 2).clamp(0.0, double.infinity).toDouble();
+        final padding = EdgeInsets.fromLTRB(inset, 4, inset, 16);
+        return grid
           ? GridView.builder(
               key: position,
               controller: controller,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              padding: padding,
               gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 220,
                 mainAxisSpacing: 12,
@@ -340,11 +344,12 @@ class _BrowserScreenState extends State<BrowserScreen> {
           : ListView.separated(
               key: position,
               controller: controller,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              padding: padding,
               itemCount: entries.length,
               separatorBuilder: (_, _) => const SizedBox(height: 8),
               itemBuilder: (context, i) => Card(child: tile(context, i)),
-            ),
+            );
+      },
     );
   }
 }

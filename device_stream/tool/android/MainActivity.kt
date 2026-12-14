@@ -197,8 +197,8 @@ class MainActivity : FlutterActivity() {
         }
         // A copy can take a while, so this runs off the UI thread.
         Thread {
-            val copies = File(cacheDir, "picked")
-            if (uris.isNotEmpty()) copies.deleteRecursively()
+            // Other connected devices may still be using earlier selections.
+            val copies = File(File(cacheDir, "picked"), java.util.UUID.randomUUID().toString())
             val paths = uris.mapIndexedNotNull { index, uri ->
                 try {
                     realPath(uri) ?: copy(uri, File(copies, "$index"))

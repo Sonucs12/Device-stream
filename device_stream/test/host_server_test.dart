@@ -58,6 +58,29 @@ void main() {
     return response.statusCode;
   }
 
+  test('re-sharing changes only the selected device and rejects old paths', () async {
+    final second = await RemoteClient.join(
+      PairingInfo(hosts: const ['127.0.0.1'], port: server.port,
+          code: server.registry.inviteCode, name: 'test', fingerprint: identity.fingerprint),
+      'second',
+    );
+    addTearDown(second.close);
+    final chosen = await File(p.join(temp.path, 'new.pdf')).writeAsString('new');
+    final session = server.registry.sessions.first;
+    server.registry.setDeviceDownloads(session, false);
+    await server.replaceDeviceShare(session, folder: '', files: [chosen.path], label: 'new.pdf');
+    await client.ping();
+    expect(client.shareRevision.value, isNot('original'));
+    expect(client.downloadsAllowed.value, isFalse);
+    final entries = await client.list('');
+    expect(entries.single.name, 'new.pdf');
+    expect(await status(client.secureFileUri('a.mp4'), client.previewHeaders), 404);
+    expect((await second.list('')).single.name, 'a.mp4');
+    server.registry.setDeviceDownloads(session, true);
+    await client.ping();
+    expect(await status(client.secureDownloadUri(entries.single.path), client.headers), 200);
+  });
+
   test('lists shared files', () async {
     final entries = await client.list('');
     expect(entries.map((e) => e.name), ['a.mp4']);

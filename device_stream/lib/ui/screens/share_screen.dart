@@ -14,6 +14,7 @@ import '../widgets/connected_devices.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
+import '../widgets/transfer_actions.dart';
 
 class ShareScreen extends StatelessWidget {
   const ShareScreen({super.key, required this.host});
@@ -128,7 +129,8 @@ class ShareScreen extends StatelessWidget {
         icon: Icons.folder_open,
         title: 'Choose what to share',
         children: [
-          ActionButtons(
+          TransferActionGrid(
+            minColumnWidth: Platform.isWindows ? 190 : 1000,
             children: [
               BusyButton(
                 label: 'Choose a folder',

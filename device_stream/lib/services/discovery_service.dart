@@ -87,6 +87,7 @@ class DeviceFinder {
   final _seen = <NearbyDevice>{};
   List<String> _own = const [];
   RawDatagramSocket? _socket;
+  final _interfaceSockets = <String, RawDatagramSocket>{};
   bool _stopped = false;
   bool _started = false;
 
@@ -106,6 +107,7 @@ class DeviceFinder {
     } finally {
       _socket?.close();
       _socket = null;
+      _closeInterfaces();
       _stopped = true;
     }
   }
@@ -114,6 +116,12 @@ class DeviceFinder {
     _stopped = true;
     _socket?.close();
     _socket = null;
+    _closeInterfaces();
+  }
+
+  void _closeInterfaces() {
+    for (final socket in _interfaceSockets.values) { socket.close(); }
+    _interfaceSockets.clear();
   }
 
   Future<void> _ask(List<String> own) async {
@@ -136,6 +144,30 @@ class DeviceFinder {
       onState?.call(DiscoveryState.searching);
     }
     if (_stopped) return;
+    // Bind a probe to each actual interface as well as the default route.
+    // This matters when Windows or Android has Wi-Fi and tethering together.
+    for (final address in own.toSet()) {
+      if (_stopped) return;
+      try {
+        var socket = _interfaceSockets[address];
+        if (socket == null) {
+          socket = await RawDatagramSocket.bind(InternetAddress(address), 0);
+          if (_stopped) { socket.close(); return; }
+          socket.broadcastEnabled = true;
+          _interfaceSockets[address] = socket;
+          final bound = socket;
+          bound.listen((event) {
+            if (event != RawSocketEvent.read) return;
+            Datagram? packet;
+            while ((packet = bound.receive()) != null) { _read(packet!); }
+          }, onError: (Object _) {});
+        }
+        socket.send(utf8.encode(_query), InternetAddress('${address.substring(0, address.lastIndexOf('.'))}.255'), discoveryPort);
+        socket.send(utf8.encode(_query), InternetAddress('255.255.255.255'), discoveryPort);
+      } catch (_) {
+        // The default-route probe below remains available.
+      }
+    }
     final targets = {
       '255.255.255.255',
       for (final a in own) '${a.substring(0, a.lastIndexOf('.'))}.255',

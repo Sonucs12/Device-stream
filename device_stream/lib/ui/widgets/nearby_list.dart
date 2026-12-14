@@ -134,7 +134,7 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
       // refresh rounds so a host that starts sharing later appears itself.
       if (key != _networkKey || _state == DiscoveryState.noNetwork) {
         _scan();
-      } else if (++_idleChecks >= 4) {
+      } else if (++_idleChecks >= 2) {
         _scan(quiet: true);
       }
     } catch (_) {

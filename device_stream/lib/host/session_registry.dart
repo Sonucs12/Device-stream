@@ -1,4 +1,5 @@
 import '../core/random_token.dart';
+import 'path_guard.dart';
 
 /// One device that was given access.
 class ClientSession {
@@ -12,6 +13,9 @@ class ClientSession {
   bool revoked = false;
   bool _allowDownloads = true;
   bool get allowDownloads => _allowDownloads;
+  PathGuard? shareGuard;
+  String? shareLabel;
+  String shareRevision = '';
 
   /// Viewers ping every 10 seconds while they are connected.
   bool get isActive {

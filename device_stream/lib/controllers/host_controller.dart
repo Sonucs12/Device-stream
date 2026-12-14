@@ -64,6 +64,7 @@ class HostController extends ChangeNotifier {
   EventHandler? onEvent;
   final _active = <String, bool>{};
   bool _offline = false;
+  bool _startingResponder = false;
 
   bool get isSharing => _server != null;
 
@@ -72,6 +73,33 @@ class HostController extends ChangeNotifier {
   void setAllowDownloads(bool allowed) => _server?.registry.setAllowDownloads(allowed);
   void setDeviceDownloads(ClientSession session, bool allowed) =>
       _server?.registry.setDeviceDownloads(session, allowed);
+
+  String deviceShareLabel(ClientSession device) => device.shareLabel ?? folder ?? '';
+
+  Future<String?> replaceDeviceShare(ClientSession device, {
+    Future<String?> Function()? pickFolder,
+    Future<List<String>> Function()? pickFiles,
+  }) async {
+    final server = _server;
+    if (server == null || busy || device.revoked) return null;
+    busy = true;
+    _notify();
+    try {
+      final files = await pickFiles?.call() ?? const <String>[];
+      final selectedFolder = await pickFolder?.call();
+      if (files.isEmpty && selectedFolder == null) return null;
+      if (selectedFolder != null && !await ensureStorageAccess()) return 'Storage permission is needed.';
+      if (_server != server || device.revoked) return null;
+      final label = selectedFolder ?? (files.length == 1 ? p.basename(files.single) : '${files.length} selected files');
+      await server.replaceDeviceShare(device, folder: selectedFolder ?? '', files: files, label: label);
+      return 'Shared files updated for ${device.name}.';
+    } catch (_) {
+      return 'Could not change the shared files.';
+    } finally {
+      busy = false;
+      _notify();
+    }
+  }
 
   /// Shown when a nearby device asks, so both people can compare it.
   String get code =>
@@ -154,18 +182,7 @@ class HostController extends ChangeNotifier {
         _reportViewers();
         _refreshAddresses();
       });
-      if (options.discoverable) {
-        try {
-          _responder = await DiscoveryResponder.start(
-            name: _name,
-            serverPort: server.port,
-            fingerprint: _fingerprint,
-          );
-        } catch (_) {
-          // QR code and link still work without discovery.
-          error = 'Nearby discovery is unavailable. Use the QR code.';
-        }
-      }
+      await _ensureResponder();
     } catch (e) {
       error = 'Could not start sharing: $e';
     } finally {
@@ -194,6 +211,30 @@ class HostController extends ChangeNotifier {
     }
   }
 
+  Future<void> _ensureResponder() async {
+    final server = _server;
+    if (server == null || _startingResponder) return;
+    if (!settings.value.discoverable) {
+      _responder?.stop();
+      _responder = null;
+      return;
+    }
+    if (_responder != null) return;
+    _startingResponder = true;
+    try {
+      final responder = await DiscoveryResponder.start(name: _name, serverPort: server.port, fingerprint: _fingerprint);
+      if (_server != server || _disposed) {
+        responder.stop();
+      } else {
+        _responder = responder;
+      }
+    } catch (_) {
+      // Retry on the existing host address check, without starting a second timer.
+    } finally {
+      _startingResponder = false;
+    }
+  }
+
   /// The QR code must follow when Wi-Fi or hotspot gives a new address.
   Future<void> _refreshAddresses() async {
     final found = await localAddresses(allowVpn: settings.value.allowVpn);
@@ -209,7 +250,13 @@ class HostController extends ChangeNotifier {
         onEvent?.call('Network is back.');
       }
     }
-    if (found.isEmpty || listEquals(found, _addresses)) return;
+    if (found.isEmpty) return;
+    if (!listEquals(found, _addresses)) {
+      _responder?.stop();
+      _responder = null;
+    }
+    await _ensureResponder();
+    if (listEquals(found, _addresses)) return;
     _addresses = found;
     _notify();
   }

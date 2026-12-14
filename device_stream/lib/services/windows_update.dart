@@ -161,9 +161,10 @@ if (!$TestOnly -and $env:LOCALAPPDATA) {
   $log = Join-Path $logDir 'update.log'
 }
 $plan = Get-Content -LiteralPath $planPath -Raw -Encoding UTF8 | ConvertFrom-Json
-$applied = New-Object System.Collections.Generic.List[object]
+$applied = @()
 function Write-Log([string]$message) {
   Add-Content -LiteralPath $log -Value $message
+  if ($TestOnly) { Write-Host $message }
 }
 try {
   if (!$TestOnly) {
@@ -176,20 +177,22 @@ try {
     }
   }
   # A second instance also keeps DLLs locked. Fail rather than killing it.
-  foreach ($name in @($plan.changed) + @($plan.removed)) {
+  $names = @($plan.changed) + @($plan.removed)
+  foreach ($name in $names) {
+    if ([string]::IsNullOrWhiteSpace($name)) { continue }
     $dest = Join-Path $plan.target $name
     $saved = Join-Path $backup $name
-    $existed = Test-Path -LiteralPath $dest -PathType Leaf
+    $existed = [IO.File]::Exists($dest)
     if ($existed) {
-      New-Item -ItemType Directory -Path (Split-Path -Parent $saved) -Force | Out-Null
-      Copy-Item -LiteralPath $dest -Destination $saved -Force
+      [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($saved))
+      [IO.File]::Copy($dest, $saved, $true)
     }
-    $applied.Add(@{dest=$dest; saved=$saved; existed=$existed})
+    $applied += @{dest=$dest; saved=$saved; existed=$existed}
     if ($plan.changed -contains $name) {
-      New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
-      Copy-Item -LiteralPath (Join-Path $plan.stage $name) -Destination $dest -Force
+      [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
+      [IO.File]::Copy((Join-Path $plan.stage $name), $dest, $true)
     } elseif ($existed) {
-      Remove-Item -LiteralPath $dest -Force
+      [IO.File]::Delete($dest)
     }
   }
   foreach ($entry in $plan.hashes.PSObject.Properties) {
@@ -203,12 +206,12 @@ try {
     if ($updated.HasExited) { throw 'The updated app could not stay open.' }
   }
 } catch {
-  Write-Log $_.Exception.Message
+  Write-Log ('Installer failure: ' + $_.ToString() + ' at ' + $_.ScriptStackTrace)
   for ($i = $applied.Count - 1; $i -ge 0; $i--) {
     $item = $applied[$i]
     try {
       if ($item.existed) {
-        Copy-Item -LiteralPath $item.saved -Destination $item.dest -Force
+        [IO.File]::Copy($item.saved, $item.dest, $true)
       } elseif (Test-Path -LiteralPath $item.dest) {
         Remove-Item -LiteralPath $item.dest -Force
       }

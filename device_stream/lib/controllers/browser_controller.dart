@@ -6,6 +6,7 @@ import '../models/remote_entry.dart';
 /// Folder navigation and search for one connected host.
 class BrowserController extends ChangeNotifier {
   BrowserController(this.client) {
+    client.shareRevision.addListener(_shareChanged);
     _load();
   }
 
@@ -25,6 +26,13 @@ class BrowserController extends ChangeNotifier {
   bool get isRoot => path.isEmpty;
 
   String get title => isRoot ? client.deviceName : path.split('/').last;
+  String get displayPath => path.replaceFirst(RegExp(r'^@share-[^/]+/'), '');
+
+  void _shareChanged() {
+    _cache.clear();
+    path = '';
+    _load();
+  }
 
   List<RemoteEntry> get entries => _query.isEmpty
       ? _all
@@ -43,6 +51,7 @@ class BrowserController extends ChangeNotifier {
   Future<void> up() {
     final slash = path.lastIndexOf('/');
     path = slash < 0 ? '' : path.substring(0, slash);
+    if (path.startsWith('@share-') && !path.contains('/')) path = '';
     return _load();
   }
 
@@ -76,6 +85,7 @@ class BrowserController extends ChangeNotifier {
 
   @override
   void dispose() {
+    client.shareRevision.removeListener(_shareChanged);
     _disposed = true;
     super.dispose();
   }
