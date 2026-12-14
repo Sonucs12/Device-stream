@@ -10,6 +10,7 @@ import '../scan_receiver.dart';
 import 'action_buttons.dart';
 import 'busy_button.dart';
 import 'messages.dart';
+import 'network_setup.dart';
 import 'section_card.dart';
 import 'transfer_actions.dart';
 
@@ -35,6 +36,7 @@ class SendFilesCard extends StatelessWidget {
   ];
 
   Future<void> _send(BuildContext context, FileType type) async {
+    if (!await ensurePairingNetwork(context, allowVpn: host.settings.value.allowVpn) || !context.mounted) return;
     await host.startFiles(() => pickFilesToSend(type));
     final error = host.error;
     if (context.mounted && error != null) {

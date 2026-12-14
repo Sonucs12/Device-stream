@@ -12,12 +12,18 @@ import '../widgets/busy_button.dart';
 import '../widgets/connected_devices.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
+import '../widgets/network_setup.dart';
 import '../widgets/section_card.dart';
 
 class ShareScreen extends StatelessWidget {
   const ShareScreen({super.key, required this.host});
 
   final HostController host;
+
+  Future<void> _chooseFolder(BuildContext context) async {
+    if (!await ensurePairingNetwork(context, allowVpn: host.settings.value.allowVpn) || !context.mounted) return;
+    await host.start(FilePicker.getDirectoryPath);
+  }
 
   Future<void> _shareEverything(BuildContext context) async {
     final yes = await showDialog<bool>(
@@ -41,7 +47,10 @@ class ShareScreen extends StatelessWidget {
         ],
       ),
     );
-    if (yes == true) await host.start(() async => '/storage/emulated/0');
+    if (yes == true && context.mounted &&
+        await ensurePairingNetwork(context, allowVpn: host.settings.value.allowVpn) && context.mounted) {
+      await host.start(() async => '/storage/emulated/0');
+    }
   }
 
   Future<void> _copy(BuildContext context, String link) async {
@@ -134,7 +143,7 @@ class ShareScreen extends StatelessWidget {
                 icon: Icons.folder,
                 onPressed: host.busy
                     ? null
-                    : () => host.start(FilePicker.getDirectoryPath),
+                    : () => _chooseFolder(context),
               ),
               // Android's folder picker does not allow the storage root.
               if (Platform.isAndroid)

@@ -30,6 +30,8 @@ class DeviceStreamUpdateProvider : FileProvider()
 class MainActivity : FlutterActivity() {
     private val PICK_FILES = 41
     private val INSTALL_PERMISSION = 42
+    private val CONNECTION_SETTINGS = 43
+    private var connectionSettingsResult: MethodChannel.Result? = null
     private var pendingInstallPath: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,6 +84,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "openTailscale" -> result.success(openTailscale())
                 "openProjectLink" -> result.success(openProjectLink(call.arguments as String))
+                "openConnectionSettings" -> openConnectionSettings(call.arguments as String, result)
                 "openSettings" -> {
                     openSettings(call.arguments as String)
                     result.success(null)
@@ -157,6 +160,12 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == CONNECTION_SETTINGS) {
+            super.onActivityResult(requestCode, resultCode, data)
+            connectionSettingsResult?.success(true)
+            connectionSettingsResult = null
+            return
+        }
         if (requestCode == INSTALL_PERMISSION) {
             super.onActivityResult(requestCode, resultCode, data)
             val path = pendingInstallPath
@@ -370,6 +379,36 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun openConnectionSettings(page: String, result: MethodChannel.Result) {
+        if (connectionSettingsResult != null) {
+            result.success(false)
+            return
+        }
+        val action = when (page) {
+            "wifi" -> Settings.ACTION_WIFI_SETTINGS
+            "tether" -> "android.settings.TETHER_SETTINGS"
+            "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+            else -> Settings.ACTION_WIRELESS_SETTINGS
+        }
+        val actions = mutableListOf<String>()
+        if (page == "wifi" && Build.VERSION.SDK_INT >= 29) {
+            actions.add(Settings.Panel.ACTION_WIFI)
+        }
+        actions.add(action)
+        actions.add(Settings.ACTION_WIRELESS_SETTINGS)
+        connectionSettingsResult = result
+        for (candidate in actions.distinct()) {
+            try {
+                startActivityForResult(Intent(candidate), CONNECTION_SETTINGS)
+                return
+            } catch (_: Exception) {
+                // Fall back if the manufacturer's settings panel is unavailable.
+            }
+        }
+        connectionSettingsResult = null
+        result.success(false)
+    }
+
     private fun openSettings(page: String) {
         val action = when (page) {
             "tether" -> "android.settings.TETHER_SETTINGS"
@@ -467,6 +506,8 @@ class MainActivity : FlutterActivity() {
         preferWifi(false)
         // The server lives in this activity, so the notification must go too.
         stopService(Intent(this, SharingService::class.java))
+        connectionSettingsResult?.success(false)
+        connectionSettingsResult = null
         installerChannel = null
         SharingService.onStopRequested = null
         super.onDestroy()

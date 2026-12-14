@@ -44,8 +44,18 @@ const List<Destination> _destinations = [
   (icon: Icons.settings, label: 'Settings'),
 ];
 
-class _HomeScreenState extends State<HomeScreen> {
-  int _index = 0;
+class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
+  final _selectedTab = RestorableInt(0);
+  int get _index => _selectedTab.value;
+
+  @override
+  String get restorationId => 'home_tabs';
+
+  @override
+  void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
+    registerForRestoration(_selectedTab, 'selected_tab');
+    _watchActive.value = _index == 2;
+  }
   final _watchActive = ValueNotifier(false);
 
   // Keeps page state when the window is resized between the two layouts.
@@ -80,7 +90,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _select(int index) {
     _watchActive.value = index == 2;
-    setState(() => _index = index);
+    setState(() => _selectedTab.value = index);
   }
 
   @override
@@ -123,6 +133,7 @@ class _HomeScreenState extends State<HomeScreen> {
     widget.host.onEvent = null;
     widget.transfers.onEvent = null;
     _watchActive.dispose();
+    _selectedTab.dispose();
     super.dispose();
   }
 

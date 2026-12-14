@@ -47,7 +47,21 @@ class ConnectScreen extends StatefulWidget {
   State<ConnectScreen> createState() => _ConnectScreenState();
 }
 
-class _ConnectScreenState extends State<ConnectScreen> {
+class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
+  late final _receiveRoute = RestorableRouteFuture<PairingInfo>(
+    onPresent: (navigator, arguments) => navigator.restorablePush(ReceiveDialog.route, arguments: arguments),
+    onComplete: (invite) {
+      if (invite != null && mounted) unawaited(_open('receive', () => RemoteClient.join(invite, _myName)));
+    },
+  );
+
+  @override
+  String get restorationId => 'watch_receive';
+
+  @override
+  void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
+    registerForRestoration(_receiveRoute, 'receive_qr');
+  }
   final _link = TextEditingController();
   /// What is being connected: "scan", "link", "receive" or a nearby device's
   /// fingerprint. Its button shows the spinner.
@@ -57,6 +71,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
 
   @override
   void dispose() {
+    _receiveRoute.dispose();
     _link.dispose();
     super.dispose();
   }
@@ -145,13 +160,9 @@ class _ConnectScreenState extends State<ConnectScreen> {
         connections: widget.connections,
       );
 
-  Future<void> _showReceiveCode() async {
-    final invite = await showDialog<PairingInfo>(
-      context: context,
-      builder: (_) => ReceiveDialog(allowVpn: widget.settings.value.allowVpn),
-    );
-    if (invite != null && mounted) {
-      await _open('receive', () => RemoteClient.join(invite, _myName));
+  void _showReceiveCode() {
+    if (!_busy && !_receiveRoute.isPresent) {
+      _receiveRoute.present([false, widget.settings.value.allowVpn]);
     }
   }
 
@@ -233,7 +244,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
                   icon: Icons.qr_code_2,
                   busy: _connecting == 'receive',
                   onPressed:
-                      _busy ? null : () => unawaited(_showReceiveCode()),
+                      _busy ? null : _showReceiveCode,
                 ),
               ],
             ),

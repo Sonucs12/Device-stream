@@ -6,10 +6,10 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../host/offer_receiver.dart';
 import '../../models/pairing_info.dart';
-import '../../services/android_bridge.dart';
 import '../../services/identity_store.dart';
 import '../../services/network_service.dart';
 import 'dialog_details.dart';
+import 'network_setup.dart';
 
 /// Shows a code to scan and closes with the share the scanner sends back.
 class ReceiveDialog extends StatefulWidget {
@@ -19,6 +19,15 @@ class ReceiveDialog extends StatefulWidget {
     this.allowVpn = false,
     this.addressLookup = localAddresses,
   });
+
+  @pragma('vm:entry-point')
+  static Route<PairingInfo> route(BuildContext context, Object? arguments) {
+    final flags = arguments as List<Object?>;
+    return DialogRoute<PairingInfo>(
+      context: context,
+      builder: (_) => ReceiveDialog(forFiles: flags[0] == true, allowVpn: flags[1] == true),
+    );
+  }
 
   final bool forFiles;
   final bool allowVpn;
@@ -35,24 +44,22 @@ class _ReceiveDialogState extends State<ReceiveDialog>
   String? _error;
   bool _noNetwork = false;
   bool _starting = false;
-  bool _retryOnResume = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _start();
+    _start(waitForNetwork: true);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _retryOnResume) {
-      _retryOnResume = false;
-      _start();
+    if (state == AppLifecycleState.resumed && _receiver == null && _noNetwork) {
+      _start(waitForNetwork: true);
     }
   }
 
-  Future<void> _start() async {
+  Future<void> _start({bool waitForNetwork = false}) async {
     if (_starting || _receiver != null || !mounted) return;
     setState(() {
       _starting = true;
@@ -61,12 +68,16 @@ class _ReceiveDialogState extends State<ReceiveDialog>
       _noNetwork = false;
     });
     try {
-      final addresses = await widget.addressLookup(allowVpn: widget.allowVpn);
+      final addresses = await waitForPairingAddresses(
+        () => widget.addressLookup(allowVpn: widget.allowVpn),
+        attempts: waitForNetwork ? 5 : 1,
+        active: () => mounted,
+      );
       if (!mounted) return;
       if (addresses.isEmpty) {
         setState(() {
           _noNetwork = true;
-          _error = 'Connect both devices to the same Wi-Fi network or hotspot.';
+          _error = 'Connect both devices to the same Wi-Fi, hotspot or Bluetooth tethering.';
         });
         return;
       }
@@ -98,9 +109,11 @@ class _ReceiveDialogState extends State<ReceiveDialog>
     }
   }
 
-  Future<void> _wifiSettings() async {
-    _retryOnResume = true;
-    await AndroidBridge.openSettings('wifi');
+  Future<void> _connectionSettings() async {
+    final returned = await openPairingSettings(context);
+    if (returned && mounted && _receiver == null) {
+      await _start(waitForNetwork: true);
+    }
   }
 
   @override
@@ -164,12 +177,12 @@ class _ReceiveDialogState extends State<ReceiveDialog>
         if (error != null)
           if (_noNetwork && Platform.isAndroid)
             FilledButton(
-              onPressed: _wifiSettings,
-              child: const Text('Wi-Fi settings'),
+              onPressed: _connectionSettings,
+              child: const Text('Connection settings'),
             )
           else
             FilledButton(
-              onPressed: _start,
+              onPressed: () => _start(waitForNetwork: true),
               child: const Text('Retry'),
             ),
       ],

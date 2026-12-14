@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -8,6 +9,7 @@ import '../../models/nearby_device.dart';
 import '../../services/discovery_service.dart';
 import '../../services/network_service.dart';
 import 'dialog_details.dart';
+import 'network_setup.dart';
 import 'busy_button.dart';
 import 'online_dot.dart';
 
@@ -210,6 +212,10 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
           else if (_devices.isEmpty)
             const Text('No nearby devices found. Start sharing on the other device.'),
           for (final device in _devices) _tile(device),
+          if (_state == DiscoveryState.noNetwork && Platform.isAndroid && !widget.inDialog)
+            Align(alignment: Alignment.centerRight, child: TextButton(
+              onPressed: () => openPairingSettings(context), child: const Text('Connection settings'),
+            )),
           if (canRetry && !widget.inDialog)
             Align(
               alignment: Alignment.centerRight,
@@ -232,6 +238,8 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
+        if (_state == DiscoveryState.noNetwork && Platform.isAndroid)
+          TextButton(onPressed: () => openPairingSettings(context), child: const Text('Connection settings')),
         if (canRetry)
           TextButton.icon(
             onPressed: _scan,

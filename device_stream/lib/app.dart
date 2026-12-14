@@ -94,6 +94,7 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> {
       listenable: _settings,
       builder: (context, home) => MaterialApp(
         title: 'DeviceStream',
+        restorationScopeId: 'device_stream',
         debugShowCheckedModeBanner: false,
         scrollBehavior: const AppScrollBehavior(),
         theme: appTheme(Brightness.light),

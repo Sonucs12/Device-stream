@@ -133,6 +133,10 @@ class AndroidBridge {
   static Future<bool> openTailscale() async =>
       await _query<bool>('openTailscale') ?? false;
 
+  /// Completes when the user returns from the system connection controls.
+  static Future<bool> openConnectionSettings(String page) async =>
+      await _query<bool>('openConnectionSettings', page) ?? false;
+
   /// [page] is "bluetooth", "tether" or "wifi".
   static Future<void> openSettings(String page) =>
       _invoke('openSettings', page);

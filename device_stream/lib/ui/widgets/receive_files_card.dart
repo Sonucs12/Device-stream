@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -42,7 +43,27 @@ class ReceiveFilesCard extends StatefulWidget {
   State<ReceiveFilesCard> createState() => _ReceiveFilesCardState();
 }
 
-class _ReceiveFilesCardState extends State<ReceiveFilesCard> {
+class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMixin {
+  late final _receiveRoute = RestorableRouteFuture<PairingInfo>(
+    onPresent: (navigator, arguments) => navigator.restorablePush(ReceiveDialog.route, arguments: arguments),
+    onComplete: (invite) {
+      if (invite != null && mounted) unawaited(_run(() => _receiveInvite(invite)));
+    },
+  );
+
+  @override
+  String get restorationId => 'transfer_receive';
+
+  @override
+  void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
+    registerForRestoration(_receiveRoute, 'receive_qr');
+  }
+
+  @override
+  void dispose() {
+    _receiveRoute.dispose();
+    super.dispose();
+  }
   bool _busy = false;
   String? _status;
   String? _verificationCode;
@@ -76,17 +97,11 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> {
 
   String get _myName => widget.settings.value.deviceName;
 
-  Future<void> _showCode() => _run(() async {
-        final invite = await showDialog<PairingInfo>(
-          context: context,
-          builder: (_) => ReceiveDialog(
-            forFiles: true,
-            allowVpn: widget.settings.value.allowVpn,
-          ),
-        );
-        if (invite == null || !mounted) return;
-        await _receiveInvite(invite);
-      });
+  void _showCode() {
+    if (!_busy && !_receiveRoute.isPresent) {
+      _receiveRoute.present([true, widget.settings.value.allowVpn]);
+    }
+  }
 
   Future<void> _scan() => _run(() async {
         final value = await Navigator.of(context).push<String>(

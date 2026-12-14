@@ -40,3 +40,22 @@ bool isAndroidLocalInterface(String name) {
   return const ['wlan', 'swlan', 'wifi', 'ap', 'softap', 'p2p', 'bt-pan',
     'btpan', 'bnep', 'pan', 'eth', 'usb', 'rndis'].any(value.startsWith);
 }
+
+
+/// Bounded local interface checks after returning from system settings.
+/// Wi-Fi may need a moment to obtain an IP address. No discovery is sent.
+Future<List<String>> waitForPairingAddresses(
+  Future<List<String>> Function() lookup, {
+  bool Function()? active,
+  int attempts = 5,
+  Duration interval = const Duration(milliseconds: 750),
+}) async {
+  for (var i = 0; i < attempts; i++) {
+    if (active != null && !active()) return const [];
+    final addresses = await lookup();
+    if (active != null && !active()) return const [];
+    if (addresses.isNotEmpty) return addresses;
+    if (i + 1 < attempts) await Future<void>.delayed(interval);
+  }
+  return const [];
+}

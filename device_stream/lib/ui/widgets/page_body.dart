@@ -21,7 +21,7 @@ class PageBody extends StatelessWidget {
     return SmoothScroll(
       builder: (context, controller) => SingleChildScrollView(
         controller: controller,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
