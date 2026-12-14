@@ -11,6 +11,7 @@ import '../../core/formatters.dart';
 import '../widgets/busy_button.dart';
 import '../widgets/page_body.dart';
 import '../widgets/saved_tile.dart';
+import '../widgets/section_card.dart';
 import '../widgets/receive_files_card.dart';
 import '../widgets/send_files_card.dart';
 import '../widgets/transfer_tile.dart';
@@ -62,10 +63,16 @@ class TransfersScreen extends StatelessWidget {
         children: [
           _OutgoingTransfers(host: host),
           if (transfers.items.isNotEmpty)
-            Text('Receiving files', style: heading),
-          for (final item in transfers.items)
-            Card(child: TransferTile(key: ObjectKey(item), transfer: item,
-              onCancel: () => _confirmCancel(context, item))),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 4,
+              children: [
+                Text('Receiving files', style: heading),
+                for (final item in transfers.items)
+                  Card(child: TransferTile(key: ObjectKey(item), transfer: item,
+                    onCancel: () => _confirmCancel(context, item))),
+              ],
+            ),
           SendFilesCard(host: host, onShowCode: onShowCode),
           ReceiveFilesCard(
             transfers: transfers,
@@ -73,49 +80,41 @@ class TransfersScreen extends StatelessWidget {
             connections: connections,
             onWatch: onWatch,
           ),
-          Row(
+          SectionCard(
+            icon: LucideIcons.folderOpen,
+            title: 'Received files (${transfers.saved.length})',
+            trailing: BusyIconButton(
+              onPressed: transfers.refresh,
+              icon: LucideIcons.refreshCw,
+              tooltip: 'Refresh',
+            ),
             children: [
-              Expanded(
-                child: Text(
-                  'Received files (${transfers.saved.length})',
-                  style: heading,
+              if (transfers.saved.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Column(
+                    spacing: 8,
+                    children: [
+                      Icon(LucideIcons.folderOpen,
+                        color: theme.colorScheme.onSurfaceVariant, size: 28),
+                      Text(
+                        'No received files yet.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              BusyIconButton(
-                onPressed: transfers.refresh,
-                icon: LucideIcons.refreshCw,
-                tooltip: 'Refresh',
-              ),
+              for (final file in transfers.saved)
+                SavedTile(
+                  key: ValueKey(file.file.path),
+                  saved: file,
+                  onOpen: () => transfers.open(file.file.path),
+                ),
             ],
           ),
-          if (transfers.saved.isEmpty)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  spacing: 8,
-                  children: [
-                    Icon(LucideIcons.folderOpen,
-                        color: theme.colorScheme.onSurfaceVariant, size: 28),
-                    Text(
-                      'No received files yet.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          for (final file in transfers.saved)
-            Card(
-              key: ValueKey(file.file.path),
-              child: SavedTile(
-                saved: file,
-                onOpen: () => transfers.open(file.file.path),
-              ),
-            ),
         ],
       ),
     );

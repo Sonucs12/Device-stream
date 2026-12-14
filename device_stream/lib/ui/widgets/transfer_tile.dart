@@ -18,7 +18,9 @@ class TransferTile extends StatelessWidget {
         final size = formatBytes(transfer.entry.size);
         return ListTile(
           title: Text(transfer.entry.name),
-          subtitle: Column(
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 4,
             children: [
@@ -35,6 +37,7 @@ class TransferTile extends StatelessWidget {
                 },
               ),
             ],
+            ),
           ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,

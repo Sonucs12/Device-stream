@@ -202,65 +202,76 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
     return SectionCard(
       icon: LucideIcons.download,
       title: 'Receive files',
-      children: [
-        Text(
+      subtitle: Text(
           _status ?? 'Connect to a device to receive files.',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
-            height: 1.4,
+            height: 1.3,
           ),
         ),
+      children: [
         if (_verificationCode != null)
           VerificationCodePanel(code: _verificationCode!),
         ListenableBuilder(
           listenable: widget.connections,
           builder: (context, _) {
             final devices = widget.connections.items;
-            if (devices.isEmpty) return const SizedBox.shrink();
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
               children: [
-                const Text('Connected devices', style: TextStyle(fontWeight: FontWeight.w600)),
-                for (final device in devices)
-                  ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                    leading: const Icon(Icons.devices_other),
-                    title: Text(device.client.deviceName),
-                    subtitle: Text(device.transferOffer.isNotEmpty ? 'Incoming files available' : device.online ? 'Connected' : 'Not reachable'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: _busy ? null : () => _receiveConnected(device),
+                if (devices.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 2,
+                      children: [
+                        const Text('Connected devices', style: TextStyle(fontWeight: FontWeight.w600)),
+                        for (final device in devices)
+                          ListTile(
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                            visualDensity: const VisualDensity(vertical: -2),
+                            leading: const Icon(Icons.devices_other),
+                            title: Text(device.client.deviceName),
+                            subtitle: Text(device.transferOffer.isNotEmpty ? 'Incoming files available' : device.online ? 'Connected' : 'Not reachable'),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: _busy ? null : () => _receiveConnected(device),
+                          ),
+                      ],
+                    ),
                   ),
+                if (Platform.isAndroid)
+                  BusyButton(
+                    label: 'Show QR code',
+                    icon: LucideIcons.qrCode,
+                    onPressed: _busy ? null : _showCode,
+                  ),
+                TransferActionGrid(
+                  minColumnWidth: Platform.isAndroid ? 116 : 176,
+                  children: [
+                    if (Platform.isAndroid)
+                      TransferOutlineButton(
+                        label: 'Scan QR',
+                        icon: LucideIcons.scanLine,
+                        onPressed: _busy ? null : _scan,
+                      )
+                    else
+                      BusyButton(
+                        label: 'Show QR code',
+                        icon: LucideIcons.qrCode,
+                        onPressed: _busy ? null : _showCode,
+                      ),
+                    TransferOutlineButton(
+                      label: 'Nearby',
+                      icon: LucideIcons.radar,
+                      onPressed: _busy ? null : _nearby,
+                    ),
+                  ],
+                ),
               ],
             );
           },
-        ),
-        if (Platform.isAndroid)
-          BusyButton(
-            label: 'Show QR code',
-            icon: LucideIcons.qrCode,
-            onPressed: _busy ? null : _showCode,
-          ),
-        TransferActionGrid(
-          minColumnWidth: Platform.isAndroid ? 116 : 176,
-          children: [
-            if (Platform.isAndroid)
-              TransferOutlineButton(
-                label: 'Scan QR',
-                icon: LucideIcons.scanLine,
-                onPressed: _busy ? null : _scan,
-              )
-            else
-              BusyButton(
-                label: 'Show QR code',
-                icon: LucideIcons.qrCode,
-                onPressed: _busy ? null : _showCode,
-              ),
-            TransferOutlineButton(
-              label: 'Nearby',
-              icon: LucideIcons.radar,
-              onPressed: _busy ? null : _nearby,
-            ),
-          ],
         ),
       ],
     );
