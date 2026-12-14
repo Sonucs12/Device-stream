@@ -13,6 +13,10 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -21,6 +25,8 @@ import java.io.File
 import kotlin.math.roundToInt
 
 class MainActivity : FlutterActivity() {
+    private val PICK_FILES = 41
+
     private var wifiCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -110,10 +116,99 @@ class MainActivity : FlutterActivity() {
                     downloads().remove((call.arguments as Number).toLong())
                     result.success(null)
                 }
+                "pickFiles" -> pickFiles(call.arguments as String, result)
                 "installApk" -> installApk(call.arguments as String, result)
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private var pickResult: MethodChannel.Result? = null
+
+    private fun pickFiles(type: String, result: MethodChannel.Result) {
+        pickResult?.success(emptyList<String>())
+        pickResult = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(type)
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        startActivityForResult(intent, PICK_FILES)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != PICK_FILES) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val result = pickResult ?: return
+        pickResult = null
+        val clip = data?.clipData
+        val uris = if (clip != null) {
+            (0 until clip.itemCount).map { clip.getItemAt(it).uri }
+        } else {
+            listOfNotNull(data?.data)
+        }
+        // A copy can take a while, so this runs off the UI thread.
+        Thread {
+            val copies = File(cacheDir, "picked")
+            if (uris.isNotEmpty()) copies.deleteRecursively()
+            val paths = uris.mapIndexedNotNull { index, uri ->
+                try {
+                    realPath(uri) ?: copy(uri, File(copies, "$index"))
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            runOnUiThread { result.success(paths) }
+        }.start()
+    }
+
+    /** Where the chosen file is, if the app may read it there. */
+    private fun realPath(uri: Uri): String? {
+        if (!DocumentsContract.isDocumentUri(this, uri)) return null
+        val id = DocumentsContract.getDocumentId(uri)
+        val path = when (uri.authority) {
+            "com.android.externalstorage.documents" -> {
+                val volume = id.substringBefore(':')
+                val root = if (volume == "primary") {
+                    Environment.getExternalStorageDirectory().path
+                } else {
+                    "/storage/$volume"
+                }
+                "$root/${id.substringAfter(':')}"
+            }
+            "com.android.providers.media.documents" -> mediaPath(id.substringAfter(':'))
+            "com.android.providers.downloads.documents" -> when {
+                id.startsWith("raw:") -> id.removePrefix("raw:")
+                id.startsWith("msf:") -> mediaPath(id.removePrefix("msf:"))
+                else -> null
+            }
+            else -> null
+        }
+        return path?.takeIf { File(it).isFile && File(it).canRead() }
+    }
+
+    private fun mediaPath(id: String): String? {
+        val columns = arrayOf(MediaStore.MediaColumns.DATA)
+        val files = MediaStore.Files.getContentUri("external")
+        contentResolver.query(files, columns, "_id=?", arrayOf(id), null)?.use {
+            if (it.moveToFirst()) return it.getString(0)
+        }
+        return null
+    }
+
+    /** For files that are not on this phone's storage, such as cloud files. */
+    private fun copy(uri: Uri, folder: File): String? {
+        var name = "file"
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) name = File(it.getString(0)).name
+        }
+        folder.mkdirs()
+        val target = File(folder, name)
+        contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { input.copyTo(it) }
+        } ?: return null
+        return target.path
     }
 
     private fun audio() = getSystemService(Context.AUDIO_SERVICE) as AudioManager

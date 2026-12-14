@@ -229,25 +229,33 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 ),
               ],
             ),
-            // A little air between the buttons above and below.
+            // The link and its button form a second group, set apart from the
+            // QR code buttons.
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: AppTextField(
-                controller: _link,
-                label: 'Pairing link',
-                onSubmitted: (_) => _connect(),
+              padding: const EdgeInsets.only(top: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: [
+                  AppTextField(
+                    controller: _link,
+                    label: 'Pairing link',
+                    onSubmitted: (_) => _connect(),
+                  ),
+                  ActionButtons(
+                    children: [
+                      BusyButton(
+                        kind: ButtonKind.tonal,
+                        label: 'Connect with link',
+                        busyLabel: 'Connecting…',
+                        busy: _connecting == 'link',
+                        onPressed:
+                            _busy ? null : () => unawaited(_connect()),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ),
-            ActionButtons(
-              children: [
-                BusyButton(
-                  kind: ButtonKind.tonal,
-                  label: 'Connect with link',
-                  busyLabel: 'Connecting…',
-                  busy: _connecting == 'link',
-                  onPressed: _busy ? null : () => unawaited(_connect()),
-                ),
-              ],
             ),
           ],
         ),

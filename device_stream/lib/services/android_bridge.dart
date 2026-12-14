@@ -76,6 +76,12 @@ class AndroidBridge {
 
   static Future<void> setVolume(double value) => _invoke('setVolume', value);
 
+  /// Paths of the files chosen in Android's file chooser.
+  static Future<List<String>> pickFiles(String mimeType) async {
+    final paths = await _query<List<Object?>>('pickFiles', mimeType);
+    return paths?.cast<String>() ?? const [];
+  }
+
   /// Returns the id of a download by Android's download manager.
   static Future<int?> startUpdateDownload(
     String url,

@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../controllers/host_controller.dart';
+import '../../services/storage_service.dart';
 import '../scan_receiver.dart';
 import 'action_buttons.dart';
 import 'busy_button.dart';
@@ -32,12 +33,7 @@ class SendFilesCard extends StatelessWidget {
   ];
 
   Future<void> _send(BuildContext context, FileType type) async {
-    await host.startFiles(() async {
-      final picked = await FilePicker.pickFiles(type: type);
-      return [for (final file in picked) file.path]
-          .whereType<String>()
-          .toList();
-    });
+    await host.startFiles(() => pickFilesToSend(type));
     final error = host.error;
     if (context.mounted && error != null) {
       showMessage(context, error, error: true);

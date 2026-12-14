@@ -108,17 +108,18 @@ class HostController extends ChangeNotifier {
     error = null;
     _notify();
     try {
+      final options = settings.value;
+      // Said before choosing files, not after waiting for them.
+      final addresses = await localAddresses(allowVpn: options.allowVpn);
+      if (addresses.isEmpty) {
+        error = 'Connect to Wi-Fi or turn on your hotspot first.';
+        return;
+      }
       final picked = await pick();
       if (picked == null) return;
       // Chosen files were already handed to the app; a folder needs access.
       if (picked.files.isEmpty && !await ensureStorageAccess()) {
         error = 'Storage permission is needed to share files.';
-        return;
-      }
-      final options = settings.value;
-      final addresses = await localAddresses(allowVpn: options.allowVpn);
-      if (addresses.isEmpty) {
-        error = 'Connect to Wi-Fi or turn on your hotspot first.';
         return;
       }
       await _shutDown();
