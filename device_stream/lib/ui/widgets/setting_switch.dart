@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// A switch on the same line as its title, with the explanation underneath.
+/// A switch beside a compact title and optional description.
 class SettingSwitch extends StatelessWidget {
   const SettingSwitch({
     super.key,
@@ -26,25 +26,29 @@ class SettingSwitch extends StatelessWidget {
         onTap: () => onChanged(!value),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            spacing: 12,
             children: [
-              Row(
-                spacing: 12,
-                children: [
-                  Expanded(
-                    child: Text(title, style: theme.textTheme.bodyLarge),
-                  ),
-                  Switch(value: value, onChanged: onChanged),
-                ],
-              ),
-              if (description != null)
-                Text(
-                  description,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: theme.textTheme.bodyLarge),
+                    if (description != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        description,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
+              ),
+              Switch(value: value, onChanged: onChanged),
             ],
           ),
         ),
