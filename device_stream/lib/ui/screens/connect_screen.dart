@@ -148,25 +148,19 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
     await _open(key, () => _joinInvite(invite));
   }
 
-  Future<RemoteClient> _joinInvite(PairingInfo invite) async {
-    final existing = widget.connections.find(invite.fingerprint);
-    if (existing != null && existing.online) {
-      try {
-        await existing.client.ping().timeout(const Duration(seconds: 4));
-        return existing.client;
-      } catch (_) {}
-    }
-    return RemoteClient.join(invite, _myName);
-  }
+  Future<RemoteClient> _joinInvite(PairingInfo invite) =>
+      widget.connections.connect(invite.fingerprint, () => RemoteClient.join(invite, _myName), port: invite.port);
 
   Future<void> _openNearby(NearbyDevice device) async {
-    // Already connected devices open straight into their files.
+    if (_busy) return;
     final existing = widget.connections.find(device.fingerprint);
-    if (existing != null && existing.online) return _browse(existing.client);
     await _open(
       device.fingerprint,
-      () => RemoteClient.request(device, _myName),
-      code: verificationCode(device.fingerprint),
+      () => widget.connections.connect(device.fingerprint, () {
+        if (mounted) setState(() => _code = verificationCode(device.fingerprint));
+        return RemoteClient.request(device, _myName);
+      }, port: device.port),
+      code: existing == null ? verificationCode(device.fingerprint) : null,
     );
   }
 
@@ -201,8 +195,7 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
       }
       setState(() => _connecting = null);
       await AndroidBridge.requestNotifications();
-      widget.connections.add(client);
-      await _browse(client);
+      if (mounted) await _browse(client);
     } on RemoteException catch (e) {
       if (!mounted) return;
       setState(() => _connecting = null);

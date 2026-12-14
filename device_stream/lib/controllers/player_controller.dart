@@ -67,6 +67,7 @@ class PlayerController {
 
   String get _key => '${client.deviceName}|${current.path}|${current.size}';
 
+  void jumpTo(int index) => _jump(index);
   void previous() => _jump(index.value - 1);
   void next() => _jump(index.value + 1);
 

@@ -89,6 +89,28 @@ class HostServer {
     registry.onChanged();
   }
 
+  /// Offer files only to this already authenticated receiver. Its existing
+  /// share and media URLs remain valid.
+  Future<void> offerFiles(ClientSession session, List<String> files, String label) async {
+    final guard = await PathGuard.files(files);
+    if (!registry.sessions.contains(session) || !registry.canDownload(session)) {
+      throw StateError('Receiver is no longer allowed to download.');
+    }
+    session.transferGuard = guard;
+    session.transferRevision = randomToken().replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '');
+    session.transferLabel = label;
+    registry.onChanged();
+  }
+
+  void clearOffers() {
+    for (final session in registry.sessions) {
+      session.transferGuard = null;
+      session.transferRevision = '';
+      session.transferLabel = null;
+    }
+    registry.onChanged();
+  }
+
   String _prefix(ClientSession session) => session.shareRevision.isEmpty ? '' : '@share-${session.shareRevision}/';
 
   String? _relative(ClientSession session, String path) {
@@ -180,6 +202,10 @@ class HostServer {
         await _file(request, target, session, download: false);
       case '/download':
         await _file(request, target, session, download: true);
+      case '/transfer-list':
+        await _listOffer(request, session);
+      case '/transfer-download':
+        await _file(request, target, session, download: true, offer: true);
       default:
         response.statusCode = HttpStatus.notFound;
     }
@@ -268,9 +294,36 @@ class HostServer {
     request.response.write(jsonEncode([for (final e in entries) e.toJson()]));
   }
 
+  Future<void> _listOffer(HttpRequest request, ClientSession session) async {
+    final response = request.response;
+    if (!registry.canDownload(session)) {
+      response.statusCode = HttpStatus.forbidden;
+      return;
+    }
+    final guard = session.transferGuard;
+    final revision = session.transferRevision;
+    final entries = <RemoteEntry>[];
+    if (guard != null) {
+      final children = await guard.children('');
+      for (final item in (children ?? const <String, FileSystemEntity>{}).entries) {
+        final stat = await item.value.stat();
+        if (stat.type != FileSystemEntityType.file) continue;
+        entries.add(RemoteEntry(name: item.key, path: '@transfer-$revision/${item.key}',
+          isDirectory: false, size: stat.size, modified: stat.modified.millisecondsSinceEpoch));
+      }
+    }
+    if (!registry.canDownload(session) || session.transferRevision != revision) {
+      response.statusCode = HttpStatus.conflict;
+      return;
+    }
+    response.headers.contentType = ContentType.json;
+    response.write(jsonEncode([for (final entry in entries) entry.toJson()]));
+  }
+
   void _permissionHeader(HttpResponse response, ClientSession session) {
     response.headers.set(downloadPermissionHeader, registry.canDownload(session) ? 'allowed' : 'blocked');
     response.headers.set('x-devicestream-share', session.shareRevision.isEmpty ? 'original' : session.shareRevision);
+    response.headers.set('x-devicestream-transfer', registry.canDownload(session) ? session.transferRevision : '');
   }
 
   Future<void> _file(
@@ -278,6 +331,7 @@ class HostServer {
     String path,
     ClientSession session, {
     required bool download,
+    bool offer = false,
   }) async {
     final response = request.response;
     final preview = !download && request.headers.value(mediaPreviewHeader) == '1';
@@ -285,9 +339,13 @@ class HostServer {
       response.statusCode = HttpStatus.forbidden;
       return;
     }
-    final revision = session.shareRevision;
-    final relative = _relative(session, path);
-    final real = relative == null ? null : await (session.shareGuard ?? _guard).resolve(relative);
+    final revision = offer ? session.transferRevision : session.shareRevision;
+    final prefix = '@transfer-$revision/';
+    final relative = offer
+        ? (revision.isNotEmpty && path.startsWith(prefix) ? path.substring(prefix.length) : null)
+        : _relative(session, path);
+    final guard = offer ? session.transferGuard : session.shareGuard ?? _guard;
+    final real = relative == null || guard == null ? null : await guard.resolve(relative);
     if (real == null || !await File(real).exists()) {
       response.statusCode = HttpStatus.notFound;
       return;
@@ -296,7 +354,8 @@ class HostServer {
     final file = File(real);
     final canPreview = preview &&
         (mediaKindFor(real) != MediaKind.other || isSubtitle(real));
-    bool permitted() => !session.revoked && session.shareRevision == revision &&
+    bool permitted() => !session.revoked &&
+        (offer ? session.transferRevision : session.shareRevision) == revision &&
         (registry.canDownload(session) || canPreview);
     if (!permitted()) {
       response.statusCode = HttpStatus.forbidden;

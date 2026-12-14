@@ -13,6 +13,7 @@ class Connection {
   String? watching;
   bool online = true;
   bool downloadsAllowed;
+  String transferOffer = '';
 }
 
 /// Keeps connections open while the app runs, so going back to a device does
@@ -23,6 +24,7 @@ class ConnectionsController extends ChangeNotifier {
   }
 
   final _items = <Connection>[];
+  final _connecting = <String, Future<RemoteClient>>{};
   late final Timer _timer;
   bool _pinging = false;
   bool _disposed = false;
@@ -41,6 +43,57 @@ class ConnectionsController extends ChangeNotifier {
   }
 
   bool contains(RemoteClient client) => _items.any((c) => c.client == client);
+
+  /// Watch and Transfers share one client per certificate. Coalesce concurrent
+  /// connection attempts and never replace a live client on a transient error.
+  Future<RemoteClient> connect(String fingerprint, Future<RemoteClient> Function() pair, {int? port}) {
+    return _connecting.putIfAbsent(fingerprint, () =>
+        _connect(fingerprint, pair, port).whenComplete(() {
+          _connecting.remove(fingerprint);
+        }));
+  }
+
+  Future<RemoteClient> _connect(String fingerprint, Future<RemoteClient> Function() pair, int? port) async {
+    final existing = find(fingerprint);
+    if (existing != null) {
+      try {
+        await existing.client.ping().timeout(const Duration(seconds: 4));
+        if (_still(existing)) {
+          _setOnline(existing, true);
+          _checkDownloadPermission(existing);
+          return existing.client;
+        }
+        throw const RemoteException('Connection closed.');
+      } on RemoteException catch (e) {
+        if (!e.accessRemoved) rethrow;
+        if (_still(existing)) {
+          _drop(existing);
+          notifyListeners();
+        }
+      } catch (_) {
+        if (_still(existing) && await existing.client.reconnect() && _still(existing)) {
+          _setOnline(existing, true);
+          _checkDownloadPermission(existing);
+          return existing.client;
+        }
+        if (!_still(existing)) throw const RemoteException('Connection closed.');
+        // A freshly discovered server on a different port may have restarted.
+        // Only then attempt a new pairing; ordinary network loss does not
+        // replace a client that could still be used by Watch.
+        if (port == null || port == existing.client.port) {
+          throw const RemoteException('Device is not reachable. Try again when it is online.');
+        }
+      }
+    }
+    if (_disposed) throw const RemoteException('Connection closed.');
+    final client = await pair();
+    if (_disposed) {
+      client.close();
+      throw const RemoteException('Connection closed.');
+    }
+    add(client);
+    return client;
+  }
 
   void add(RemoteClient client) {
     final old = find(client.fingerprint);
@@ -118,6 +171,12 @@ class ConnectionsController extends ChangeNotifier {
   }
 
   void _checkDownloadPermission(Connection item) {
+    final offer = item.client.transferOffer;
+    if (item.transferOffer != offer) {
+      item.transferOffer = offer;
+      if (offer.isNotEmpty) onEvent?.call('${item.client.deviceName} has files for you. Open Transfers.');
+      notifyListeners();
+    }
     final allowed = item.client.downloadsAllowed.value;
     if (item.downloadsAllowed == allowed) return;
     item.downloadsAllowed = allowed;

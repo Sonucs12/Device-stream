@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import '../client/file_download.dart';
 import '../client/remote_client.dart';
 import '../core/events.dart';
+import '../core/media_types.dart';
 import '../core/download_permission.dart';
 import '../core/network_rules.dart';
 import '../core/safe_name.dart';
@@ -158,6 +159,7 @@ class TransferController extends ChangeNotifier {
 
   final SettingsController _settings;
   final List<Transfer> _items = [];
+  final _completed = <String, String>{};
   List<SavedFile> saved = const [];
   EventHandler? onEvent;
   int _nextId = 100;
@@ -208,14 +210,26 @@ class TransferController extends ChangeNotifier {
     if (problem != null) onEvent?.call(problem, error: true);
   }
 
-  /// Opens the file if it was already downloaded, and otherwise downloads it
-  /// first. Returns a message to show, if any.
+  static String _versionKey(String key, RemoteEntry entry) =>
+      '$key|${entry.size}|${entry.modified}';
+
+  /// Open only the correct remote file, via the permission-checked download
+  /// pipeline. An unrelated local file with the same name is not equivalent.
   Future<String?> openRemote(RemoteClient client, RemoteEntry entry) async {
+    if (entry.isDirectory || isRunnable(entry.name)) return 'This file cannot be opened from DeviceStream.';
+    if (!client.downloadsAllowed.value) return downloadDeniedMessage;
     if (!await ensureStorageAccess()) return 'Storage permission is needed.';
-    final directory = await downloadDirectory();
-    final file = File(p.join(directory.path, safeFileName(entry.name)));
-    if (await file.exists() && await file.length() == entry.size) {
-      return openDownload(file.path);
+    final path = _completed[_versionKey(_keyOf(client, entry.path), entry)];
+    if (path != null && await File(path).exists() && await File(path).length() == entry.size) {
+      return openDownload(path);
+    }
+    final existing = find(client, entry.path);
+    if (existing != null && !existing.cancelling &&
+        existing.entry.size == entry.size && existing.entry.modified == entry.modified &&
+        existing.status != TransferStatus.done) {
+      existing.openWhenDone = true;
+      if (existing.status != TransferStatus.running) existing.start();
+      return 'The file will open when the download finishes.';
     }
     return add(client, entry, open: true);
   }
@@ -244,7 +258,12 @@ class TransferController extends ChangeNotifier {
     final queued = <Transfer>[];
     for (final entry in entries) {
       final file = File(p.join(directory.path, safeFileName(entry.name)));
-      if (await file.exists() && await file.length() == entry.size) continue;
+      if (entry.transferOffer) {
+        final saved = _completed[_versionKey(_keyOf(client, entry.path), entry)];
+        if (saved != null && await File(saved).exists() && await File(saved).length() == entry.size) continue;
+      } else if (await file.exists() && await file.length() == entry.size) {
+        continue;
+      }
       final transfer = _queue(client, entry, directory);
       if (transfer != null) queued.add(transfer..message = 'Waiting');
     }
@@ -271,15 +290,16 @@ class TransferController extends ChangeNotifier {
     Directory directory, {
     bool open = false,
   }) {
-    final uri = client.secureDownloadUri(entry.path);
+    final uri = client.secureDownloadUri(entry.path, offer: entry.transferOffer);
 
+    final key = _keyOf(client, entry.path);
     final busy = _items.any(
-      (t) => t.source == uri && (t.status == TransferStatus.running || t.cancelling),
+      (t) => t.key == key && (t.status == TransferStatus.running || t.cancelling || t.status == TransferStatus.done),
     );
     if (busy) return null;
     // A stopped attempt may hold an old token, so it is replaced. The new one
     // continues from the same partial file.
-    _items.removeWhere((t) => t.source == uri);
+    _items.removeWhere((t) => t.key == key);
 
     final transfer = Transfer(
       FileDownload(
@@ -325,6 +345,7 @@ class TransferController extends ChangeNotifier {
 
   Future<void> _finished(Transfer transfer, String path) async {
     // Listed first, so its button never falls back to "Download".
+    _completed[_versionKey(transfer.key, transfer.entry)] = path;
     saved = await listDownloads();
     _items.remove(transfer);
     notifyListeners();

@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:device_stream/client/file_download.dart';
 import 'package:device_stream/client/offer_sender.dart';
 import 'package:device_stream/client/remote_client.dart';
+import 'package:device_stream/controllers/connections_controller.dart';
+import 'package:device_stream/core/media_types.dart';
 import 'package:device_stream/core/network_rules.dart';
 import 'package:device_stream/core/safe_name.dart';
 import 'package:device_stream/core/tls_identity.dart';
@@ -179,6 +181,67 @@ void main() {
     expect(activityHost.registry.sessions.single.revoked, isFalse);
     expect(await status(viewer.secureFileUri('a.mp4'), viewer.previewHeaders), 200);
     expect(await status(viewer.secureDownloadUri('a.mp4'), viewer.headers), 200);
+  });
+
+  test('targeted send preserves the watch list and is private to the chosen device', () async {
+    final second = await RemoteClient.join(
+      PairingInfo(hosts: const ['127.0.0.1'], port: server.port,
+        code: server.registry.inviteCode, name: 'test', fingerprint: identity.fingerprint),
+      'second viewer',
+    );
+    addTearDown(second.close);
+    final session = server.registry.sessions.first;
+    final originalToken = session.token;
+    final selected = await File(p.join(temp.path, 'offered.mp3')).writeAsString('music');
+    await server.offerFiles(session, [selected.path], 'one track');
+    await client.ping();
+    expect(client.transferOffer, isNotEmpty);
+    expect((await client.list('')).single.name, 'a.mp4');
+    expect(await status(client.secureFileUri('a.mp4'), client.previewHeaders), 200);
+    final entry = (await client.listTransferFiles()).single;
+    expect(entry.name, 'offered.mp3');
+    expect(entry.transferOffer, isTrue);
+    expect(await status(client.secureDownloadUri(entry.path, offer: true), client.headers), 200);
+    expect(await second.listTransferFiles(), isEmpty);
+    expect(await status(second.secureDownloadUri(entry.path, offer: true), second.headers), 404);
+    server.registry.setDeviceDownloads(session, false);
+    expect(await status(client.secureDownloadUri(entry.path, offer: true), client.headers), 403);
+    server.registry.setDeviceDownloads(session, true);
+    server.clearOffers();
+    expect(session.token, originalToken);
+    expect(await client.listTransferFiles(), isEmpty);
+    expect(await status(client.secureDownloadUri(entry.path, offer: true), client.headers), 404);
+    expect(await status(client.secureFileUri('a.mp4'), client.previewHeaders), 200);
+  });
+
+  test('Watch and Transfers share a single authenticated connection', () async {
+    final connections = ConnectionsController();
+    addTearDown(connections.dispose);
+    var attempts = 0;
+    Future<RemoteClient> pair() {
+      attempts++;
+      return RemoteClient.join(
+        PairingInfo(hosts: const ['127.0.0.1'], port: server.port,
+          code: server.registry.inviteCode, name: 'test', fingerprint: identity.fingerprint),
+        'shared pipeline',
+      );
+    }
+    final results = await Future.wait([
+      connections.connect(identity.fingerprint, pair),
+      connections.connect(identity.fingerprint, pair),
+    ]);
+    expect(identical(results[0], results[1]), isTrue);
+    expect(identical(await connections.connect(identity.fingerprint, pair), results.first), isTrue);
+    expect(attempts, 1);
+    expect(connections.items, hasLength(1));
+    expect(await status(results.first.secureFileUri('a.mp4'), results.first.previewHeaders), 200);
+  });
+
+  test('common music file extensions are detected as audio', () {
+    for (final name in ['music.MP3', 'track.m4a', 'audio.opus', 'song.flac', 'voice.amr', 'music.wma']) {
+      expect(mediaKindFor(name), MediaKind.audio);
+    }
+    expect(mediaKindFor('movie.mp4'), MediaKind.video);
   });
 
   test('lists shared files', () async {

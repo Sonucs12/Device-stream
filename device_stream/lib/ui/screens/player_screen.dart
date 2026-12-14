@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +12,7 @@ import '../../core/media_types.dart';
 import '../../models/remote_entry.dart';
 import '../widgets/download_button.dart';
 import '../widgets/messages.dart';
+import '../widgets/remote_file_menu.dart';
 import '../widgets/player/player_controls.dart';
 import '../widgets/player/player_gestures.dart';
 
@@ -108,6 +110,57 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _leave() => Navigator.of(context).maybePop();
 
+  Future<void> _openDefault(RemoteEntry entry) async {
+    final message = await widget.transfers.openRemote(widget.client, entry);
+    if (mounted && message != null) showMessage(context, message);
+  }
+
+  Future<void> _playlist() => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    useSafeArea: true,
+    constraints: const BoxConstraints(maxWidth: 560),
+    builder: (sheetContext) => SafeArea(
+      child: Column(
+        children: [
+          const ListTile(title: Text('Playlist')),
+          Expanded(
+            child: ValueListenableBuilder(
+              valueListenable: _controller.index,
+              builder: (_, index, _) => ListView.builder(
+                itemCount: widget.playlist.length,
+                itemBuilder: (context, i) {
+                  final entry = widget.playlist[i];
+                  void menu([Offset? position]) {
+                    showRemoteFileMenu(context, entry: entry, position: position,
+                      allowOpen: widget.client.downloadsAllowed.value,
+                      onOpen: () => _openDefault(entry));
+                  }
+                  return GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onSecondaryTapDown: Platform.isWindows ? (details) => menu(details.globalPosition) : null,
+                    child: ListTile(
+                      selected: index == i,
+                      leading: Icon(entry.kind == MediaKind.audio ? Icons.music_note : Icons.movie_outlined),
+                      title: Text(entry.name),
+                      trailing: index == i ? const Icon(Icons.play_arrow) : null,
+                      onLongPress: Platform.isAndroid ? () => menu() : null,
+                      onTap: () {
+                        _controller.jumpTo(i);
+                        Navigator.pop(sheetContext);
+                        _show();
+                      },
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
   Map<ShortcutActivator, VoidCallback> get _shortcuts {
     void run(VoidCallback action) {
       action();
@@ -149,7 +202,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
               fit: StackFit.expand,
               children: [
                 _picture(),
-                PlayerGestures(
+                if (_controller.current.kind != MediaKind.audio)
+                  PlayerGestures(
                   controller: _controller,
                   onTap: _togglePlay,
                   onDoubleTap: _toggleFullscreen,
@@ -189,6 +243,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         fullscreen: _fullscreen,
                         onFullscreen: _toggleFullscreen,
                         onBack: _leave,
+                        onPlaylist: _playlist,
                         download: ValueListenableBuilder(
                           valueListenable: _controller.index,
                           builder: (_, _, _) => DownloadButton(
@@ -215,7 +270,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         valueListenable: _controller.index,
         builder: (_, _, _) {
           if (_controller.current.kind == MediaKind.audio) {
-            return const Icon(Icons.album, size: 160, color: Colors.white24);
+            return const ColoredBox(color: Colors.black);
           }
           return ValueListenableBuilder(
             valueListenable: _controller.fit,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../controllers/player_controller.dart';
+import '../../../core/media_types.dart';
 import '../options_sheet.dart';
 import 'player_menus.dart';
 import 'seek_bar.dart';
@@ -15,6 +16,7 @@ class PlayerControls extends StatelessWidget {
     required this.onFullscreen,
     required this.onBack,
     required this.download,
+    this.onPlaylist,
   });
 
   final PlayerController controller;
@@ -22,12 +24,14 @@ class PlayerControls extends StatelessWidget {
   final VoidCallback onFullscreen;
   final VoidCallback onBack;
   final Widget download;
+  final VoidCallback? onPlaylist;
 
   static const _skip = Duration(seconds: 10);
 
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 700;
+    if (controller.current.kind == MediaKind.audio) return _music(context, wide);
     return IconTheme(
       data: const IconThemeData(color: Colors.white),
       child: Stack(
@@ -66,6 +70,82 @@ class PlayerControls extends StatelessWidget {
     );
   }
 
+  Widget _music(BuildContext context, bool wide) => SafeArea(
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        children: [
+          _topBar(),
+          Expanded(
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: SizedBox(
+                  width: 280,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 16,
+                    children: [
+                      Container(
+                        width: 180,
+                        height: 180,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        child: Icon(Icons.music_note_rounded, size: 84, color: Theme.of(context).colorScheme.primary),
+                      ),
+                      ValueListenableBuilder(
+                        valueListenable: controller.index,
+                        builder: (_, index, _) => Column(
+                          spacing: 8,
+                          children: [
+                            Text(controller.current.name, maxLines: 2, overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w600)),
+                            Text('${index + 1} of ${controller.playlist.length}', style: const TextStyle(color: Colors.white70)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SeekBar(player: controller.player),
+          _transport(),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              ValueListenableBuilder(
+                valueListenable: controller.repeat,
+                builder: (_, repeat, _) => _button(repeat ? Icons.repeat_one_on : Icons.repeat_one,
+                  'Repeat this track', controller.toggleRepeat),
+              ),
+              _button(Icons.speed, 'Playback speed', () => chooseSpeed(context, controller)),
+              StreamBuilder<double>(
+                stream: controller.player.stream.volume,
+                initialData: controller.player.state.volume,
+                builder: (_, snapshot) => _button(snapshot.data == 0 ? Icons.volume_off : Icons.volume_up,
+                  'Mute', controller.toggleMute),
+              ),
+              if (wide)
+                StreamBuilder<double>(
+                  stream: controller.player.stream.volume,
+                  initialData: controller.player.state.volume,
+                  builder: (_, snapshot) => SizedBox(width: 100, child: Slider(
+                    value: snapshot.data!.clamp(0.0, 100.0),
+                    max: 100,
+                    onChanged: controller.player.setVolume,
+                  )),
+                ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
   Widget _topBar() => Row(
         children: [
           _button(Icons.arrow_back, 'Back', onBack),
@@ -79,6 +159,7 @@ class PlayerControls extends StatelessWidget {
               ),
             ),
           ),
+          if (onPlaylist != null) _button(Icons.queue_music, 'Playlist', onPlaylist),
           download,
         ],
       );

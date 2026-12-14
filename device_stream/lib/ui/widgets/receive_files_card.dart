@@ -130,47 +130,39 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
           ),
         );
         if (device == null || !mounted) return;
-        final existing = widget.connections.find(device.fingerprint);
-        if (existing != null && existing.online) {
-          await _review(existing.client, owned: false);
-          return;
-        }
-        setState(() {
-          _status = 'Ask the other device to allow access if the code matches.';
-          _verificationCode = verificationCode(device.fingerprint);
-        });
-        final client = await RemoteClient.request(device, _myName);
+        final client = await widget.connections.connect(device.fingerprint, () {
+          if (mounted) setState(() {
+            _status = 'Ask the other device to allow access if the code matches.';
+            _verificationCode = verificationCode(device.fingerprint);
+          });
+          return RemoteClient.request(device, _myName);
+        }, port: device.port);
         await _review(client);
       });
 
   Future<void> _receiveInvite(PairingInfo invite) async {
     setState(() => _status = 'Connecting…');
-    final existing = widget.connections.find(invite.fingerprint);
-    if (existing != null && existing.online) {
-      var reachable = false;
-      try {
-        await existing.client.ping().timeout(const Duration(seconds: 4));
-        reachable = true;
-      } catch (_) {}
-      if (!mounted) return;
-      if (reachable) {
-        await _review(existing.client, owned: false);
-        return;
-      }
-    }
-    final client = await RemoteClient.join(invite, _myName);
+    final client = await widget.connections.connect(invite.fingerprint, () => RemoteClient.join(invite, _myName), port: invite.port);
     await _review(client);
   }
 
-  Future<void> _review(RemoteClient client, {bool owned = true}) async {
-    var retained = !owned;
-    try {
+  Future<void> _receiveConnected(Connection connection) => _run(() async {
+    // Never create another session just to download from an existing one.
+    final client = await widget.connections.connect(connection.client.fingerprint, () async {
+      throw const RemoteException('Access was removed. Connect to this device again using Nearby.');
+    });
+    await _review(client);
+  });
+
+  Future<void> _review(RemoteClient client) async {
       if (!mounted) return;
       setState(() {
         _status = 'Reading file list…';
         _verificationCode = null;
       });
-      final entries = await client.list('');
+      await client.ping();
+      final hasOffer = client.transferOffer.isNotEmpty;
+      final entries = hasOffer ? await client.listTransferFiles() : await client.list('');
       if (!mounted) return;
       final files = entries.where((entry) => !entry.isDirectory).toList();
       final hasFolders = entries.any((entry) => entry.isDirectory);
@@ -188,10 +180,6 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         ),
       );
       if (!mounted || choice == null) return;
-      if (owned) {
-        widget.connections.add(client);
-        retained = true;
-      }
       if (choice.choice != _ReceiveChoice.download) {
         final watch = choice.choice == _ReceiveChoice.watch;
         if (watch) widget.onWatch?.call();
@@ -206,15 +194,6 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         final message = await widget.transfers.addAll(client, choice.files);
         if (mounted) showMessage(context, message);
       }
-    } finally {
-      if (!retained) {
-        try {
-          await client.leave();
-        } finally {
-          client.close();
-        }
-      }
-    }
   }
 
   @override
@@ -233,6 +212,28 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         ),
         if (_verificationCode != null)
           VerificationCodePanel(code: _verificationCode!),
+        ListenableBuilder(
+          listenable: widget.connections,
+          builder: (context, _) {
+            final devices = widget.connections.items;
+            if (devices.isEmpty) return const SizedBox.shrink();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Connected devices', style: TextStyle(fontWeight: FontWeight.w600)),
+                for (final device in devices)
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    leading: const Icon(Icons.devices_other),
+                    title: Text(device.client.deviceName),
+                    subtitle: Text(device.transferOffer.isNotEmpty ? 'Incoming files available' : device.online ? 'Connected' : 'Not reachable'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _busy ? null : () => _receiveConnected(device),
+                  ),
+              ],
+            );
+          },
+        ),
         if (Platform.isAndroid)
           BusyButton(
             label: 'Show QR code',

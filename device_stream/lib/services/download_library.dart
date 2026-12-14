@@ -50,10 +50,14 @@ Future<String?> openDownload(String path) async {
   }
   // Explorer is started directly, never through a command line shell.
   // Programs are only shown in their folder, not started.
-  await Process.start(
-    'explorer.exe',
-    [runnable ? p.dirname(path) : path],
-    mode: ProcessStartMode.detached,
-  );
-  return null;
+  try {
+    await Process.start(
+      'explorer.exe',
+      [runnable ? p.dirname(path) : path],
+      mode: ProcessStartMode.detached,
+    );
+    return null;
+  } on ProcessException {
+    return 'Could not open this file in the default Windows app.';
+  }
 }

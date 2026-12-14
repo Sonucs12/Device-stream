@@ -14,12 +14,14 @@ class EntryTile extends StatelessWidget {
     this.preview,
     this.grid = false,
     this.onLongPress,
+    this.onSecondaryTapDown,
     this.selected = false,
   });
 
   final RemoteEntry entry;
   final VoidCallback onOpen;
   final VoidCallback? onLongPress;
+  final GestureTapDownCallback? onSecondaryTapDown;
   final bool selected;
 
   /// The button that saves this file.
@@ -37,7 +39,13 @@ class EntryTile extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.translucent,
+    onSecondaryTapDown: onSecondaryTapDown,
+    child: _tile(context),
+  );
+
+  Widget _tile(BuildContext context) {
     if (!grid) {
       return ListTile(
         mouseCursor: SystemMouseCursors.click,

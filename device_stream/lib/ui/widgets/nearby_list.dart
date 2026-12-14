@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../controllers/connections_controller.dart';
 import '../../models/nearby_device.dart';
 import '../../services/discovery_service.dart';
+import '../../services/identity_store.dart';
 import '../../services/network_service.dart';
 import 'dialog_details.dart';
 import 'busy_button.dart';
@@ -201,7 +202,16 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final searching = _searching && !_quietScan && _devices.isEmpty;
+    final byFingerprint = <String, NearbyDevice>{};
+    for (final device in _devices) {
+      if (IdentityStore.instance.isOwnFingerprint(device.fingerprint)) continue;
+      final existing = widget.connections.find(device.fingerprint);
+      if (!byFingerprint.containsKey(device.fingerprint) || existing?.client.host == device.address) {
+        byFingerprint[device.fingerprint] = device;
+      }
+    }
+    final visibleDevices = byFingerprint.values;
+    final searching = _searching && !_quietScan && visibleDevices.isEmpty;
     final content = ListenableBuilder(
       listenable: widget.connections,
       builder: (context, _) => Column(
@@ -221,9 +231,9 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
             const Text('Connect to Wi-Fi, a hotspot or Bluetooth tethering.')
           else if (_state == DiscoveryState.failed)
             const Text('Could not search for devices. Check your connection.')
-          else if (_devices.isEmpty)
+          else if (visibleDevices.isEmpty)
             const Text('Start sharing on the other device. Nearby devices appear automatically.'),
-          for (final device in _devices) _tile(device),
+          for (final device in visibleDevices) _tile(device),
         ],
       ),
     );
@@ -242,7 +252,7 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
   }
 
   Widget _tile(NearbyDevice device) {
-    final connected = widget.connections.find(device.fingerprint) != null;
+    final connected = widget.connections.find(device.fingerprint)?.online == true;
     return ListTile(
       mouseCursor: SystemMouseCursors.click,
       leading: const Icon(Icons.devices),

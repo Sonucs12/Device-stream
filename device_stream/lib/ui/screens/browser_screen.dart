@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../client/remote_client.dart';
@@ -12,6 +14,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/entry_tile.dart';
 import '../widgets/messages.dart';
 import '../widgets/remote_thumbnail.dart';
+import '../widgets/remote_file_menu.dart';
 import '../widgets/search_field.dart';
 import '../widgets/smooth_scroll.dart';
 import 'image_screen.dart';
@@ -160,6 +163,15 @@ class _BrowserScreenState extends State<BrowserScreen> {
     final message =
         await widget.transfers.openRemote(widget.client, entry);
     if (mounted && message != null) showMessage(context, message);
+  }
+
+  Future<void> _fileMenu(RemoteEntry entry, {Offset? position}) async {
+    await showRemoteFileMenu(
+      context, entry: entry, position: position,
+      allowOpen: !widget.downloadOnly && widget.client.downloadsAllowed.value,
+      onOpen: () => _openFile(entry),
+      onSelect: () => _toggle(entry),
+    );
   }
 
   void _disconnect() {
@@ -312,7 +324,15 @@ class _BrowserScreenState extends State<BrowserScreen> {
           }
         },
         onLongPress: !entry.isDirectory && widget.client.downloadsAllowed.value
-            ? () => _toggle(entry) : null,
+            ? () {
+                if (_selecting || widget.downloadOnly) {
+                  _toggle(entry);
+                } else {
+                  _fileMenu(entry);
+                }
+              } : null,
+        onSecondaryTapDown: Platform.isWindows && !entry.isDirectory && widget.client.downloadsAllowed.value
+            ? (details) => _fileMenu(entry, position: details.globalPosition) : null,
         selected: _selecting && _selected.contains(entry.path),
         download: _selecting ? Checkbox(
           value: _selected.contains(entry.path),

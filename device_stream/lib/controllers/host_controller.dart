@@ -71,7 +71,16 @@ class HostController extends ChangeNotifier {
 
   bool get isSharing => _server != null;
   bool _sending = false;
-  bool get isSending => isSharing && _sending;
+  bool get hasTargetedOffers => _server?.registry.sessions.any((s) => s.transferGuard != null) ?? false;
+  bool get isSending => isSharing && (_sending || hasTargetedOffers);
+  bool get hasPublicSend => isSharing && _sending;
+  String get sendingLabel {
+    final targeted = _server?.registry.sessions.where((s) => s.transferLabel != null).toList() ?? [];
+    if (targeted.isNotEmpty) {
+      return targeted.map((s) => '${s.transferLabel} → ${s.name}').join(' · ');
+    }
+    return folder ?? '';
+  }
 
   bool get allowDownloads => _server?.registry.allowDownloads ?? true;
   bool canDownload(ClientSession session) => _server?.registry.canDownload(session) ?? false;
@@ -199,6 +208,39 @@ class HostController extends ChangeNotifier {
       busy = false;
       _notify();
     }
+  }
+
+  Future<String> offerToConnected(ClientSession device, Future<List<String>> Function() pickFiles) async {
+    final server = _server;
+    if (server == null || busy || device.revoked || !device.isActive) return 'Device is not connected.';
+    if (!server.registry.canDownload(device)) return 'Downloads are disabled for this device.';
+    busy = true;
+    _notify();
+    try {
+      final files = await pickFiles();
+      if (files.isEmpty) return '';
+      if (_server != server || !device.isActive || device.revoked) return 'Device is no longer connected.';
+      final label = files.length == 1 ? p.basename(files.single) : '${files.length} selected files';
+      await server.offerFiles(device, files, label);
+      // Keep the original server/share alive; the new send is targeted only.
+      _sending = false;
+      return 'Files ready for ${device.name}. Open Transfers on that device.';
+    } catch (_) {
+      return 'Could not prepare these files.';
+    } finally {
+      busy = false;
+      _notify();
+    }
+  }
+
+  Future<void> stopSending() async {
+    // Targeted offers must never shut down the server used by Watch.
+    if (hasTargetedOffers) {
+      _server?.clearOffers();
+      _notify();
+      return;
+    }
+    if (_sending) await stop();
   }
 
   void cancelOutgoing(ClientSession session, OutgoingTransfer transfer) =>

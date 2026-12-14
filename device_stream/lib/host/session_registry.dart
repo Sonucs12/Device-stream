@@ -31,6 +31,11 @@ class ClientSession {
   List<String>? sharedItems;
   String shareRevision = '';
 
+  // A targeted send is separate from the device's browsable share.
+  PathGuard? transferGuard;
+  String transferRevision = '';
+  String? transferLabel;
+
   /// Viewers ping every 10 seconds while they are connected.
   bool get isActive {
     final quiet = DateTime.now().difference(lastSeen).inSeconds;

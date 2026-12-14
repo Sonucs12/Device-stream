@@ -7,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../controllers/host_controller.dart';
+import '../../host/session_registry.dart';
 import '../../services/storage_service.dart';
 import '../scan_receiver.dart';
 import 'busy_button.dart';
@@ -38,6 +39,29 @@ class SendFilesCard extends StatelessWidget {
   ];
 
   Future<void> _send(BuildContext context, FileType type) async {
+    final connected = host.devices.value.where((device) => device.isActive && !device.revoked).toList();
+    if (connected.isNotEmpty) {
+      final device = await showDialog<ClientSession>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: const Text('Choose connected device'),
+          children: [
+            for (final device in connected)
+              ListTile(
+                leading: const Icon(Icons.devices_other),
+                title: Text(device.name),
+                subtitle: Text(host.canDownload(device) ? 'Connected · No pairing needed' : 'Downloads disabled'),
+                enabled: host.canDownload(device),
+                onTap: host.canDownload(device) ? () => Navigator.pop(context, device) : null,
+              ),
+          ],
+        ),
+      );
+      if (device == null || !context.mounted) return;
+      final message = await host.offerToConnected(device, () => pickFilesToSend(type));
+      if (context.mounted && message.isNotEmpty) showMessage(context, message);
+      return;
+    }
     if (!await ensurePairingNetwork(context, allowVpn: host.settings.value.allowVpn) || !context.mounted) return;
     if (host.isSharing) {
       final replace = await showDialog<bool>(
@@ -65,7 +89,7 @@ class SendFilesCard extends StatelessWidget {
     builder: (context) => ListenableBuilder(
       listenable: host,
       builder: (context, _) {
-        final pairing = host.isSending ? host.pairing : null;
+        final pairing = host.hasPublicSend ? host.pairing : null;
         return AlertDialog(
           scrollable: true,
           title: const Text('Send files · Sender QR'),
@@ -107,23 +131,13 @@ class SendFilesCard extends StatelessWidget {
     return ListenableBuilder(
       listenable: host,
       builder: (context, _) {
-        final pairing = host.isSending ? host.pairing : null;
+        final pairing = host.hasPublicSend ? host.pairing : null;
         return SectionCard(
           icon: LucideIcons.send,
           title: 'Send files',
           children: [
-            if (pairing != null)
-              Text(
-                'Ready to send: ${host.folder}.',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              )
-            else
-              const Text('Choose the files you want to send.'),
             TransferActionGrid(
-              maxColumns: Platform.isWindows ? 4 : 2,
-              minColumnWidth: 128,
+              minColumnWidth: 116,
               children: [
                 for (final (label, icon, type) in _kinds)
                   TransferOutlineButton(
@@ -133,23 +147,32 @@ class SendFilesCard extends StatelessWidget {
                   ),
               ],
             ),
-            if (pairing != null) ...[
+            if (host.isSending) ...[
+              Text('Ready to send: ${host.sendingLabel}',
+                style: Theme.of(context).textTheme.bodySmall),
               Wrap(
-                alignment: WrapAlignment.center,
+                alignment: WrapAlignment.end,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 8,
                 runSpacing: 8,
                 children: [
                   BusyButton(
-                    label: 'Show sender QR',
-                    icon: Icons.qr_code,
-                    onPressed: () => _showSendCode(context),
+                    kind: ButtonKind.outlined,
+                    label: 'Stop sending',
+                    busyLabel: 'Stopping…',
+                    icon: Icons.stop,
+                    onPressed: host.busy ? null : host.stopSending,
                   ),
-                  ShareDownloadSwitch(host: host, iconOnly: true),
-                  if (Platform.isAndroid)
+                  if (pairing != null)
+                    BusyButton(
+                      label: 'Show sender QR',
+                      icon: Icons.qr_code,
+                      onPressed: () => _showSendCode(context),
+                    ),
+                  if (pairing != null && Platform.isAndroid)
                     BusyButton(
                       kind: ButtonKind.tonal,
-                      label: 'Scan receiver QR',
+                      label: 'Scan QR',
                       busyLabel: 'Connecting…',
                       icon: Icons.qr_code_scanner,
                       onPressed: () => scanAndSend(context, host),
@@ -159,13 +182,7 @@ class SendFilesCard extends StatelessWidget {
                     onPressed: onShowCode,
                     icon: const Icon(Icons.devices_other),
                   ),
-                  BusyButton(
-                    kind: ButtonKind.outlined,
-                    label: 'Stop sending',
-                    busyLabel: 'Stopping…',
-                    icon: Icons.stop,
-                    onPressed: host.stop,
-                  ),
+                  ShareDownloadSwitch(host: host, iconOnly: true),
                 ],
               ),
             ],

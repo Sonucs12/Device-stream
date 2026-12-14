@@ -55,6 +55,7 @@ class RemoteClient {
   bool _permissionProtocol;
   final ValueNotifier<bool> downloadsAllowed;
   final shareRevision = ValueNotifier<String>('original');
+  String transferOffer = '';
 
   void _updatePermission(String? permission) {
     if (permission == null) return;
@@ -63,6 +64,7 @@ class RemoteClient {
   }
 
   String get fingerprint => _fingerprint;
+  int get port => _port;
 
   /// The address currently used to reach the device.
   String get host => _host;
@@ -202,7 +204,8 @@ class RemoteClient {
   Uri secureFileUri(String path) => _uri('/file', path);
 
   /// Older hosts have only /file. Updated hosts enforce /download separately.
-  Uri secureDownloadUri(String path) => _uri(_permissionProtocol ? '/download' : '/file', path);
+  Uri secureDownloadUri(String path, {bool offer = false}) =>
+      _uri(offer ? '/transfer-download' : _permissionProtocol ? '/download' : '/file', path);
 
   Future<void> ping() async {
     await _get(_uri('/ping'));
@@ -215,6 +218,20 @@ class RemoteClient {
       for (final item in jsonDecode(body) as List<dynamic>)
         RemoteEntry.fromJson(item as Map<String, dynamic>),
     ];
+  }
+
+  /// Returns targeted files, if any, without changing the normal Watch list.
+  Future<List<RemoteEntry>> listTransferFiles() async {
+    try {
+      final body = await _get(_uri('/transfer-list'));
+      return [
+        for (final item in jsonDecode(body) as List<dynamic>)
+          RemoteEntry.fromJson(item as Map<String, dynamic>, transferOffer: true),
+      ];
+    } on RemoteException catch (e) {
+      if (e.status == HttpStatus.notFound || e.status == HttpStatus.forbidden) return [];
+      rethrow;
+    }
   }
 
   /// Finds the device again after a network change, even at a new address.
@@ -308,6 +325,7 @@ class RemoteClient {
     _updatePermission(response.headers.value(downloadPermissionHeader));
     final revision = response.headers.value('x-devicestream-share');
     if (revision != null) shareRevision.value = revision;
+    transferOffer = response.headers.value('x-devicestream-transfer') ?? '';
     final bytes = <int>[];
     await for (final chunk in response.timeout(limit)) {
       bytes.addAll(chunk);
