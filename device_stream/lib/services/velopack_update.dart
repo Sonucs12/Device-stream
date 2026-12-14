@@ -213,9 +213,10 @@ void _download(int build, int callbackAddress, String? localFeed) {
 }
 
 Future<void> downloadVelopackUpdate(int build, void Function(double) onProgress, {String? localFeed}) async {
-  final callback = NativeCallable<_Progress>.listener((_, percent) {
+  void report(Pointer<Void> context, int percent) {
     onProgress((percent / 100).clamp(0.0, 1.0).toDouble());
-  });
+  }
+  final callback = NativeCallable<_Progress>.listener(report);
   final address = callback.nativeFunction.address;
   try {
     await _runDownload(build, address, localFeed);
