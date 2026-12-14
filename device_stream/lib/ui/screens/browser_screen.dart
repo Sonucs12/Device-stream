@@ -37,11 +37,47 @@ class _BrowserScreenState extends State<BrowserScreen> {
   late final _browser = BrowserController(widget.client);
   bool? _grid;
   String? _shownError;
+  bool _selecting = false;
+  final _selected = <String>{};
+
+  void _clearSelection() {
+    if (!mounted || !_selecting) return;
+    setState(() {
+      _selecting = false;
+      _selected.clear();
+    });
+  }
+
+  void _permissionChanged() {
+    if (!widget.client.downloadsAllowed.value) _clearSelection();
+  }
+
+  void _toggle(RemoteEntry entry) {
+    if (entry.isDirectory || !widget.client.downloadsAllowed.value) return;
+    setState(() {
+      _selecting = true;
+      if (!_selected.add(entry.path)) _selected.remove(entry.path);
+    });
+  }
+
+  List<RemoteEntry> get _selectedFiles =>
+      _files((entry) => _selected.contains(entry.path));
+
+  Future<void> _downloadSelected() async {
+    final files = _selectedFiles;
+    if (files.isEmpty || !widget.client.downloadsAllowed.value) return;
+    final message = await widget.transfers.addAll(widget.client, files);
+    if (mounted) {
+      _clearSelection();
+      showMessage(context, message);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _browser.addListener(_onError);
+    widget.client.downloadsAllowed.addListener(_permissionChanged);
   }
 
   void _onError() {
@@ -54,6 +90,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
 
   @override
   void dispose() {
+    widget.client.downloadsAllowed.removeListener(_permissionChanged);
     _browser.dispose();
     super.dispose();
   }
@@ -133,13 +170,23 @@ class _BrowserScreenState extends State<BrowserScreen> {
     return ListenableBuilder(
       listenable: Listenable.merge([_browser, widget.client.downloadsAllowed]),
       builder: (context, _) => PopScope(
-        canPop: _browser.isRoot,
+        canPop: !_selecting && _browser.isRoot,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _browser.up();
+          if (didPop) return;
+          if (_selecting) {
+            _clearSelection();
+          } else {
+            _browser.up();
+          }
         },
         child: Scaffold(
           appBar: AppBar(
-            title: Column(
+            leading: _selecting ? IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: 'Cancel selection',
+              onPressed: _clearSelection,
+            ) : null,
+            title: _selecting ? Text('${_selectedFiles.length} selected') : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(_browser.title),
@@ -150,12 +197,41 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 ),
               ],
             ),
-            actions: [
+            actions: _selecting ? [
+              IconButton(
+                icon: const Icon(Icons.select_all),
+                tooltip: 'Select all visible files',
+                onPressed: () => setState(() {
+                  final files = _files((_) => true);
+                  final allSelected = files.isNotEmpty && files.every((e) => _selected.contains(e.path));
+                  for (final file in files) {
+                    if (allSelected) {
+                      _selected.remove(file.path);
+                    } else {
+                      _selected.add(file.path);
+                    }
+                  }
+                }),
+              ),
+              if (_selectedFiles.isNotEmpty && widget.client.downloadsAllowed.value)
+                BusyIconButton(
+                  onPressed: _downloadSelected,
+                  icon: Icons.download,
+                  tooltip: 'Download selected',
+                ),
+              const SizedBox(width: 8),
+            ] : [
               IconButton(
                 onPressed: () => setState(() => _grid = !grid),
                 icon: Icon(grid ? Icons.view_list : Icons.grid_view),
                 tooltip: grid ? 'List view' : 'Grid view',
               ),
+              if (widget.client.downloadsAllowed.value && _browser.entries.any((e) => !e.isDirectory))
+                IconButton(
+                  icon: const Icon(Icons.checklist),
+                  tooltip: 'Select files',
+                  onPressed: () => setState(() => _selecting = true),
+                ),
               if (widget.client.downloadsAllowed.value && _browser.entries.any((e) => !e.isDirectory))
                 BusyIconButton(
                   onPressed: _downloadAll,
@@ -184,7 +260,10 @@ class _BrowserScreenState extends State<BrowserScreen> {
                     child: SearchField(
                       key: ValueKey(_browser.path),
                       hint: 'Search this folder',
-                      onChanged: _browser.search,
+                      onChanged: (query) {
+                        if (_selecting) setState(_selected.clear);
+                        _browser.search(query);
+                      },
                     ),
                   ),
                   Expanded(child: _content(grid)),
@@ -213,8 +292,21 @@ class _BrowserScreenState extends State<BrowserScreen> {
         key: ValueKey(entry.path),
         entry: entry,
         grid: grid,
-        onOpen: () => _open(entry),
-        download: DownloadButton(
+        onOpen: () {
+          if (_selecting && !entry.isDirectory) {
+            _toggle(entry);
+          } else {
+            _clearSelection();
+            _open(entry);
+          }
+        },
+        onLongPress: !entry.isDirectory && widget.client.downloadsAllowed.value
+            ? () => _toggle(entry) : null,
+        selected: _selecting && _selected.contains(entry.path),
+        download: _selecting ? Checkbox(
+          value: _selected.contains(entry.path),
+          onChanged: (_) => _toggle(entry),
+        ) : DownloadButton(
           transfers: widget.transfers,
           client: widget.client,
           entry: entry,

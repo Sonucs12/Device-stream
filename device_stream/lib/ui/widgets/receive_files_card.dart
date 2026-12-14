@@ -26,6 +26,8 @@ import 'transfer_actions.dart';
 
 enum _ReceiveChoice { download, browse }
 
+typedef _ReceiveDecision = ({_ReceiveChoice choice, List<RemoteEntry> files});
+
 /// A receiver uses the existing authenticated file server and transfer queue.
 class ReceiveFilesCard extends StatefulWidget {
   const ReceiveFilesCard({
@@ -161,13 +163,13 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         showMessage(context, 'This device has no shared files.');
         return;
       }
-      final choice = await showDialog<_ReceiveChoice>(
+      final choice = await showDialog<_ReceiveDecision>(
         context: context,
         builder: (_) => _IncomingFilesDialog(
           sender: client.deviceName,
           files: files,
           hasFolders: hasFolders,
-          allowDownloads: client.downloadsAllowed.value,
+          downloadsAllowed: client.downloadsAllowed,
         ),
       );
       if (!mounted || choice == null) return;
@@ -175,7 +177,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         widget.connections.add(client);
         retained = true;
       }
-      if (choice == _ReceiveChoice.browse) {
+      if (choice.choice == _ReceiveChoice.browse) {
         await openBrowser(
           context,
           client: client,
@@ -183,7 +185,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
           connections: widget.connections,
         );
       } else {
-        final message = await widget.transfers.addAll(client, files);
+        final message = await widget.transfers.addAll(client, choice.files);
         if (mounted) showMessage(context, message);
       }
     } finally {
@@ -246,84 +248,121 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
   }
 }
 
-class _IncomingFilesDialog extends StatelessWidget {
+class _IncomingFilesDialog extends StatefulWidget {
   const _IncomingFilesDialog({
     required this.sender,
     required this.files,
     required this.hasFolders,
-    required this.allowDownloads,
+    required this.downloadsAllowed,
   });
 
   final String sender;
   final List<RemoteEntry> files;
   final bool hasFolders;
-  final bool allowDownloads;
+  final ValueNotifier<bool> downloadsAllowed;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final size = files.fold<int>(0, (total, file) => total + file.size);
-    return AlertDialog(
-      title: const DialogHeading(icon: LucideIcons.download, title: 'Incoming files'),
-      content: SizedBox(
-        width: 360,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              spacing: 12,
-              children: [
-                Icon(LucideIcons.monitor, color: theme.colorScheme.primary, size: 30),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(sender, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      Text('${files.length} files · ${formatBytes(size)}'),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            if (!allowDownloads)
-              const Text('Downloads are disabled by the sharing device.'),
-            const Divider(height: 24),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
+  State<_IncomingFilesDialog> createState() => _IncomingFilesDialogState();
+}
+
+class _IncomingFilesDialogState extends State<_IncomingFilesDialog> {
+  late final _selected = widget.files.map((file) => file.path).toSet();
+
+  void _setSelected(RemoteEntry file, bool checked) => setState(() {
+    if (checked) {
+      _selected.add(file.path);
+    } else {
+      _selected.remove(file.path);
+    }
+  });
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: widget.downloadsAllowed,
+    builder: (context, allowDownloads, _) {
+      final theme = Theme.of(context);
+      final files = widget.files;
+      final selected = files.where((file) => _selected.contains(file.path)).toList();
+      final size = (allowDownloads ? selected : files).fold<int>(0, (total, file) => total + file.size);
+      return AlertDialog(
+        title: const DialogHeading(icon: LucideIcons.download, title: 'Incoming files'),
+        content: SizedBox(
+          width: 360,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                spacing: 12,
                 children: [
-                  for (final file in files)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(fileIcon(file.name), color: theme.colorScheme.primary),
-                      title: Text(file.name),
-                      subtitle: Text(formatBytes(file.size)),
+                  Icon(LucideIcons.monitor, color: theme.colorScheme.primary, size: 30),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(widget.sender, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        Text(allowDownloads
+                            ? '${selected.length} of ${files.length} selected · ${formatBytes(size)}'
+                            : '${files.length} files · ${formatBytes(size)}'),
+                      ],
                     ),
-                  if (hasFolders)
-                    const Text('Shared folders are available under Browse files.'),
+                  ),
                 ],
               ),
+              if (!allowDownloads)
+                const Text('Downloads are disabled by the sharing device.'),
+              const Divider(height: 24),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    if (allowDownloads && files.isNotEmpty)
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Select all'),
+                        value: _selected.length == files.length,
+                        onChanged: (all) => setState(() {
+                          _selected.clear();
+                          if (all == true) _selected.addAll(files.map((file) => file.path));
+                        }),
+                      ),
+                    for (final file in files)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(fileIcon(file.name), color: theme.colorScheme.primary),
+                        title: Text(file.name),
+                        subtitle: Text(formatBytes(file.size)),
+                        trailing: allowDownloads ? Checkbox(
+                          value: _selected.contains(file.path),
+                          onChanged: (checked) => _setSelected(file, checked == true),
+                        ) : null,
+                        onTap: allowDownloads ? () => _setSelected(file, !_selected.contains(file.path)) : null,
+                      ),
+                    if (widget.hasFolders)
+                      const Text('Shared folders are available under Browse files.'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Decline'),
+          ),
+          if (widget.hasFolders || !allowDownloads)
+            OutlinedButton(
+              onPressed: () => Navigator.pop(context, (choice: _ReceiveChoice.browse, files: <RemoteEntry>[])),
+              child: const Text('Browse files'),
             ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Decline'),
-        ),
-        if (hasFolders || !allowDownloads)
-          OutlinedButton(
-            onPressed: () => Navigator.pop(context, _ReceiveChoice.browse),
-            child: const Text('Browse files'),
-          ),
-        if (files.isNotEmpty && allowDownloads)
-          FilledButton(
-            onPressed: () => Navigator.pop(context, _ReceiveChoice.download),
-            child: const Text('Accept'),
-          ),
-      ],
-    );
-  }
+          if (files.isNotEmpty && allowDownloads)
+            FilledButton(
+              onPressed: selected.isEmpty ? null : () => Navigator.pop(context, (choice: _ReceiveChoice.download, files: selected)),
+              child: Text('Accept (${selected.length})'),
+            ),
+        ],
+      );
+    },
+  );
 }

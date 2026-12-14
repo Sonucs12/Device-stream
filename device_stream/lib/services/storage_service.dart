@@ -29,7 +29,7 @@ Future<Directory> downloadDirectory() async {
 /// videos are ready at once.
 Future<List<String>> pickFilesToSend(FileType type) async {
   if (!Platform.isAndroid) {
-    final picked = await FilePicker.pickFiles(type: type);
+    final picked = await FilePicker.pickFiles(type: type, allowMultiple: true);
     return [for (final file in picked) file.path].whereType<String>().toList();
   }
   // Without this access Android only lets the app copy the files first.

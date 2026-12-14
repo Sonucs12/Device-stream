@@ -13,10 +13,14 @@ class EntryTile extends StatelessWidget {
     required this.download,
     this.preview,
     this.grid = false,
+    this.onLongPress,
+    this.selected = false,
   });
 
   final RemoteEntry entry;
   final VoidCallback onOpen;
+  final VoidCallback? onLongPress;
+  final bool selected;
 
   /// The button that saves this file.
   final Widget download;
@@ -44,12 +48,16 @@ class EntryTile extends StatelessWidget {
             ? const Icon(Icons.chevron_right)
             : download,
         onTap: onOpen,
+        onLongPress: onLongPress,
+        selected: selected,
       );
     }
     return Card(
+      color: selected ? Theme.of(context).colorScheme.secondaryContainer : null,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onOpen,
+        onLongPress: onLongPress,
         mouseCursor: SystemMouseCursors.click,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
