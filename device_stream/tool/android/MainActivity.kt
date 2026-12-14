@@ -83,6 +83,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "openFile" -> result.success(openFile(call.arguments as String))
                 "onMobileData" -> result.success(onMobileData())
+                "isUpdateNetworkMetered" -> result.success(isUpdateNetworkMetered())
                 "getBrightness" -> result.success(brightness())
                 "setBrightness" -> {
                     val value = (call.arguments as Double).toFloat()
@@ -254,7 +255,10 @@ class MainActivity : FlutterActivity() {
         val request = DownloadManager.Request(Uri.parse(url))
             .setTitle("DeviceStream update")
             .setDestinationInExternalFilesDir(this, null, name)
-        if (!mobileData) request.setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)
+        if (!mobileData) {
+            request.setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)
+            request.setAllowedOverMetered(false)
+        }
         return downloads().enqueue(request)
     }
 
@@ -284,6 +288,12 @@ class MainActivity : FlutterActivity() {
         val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val active = manager.getNetworkCapabilities(manager.activeNetwork)
         return active?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+    }
+
+    private fun isUpdateNetworkMetered(): Boolean {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        if (manager.activeNetwork == null) return false
+        return onMobileData() || manager.isActiveNetworkMetered
     }
 
     private fun openSettings(page: String) {

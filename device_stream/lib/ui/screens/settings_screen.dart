@@ -149,13 +149,23 @@ class SettingsScreen extends StatelessWidget {
               title: 'Data use',
               children: [
                 SettingSwitch(
-                  title: 'Use mobile data for downloads',
+                  title: 'Use mobile data for file downloads',
                   description:
-                      'Off: files over a VPN and app updates wait for Wi-Fi. '
+                      'Off: file downloads over a VPN wait for Wi-Fi. '
                       'Local transfers never use mobile data.',
                   value: value.mobileData,
                   onChanged: (on) =>
                       settings.update(value.copyWith(mobileData: on)),
+                ),
+                SettingSwitch(
+                  title: 'Use mobile data for app updates',
+                  description:
+                      'Off: ask before downloading an update over mobile data '
+                      'or a metered connection.',
+                  value: value.mobileDataForUpdates,
+                  onChanged: (on) => settings.update(
+                    settings.value.copyWith(mobileDataForUpdates: on),
+                  ),
                 ),
               ],
             ),

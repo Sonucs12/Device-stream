@@ -19,6 +19,52 @@ class UpdateCard extends StatelessWidget {
   final UpdateController updates;
   final bool onlyWhenAvailable;
 
+  Future<UpdateDataConsent> _confirmMobileData(
+    BuildContext context,
+    UpdateInfo update,
+  ) async {
+    if (!context.mounted) return UpdateDataConsent.cancel;
+    var always = false;
+    final choice = await showDialog<UpdateDataConsent>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('Download using mobile data?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Build ${update.build} requires ${formatBytes(update.size)}. '
+                'Your mobile or metered connection may use your data plan.',
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Always allow app updates using mobile data'),
+                value: always,
+                onChanged: (value) => setState(() => always = value ?? false),
+              ),
+            ],
+          ),
+          scrollable: true,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, UpdateDataConsent.cancel),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(
+                context,
+                always ? UpdateDataConsent.always : UpdateDataConsent.once,
+              ),
+              child: const Text('Download now'),
+            ),
+          ],
+        ),
+      ),
+    );
+    return choice ?? UpdateDataConsent.cancel;
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -58,7 +104,12 @@ class UpdateCard extends StatelessWidget {
                     busyLabel: 'Downloading…',
                     icon: Icons.download,
                     busy: downloading,
-                    onPressed: updates.install,
+                    onPressed: updates.busy
+                        ? null
+                        : () => updates.install(
+                              confirmMobileData: (next) =>
+                                  _confirmMobileData(context, next),
+                            ),
                   )
                 else
                   BusyButton(

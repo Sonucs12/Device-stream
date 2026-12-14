@@ -1,22 +1,43 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 
 import '../services/android_bridge.dart';
 import '../services/update_service.dart';
 import 'settings_controller.dart';
 
-enum UpdateStatus { idle, checking, current, available, downloading, failed }
+enum UpdateStatus {
+  idle, checking, current, available, preparing, downloading, failed,
+}
+
+enum UpdateDataConsent { cancel, once, always }
+
+typedef UpdateDownloader = Future<File> Function(
+  UpdateInfo update,
+  void Function(double) onProgress, {
+  required bool mobileData,
+});
 
 class UpdateController extends ChangeNotifier {
-  UpdateController(this._settings);
+  UpdateController(
+    this._settings, {
+    Future<bool> Function()? isMetered,
+    UpdateDownloader? downloader,
+  })  : _isMetered = isMetered ?? AndroidBridge.isUpdateNetworkMetered,
+        _download = downloader ?? downloadUpdate;
 
   final SettingsController _settings;
+  final Future<bool> Function() _isMetered;
+  final UpdateDownloader _download;
   UpdateStatus status = UpdateStatus.idle;
   UpdateInfo? update;
   double progress = 0;
   String? message;
 
   bool get busy =>
-      status == UpdateStatus.checking || status == UpdateStatus.downloading;
+      status == UpdateStatus.checking ||
+      status == UpdateStatus.preparing ||
+      status == UpdateStatus.downloading;
 
   /// [quiet] is the check at startup, which shows nothing if it fails.
   Future<void> check({bool quiet = false}) async {
@@ -39,26 +60,40 @@ class UpdateController extends ChangeNotifier {
     }
   }
 
-  Future<void> install() async {
+  Future<void> install({
+    required Future<UpdateDataConsent> Function(UpdateInfo) confirmMobileData,
+  }) async {
     final next = update;
     if (next == null || busy) return;
-    if (!_settings.value.mobileData && await AndroidBridge.onMobileData()) {
-      _set(
-        UpdateStatus.available,
-        'Connect to Wi-Fi, or allow mobile data under Data use.',
-      );
-      return;
-    }
-    progress = 0;
-    _set(UpdateStatus.downloading);
+    _set(UpdateStatus.preparing);
     try {
-      final file = await downloadUpdate(
+      var allowData = _settings.value.mobileDataForUpdates;
+      if (!allowData && await _isMetered()) {
+        // Re-read after the async network check.
+        allowData = _settings.value.mobileDataForUpdates;
+        if (!allowData) {
+          final consent = await confirmMobileData(next);
+          if (consent == UpdateDataConsent.cancel) {
+            _set(UpdateStatus.available);
+            return;
+          }
+          allowData = true;
+          if (consent == UpdateDataConsent.always) {
+            await _settings.update(
+              _settings.value.copyWith(mobileDataForUpdates: true),
+            );
+          }
+        }
+      }
+      progress = 0;
+      _set(UpdateStatus.downloading);
+      final file = await _download(
         next,
         (value) {
           progress = value;
           notifyListeners();
         },
-        mobileData: _settings.value.mobileData,
+        mobileData: allowData,
       );
       if (defaultTargetPlatform == TargetPlatform.android) {
         final started = await AndroidBridge.installApk(file.path);

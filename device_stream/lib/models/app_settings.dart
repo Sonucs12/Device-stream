@@ -5,6 +5,7 @@ class AppSettings {
     this.allowVpn = false,
     this.bluetooth = false,
     this.mobileData = false,
+    this.mobileDataForUpdates = false,
     this.port = 0,
     this.maxDevices = 5,
     this.theme = 'system',
@@ -19,6 +20,10 @@ class AppSettings {
       allowVpn: json['allowVpn'] as bool? ?? base.allowVpn,
       bluetooth: json['bluetooth'] as bool? ?? base.bluetooth,
       mobileData: json['mobileData'] as bool? ?? base.mobileData,
+      // Preserve the old shared preference when upgrading existing installs.
+      mobileDataForUpdates: json['mobileDataForUpdates'] as bool? ??
+          json['mobileData'] as bool? ??
+          base.mobileDataForUpdates,
       port: port is int && port >= 0 && port <= 65535 ? port : base.port,
       maxDevices: limit is int && limit >= 1 && limit <= maxLimit
           ? limit
@@ -43,8 +48,11 @@ class AppSettings {
   /// Lets traffic use a Bluetooth network instead of Wi-Fi.
   final bool bluetooth;
 
-  /// Whether downloads and updates may use mobile data.
+  /// Whether file downloads over a VPN may use mobile data.
   final bool mobileData;
+
+  /// Whether app updates may use mobile or metered data without asking.
+  final bool mobileDataForUpdates;
 
   /// 0 picks a free port each time.
   final int port;
@@ -58,6 +66,7 @@ class AppSettings {
     bool? allowVpn,
     bool? bluetooth,
     bool? mobileData,
+    bool? mobileDataForUpdates,
     int? port,
     int? maxDevices,
     String? theme,
@@ -68,6 +77,7 @@ class AppSettings {
         allowVpn: allowVpn ?? this.allowVpn,
         bluetooth: bluetooth ?? this.bluetooth,
         mobileData: mobileData ?? this.mobileData,
+        mobileDataForUpdates: mobileDataForUpdates ?? this.mobileDataForUpdates,
         port: port ?? this.port,
         maxDevices: maxDevices ?? this.maxDevices,
         theme: theme ?? this.theme,
@@ -79,6 +89,7 @@ class AppSettings {
         'allowVpn': allowVpn,
         'bluetooth': bluetooth,
         'mobileData': mobileData,
+        'mobileDataForUpdates': mobileDataForUpdates,
         'port': port,
         'maxDevices': maxDevices,
         'theme': theme,

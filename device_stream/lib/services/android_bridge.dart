@@ -65,6 +65,10 @@ class AndroidBridge {
   static Future<bool> onMobileData() async =>
       await _query<bool>('onMobileData') ?? false;
 
+  /// App updates also need consent on metered Wi-Fi (for example a hotspot).
+  static Future<bool> isUpdateNetworkMetered() async =>
+      await _query<bool>('isUpdateNetworkMetered') ?? await onMobileData();
+
   /// Screen brightness and media volume, from 0 to 1.
   static Future<double?> brightness() => _query<double>('getBrightness');
 
