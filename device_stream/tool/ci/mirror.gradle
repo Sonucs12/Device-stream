@@ -1,8 +1,22 @@
 // Maven Central often refuses GitHub's build machines with "429 Too Many
-// Requests". This makes Gradle ask Google's copy of it first.
+// Requests". This makes Gradle ask Google's copy of it instead.
 def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
 
+// Addresses are changed rather than repositories added, because some builds
+// forbid projects from adding their own.
+def useMirror = { repositories ->
+    repositories.all { repository ->
+        if (repository instanceof MavenArtifactRepository &&
+                repository.url.toString().contains('repo.maven.apache.org')) {
+            repository.url = mirror
+        }
+    }
+}
+
 beforeSettings { settings ->
+    useMirror(settings.pluginManagement.repositories)
+    useMirror(settings.dependencyResolutionManagement.repositories)
+    // The plugin portal forwards to Maven Central, so the mirror goes first.
     settings.pluginManagement.repositories {
         maven { url = mirror }
         google()
@@ -11,9 +25,6 @@ beforeSettings { settings ->
 }
 
 allprojects {
-    [buildscript.repositories, repositories].each { list ->
-        list.maven { url = mirror }
-        list.google()
-        list.mavenCentral()
-    }
+    useMirror(buildscript.repositories)
+    useMirror(repositories)
 }
