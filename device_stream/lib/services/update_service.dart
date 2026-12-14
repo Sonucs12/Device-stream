@@ -101,7 +101,8 @@ Future<UpdateInfo?> findUpdate({bool allowWindowsPatch = true}) async {
 Future<File> _updateFile(UpdateInfo update) async {
   final directory = Platform.isAndroid
       ? (await getExternalStorageDirectory())!
-      : await getTemporaryDirectory();
+      : await Directory(p.join((await getApplicationSupportDirectory()).path,
+          'updates', 'build-${update.build}')).create(recursive: true);
   final name = Platform.isWindows
       ? p.basename(update.url.path)
       : _assetName;
@@ -116,6 +117,16 @@ Future<File?> cachedUpdate(UpdateInfo update) async {
     if (await file.exists() &&
         (update.size <= 0 || await file.length() == update.size) &&
         await _matches(file, update.digest!)) return file;
+    // Import an already downloaded archive from the older Windows temp cache.
+    if (Platform.isWindows) {
+      final legacy = File(p.join((await getTemporaryDirectory()).path, p.basename(update.url.path)));
+      if (await legacy.exists() &&
+          (update.size <= 0 || await legacy.length() == update.size) &&
+          await _matches(legacy, update.digest!)) {
+        await legacy.copy(file.path);
+        if (await _matches(file, update.digest!)) return file;
+      }
+    }
   } on FileSystemException {
     // A missing or unreadable cache is not a completed download.
   }

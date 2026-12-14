@@ -38,6 +38,22 @@ void main() {
     expect(await untouched.readAsString(), 'keep');
   }, skip: !Platform.isWindows);
 
+  test('detached Windows installer acknowledges startup with spaced and Unicode paths', () async {
+    final work = await Directory.systemTemp.createTemp("DeviceStream user's ü update ");
+    addTearDown(() => work.delete(recursive: true));
+    await File(p.join(work.path, 'apply.ps1')).writeAsString(windowsApplyScript);
+    await File(p.join(work.path, 'plan.json')).writeAsString(jsonEncode({
+      'target': work.path, 'pid': pid,
+    }));
+    await launchWindowsInstaller(work, handshakeOnly: true);
+    final complete = File(p.join(work.path, 'handshake-complete'));
+    final deadline = Stopwatch()..start();
+    while (!await complete.exists() && deadline.elapsed < const Duration(seconds: 5)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(await complete.exists(), isTrue);
+  }, skip: !Platform.isWindows, timeout: const Timeout(Duration(seconds: 45)));
+
   test('patch requires correct base build and matching unchanged files', () async {
     final target = await Directory.systemTemp.createTemp('windows_patch_test');
     addTearDown(() => target.delete(recursive: true));

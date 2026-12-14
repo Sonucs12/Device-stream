@@ -48,8 +48,17 @@ Future<bool> canApplyWindowsPatch(
 
 String _quote(String value) => "'${value.replaceAll("'", "''")}'";
 
+String get _windowsPowerShell {
+  final root = Platform.environment['SystemRoot'] ?? Platform.environment['WINDIR'];
+  if (root != null) {
+    final executable = p.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    if (File(executable).existsSync()) return executable;
+  }
+  return 'powershell.exe';
+}
+
 Future<ProcessResult> _powerShell(List<String> arguments) => Process.run(
-  'powershell.exe',
+  _windowsPowerShell,
   ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', ...arguments],
 );
 
@@ -75,6 +84,53 @@ if (\$desktop -and (Test-Path -LiteralPath \$desktop)) {
   }
 }
 
+/// Only an incompatible patch should trigger a full release download.
+class WindowsPatchMismatch implements Exception {
+  const WindowsPatchMismatch(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// Launch the same detached PowerShell process in production and the Windows
+/// handoff test. EncodedCommand avoids Windows quoting of paths with spaces,
+/// apostrophes or non-ASCII characters. The installer must not replace files
+/// until the parent explicitly acknowledges its ready marker.
+Future<void> launchWindowsInstaller(Directory work, {bool handshakeOnly = false}) async {
+  final script = p.join(work.path, 'apply.ps1');
+  final plan = p.join(work.path, 'plan.json');
+  final error = File(p.join(work.path, 'startup-error.txt'));
+  final ready = File(p.join(work.path, 'ready'));
+  final command = """
+\$ErrorActionPreference = 'Stop'
+try {
+  & ${_quote(script)} -planPath ${_quote(plan)} ${handshakeOnly ? '-HandshakeOnly' : ''}
+} catch {
+  [IO.File]::WriteAllText(${_quote(error.path)}, (\$_.ToString() + "\u000a" + \$_.ScriptStackTrace))
+  exit 1
+}
+""";
+  final encoded = base64Encode([
+    for (final unit in command.codeUnits) ...[unit & 255, unit >> 8],
+  ]);
+  await Process.start(_windowsPowerShell, [
+    '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+    '-WindowStyle', 'Hidden', '-EncodedCommand', encoded,
+  ], workingDirectory: work.path, mode: ProcessStartMode.detached);
+  final timeout = Stopwatch()..start();
+  while (timeout.elapsed < const Duration(seconds: 30)) {
+    if (await error.exists()) {
+      throw FileSystemException('Windows installer startup failed: ${await error.readAsString()}', error.path);
+    }
+    if (await ready.exists()) {
+      await File(p.join(work.path, 'proceed')).writeAsString('ok', flush: true);
+      return;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 125));
+  }
+  throw FileSystemException('Windows installer did not confirm startup. Retry installation without downloading again.', work.path);
+}
+
 /// Prepare while the existing app is running. Only the replacement step
 /// needs the executable and DLLs to be unlocked.
 Future<void> installWindowsUpdate(File zip, {required int build, required bool patch}) async {
@@ -85,6 +141,7 @@ Future<void> installWindowsUpdate(File zip, {required int build, required bool p
   final work = await Directory.systemTemp.createTemp('devicestream-update-');
   final stage = Directory(p.join(work.path, 'stage'));
   final probe = File(p.join(target.path, '.update-test-$pid'));
+  var launching = false;
   try {
     await probe.writeAsString('');
     await probe.delete();
@@ -107,7 +164,8 @@ Future<void> installWindowsUpdate(File zip, {required int build, required bool p
       if ((!patch && source.path != staged.path) ||
           !await source.exists() ||
           (await sha256.bind(source.openRead()).first).toString() != entry.value) {
-        throw const FormatException('Update files do not match. Check for updates again or extract the full ZIP.');
+        if (patch) throw const WindowsPatchMismatch('The installed files do not match this patch. A full update is required.');
+        throw const FormatException('Update files do not match the release.');
       }
     }
     final removed = <String>[];
@@ -131,36 +189,27 @@ Future<void> installWindowsUpdate(File zip, {required int build, required bool p
     }));
     final script = File(p.join(work.path, 'apply.ps1'));
     await script.writeAsString(windowsApplyScript);
-    final ready = File(p.join(work.path, 'ready'));
-    await Process.start('powershell.exe', [
-      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
-      '-File', script.path, plan.path,
-    ], mode: ProcessStartMode.detached);
-    // Wait until the installer has loaded the plan before closing the app.
-    for (var i = 0; i < 80; i++) {
-      if (await ready.exists()) exit(0);
-      await Future<void>.delayed(const Duration(milliseconds: 125));
-    }
-    throw const FileSystemException('Windows installer did not start. Try again.');
+    launching = true;
+    await launchWindowsInstaller(work);
+    exit(0);
   } catch (_) {
-    try { await work.delete(recursive: true); } catch (_) {}
+    // Retain the workspace on a startup failure for diagnosis. A timed-out
+    // installer has no proceed marker and cannot modify the installed app.
+    if (!launching) {
+      try { await work.delete(recursive: true); } catch (_) {}
+    }
     rethrow;
   }
 }
 
 /// Backup only known application files. Never clear the installation folder.
 const windowsApplyScript = r'''
-param([string]$planPath, [switch]$TestOnly)
+param([string]$planPath, [switch]$TestOnly, [switch]$HandshakeOnly)
 $ErrorActionPreference = 'Stop'
-$work = Split-Path -Parent $planPath
-$backup = Join-Path $work 'backup'
-$log = Join-Path $work 'update.log'
-if (!$TestOnly -and $env:LOCALAPPDATA) {
-  $logDir = Join-Path $env:LOCALAPPDATA 'DeviceStream'
-  New-Item -ItemType Directory -Path $logDir -Force | Out-Null
-  $log = Join-Path $logDir 'update.log'
-}
-$plan = Get-Content -LiteralPath $planPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$work = [IO.Path]::GetDirectoryName($planPath)
+$backup = [IO.Path]::Combine($work, 'backup')
+$log = [IO.Path]::Combine($work, 'update.log')
+$plan = [IO.File]::ReadAllText($planPath, [Text.Encoding]::UTF8) | ConvertFrom-Json
 $applied = @()
 # Use .NET directly so verification does not depend on PowerShell module loading.
 function Get-Sha256([string]$path) {
@@ -177,17 +226,39 @@ function Get-Sha256([string]$path) {
   }
 }
 function Write-Log([string]$message) {
-  Add-Content -LiteralPath $log -Value $message
+  [IO.File]::AppendAllText($log, $message + [Environment]::NewLine)
   if ($TestOnly) { Write-Host $message }
+}
+# Complete startup before entering the replacement/rollback phase.
+if (!$TestOnly) {
+  Write-Log ('Preparing installation into ' + $plan.target)
+  [IO.File]::WriteAllText([IO.Path]::Combine($work, 'ready'), 'ready')
+  $deadline = [DateTime]::UtcNow.AddSeconds(40)
+  while (![IO.File]::Exists([IO.Path]::Combine($work, 'proceed'))) {
+    if ([DateTime]::UtcNow -ge $deadline) { throw 'The app did not acknowledge installer startup.' }
+    [Threading.Thread]::Sleep(125)
+  }
+  if ($HandshakeOnly) {
+    [IO.File]::WriteAllText([IO.Path]::Combine($work, 'handshake-complete'), 'ok')
+    exit 0
+  }
+  if ($env:LOCALAPPDATA) {
+    try {
+      $logDir = [IO.Path]::Combine($env:LOCALAPPDATA, 'DeviceStream')
+      [void][IO.Directory]::CreateDirectory($logDir)
+      $log = [IO.Path]::Combine($logDir, 'update.log')
+    } catch {}
+  }
 }
 try {
   if (!$TestOnly) {
     Write-Log ('Installing into ' + $plan.target)
-    New-Item -ItemType File -Path (Join-Path $work 'ready') -Force | Out-Null
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
-    while (Get-Process -Id $plan.pid -ErrorAction SilentlyContinue) {
+    while ($true) {
+      try { $original = [Diagnostics.Process]::GetProcessById([int]$plan.pid) } catch { break }
+      try { if ($original.HasExited) { break } } finally { $original.Dispose() }
       if ([DateTime]::UtcNow -ge $deadline) { throw 'The original app is still running.' }
-      Start-Sleep -Milliseconds 200
+      [Threading.Thread]::Sleep(200)
     }
   }
   # A second instance also keeps DLLs locked. Fail rather than killing it.

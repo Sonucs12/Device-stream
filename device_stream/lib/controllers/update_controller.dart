@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../services/android_bridge.dart';
 import '../services/update_service.dart';
+import '../services/windows_update.dart';
 import 'settings_controller.dart';
 
 enum UpdateStatus {
@@ -69,7 +70,7 @@ class UpdateController extends ChangeNotifier {
       _downloadedFile = null;
       _downloadedUpdate = null;
       final next = update;
-      if (next != null && _isAndroid) {
+      if (next != null) {
         final cached = await _cacheLookup(next);
         if (cached != null) {
           _downloadedFile = cached;
@@ -160,7 +161,7 @@ class UpdateController extends ChangeNotifier {
         await installOnWindows(file, next);
       }
     } catch (e) {
-      if (!_isAndroid && next.isWindowsPatch) {
+      if (!_isAndroid && next.isWindowsPatch && e is WindowsPatchMismatch) {
         try {
           final full = await findUpdate(allowWindowsPatch: false);
           if (full != null) {
@@ -175,7 +176,9 @@ class UpdateController extends ChangeNotifier {
           // Keep the original error if the release lookup is unavailable.
         }
       }
-      _set(UpdateStatus.failed, 'Update failed: $e');
+      _set(UpdateStatus.failed, !_isAndroid && hasDownloadedUpdate
+          ? 'Installation failed: $e\nThe downloaded update is kept. Tap Install update to retry.'
+          : 'Update failed: $e');
     }
   }
 
