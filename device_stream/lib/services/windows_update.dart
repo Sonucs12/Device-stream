@@ -92,44 +92,93 @@ class WindowsPatchMismatch implements Exception {
   String toString() => message;
 }
 
-/// Launch the same detached PowerShell process in production and the Windows
-/// handoff test. EncodedCommand avoids Windows quoting of paths with spaces,
-/// apostrophes or non-ASCII characters. The installer must not replace files
-/// until the parent explicitly acknowledges its ready marker.
+/// Start the installer through a short, observable PowerShell launcher.
+/// Windows Start-Process creates an independent process with its own output
+/// files. The launcher exits only after the child has loaded the plan.
 Future<void> launchWindowsInstaller(Directory work, {bool handshakeOnly = false}) async {
-  final script = p.join(work.path, 'apply.ps1');
-  final plan = p.join(work.path, 'plan.json');
-  final error = File(p.join(work.path, 'startup-error.txt'));
+  final launcher = File(p.join(work.path, 'launch.ps1'));
+  final entry = File(p.join(work.path, 'installer-entry.ps1'));
   final ready = File(p.join(work.path, 'ready'));
-  final command = """
-\$ErrorActionPreference = 'Stop'
+  await launcher.writeAsString(windowsLauncherScript);
+  await entry.writeAsString(windowsInstallerEntryScript);
+  final result = await _powerShell([
+    '-File', launcher.path,
+    if (handshakeOnly) '-HandshakeOnly',
+  ]);
+  if (result.exitCode != 0 || !await ready.exists()) {
+    final diagnostics = <String>[
+      result.stderr.toString().trim(),
+      result.stdout.toString().trim(),
+    ];
+    for (final name in ['startup-error.txt', 'installer-stderr.txt', 'installer-stdout.txt', 'update.log']) {
+      final file = File(p.join(work.path, name));
+      try {
+        if (await file.exists()) {
+          final details = (await file.readAsString()).trim();
+          if (details.isNotEmpty) diagnostics.add('$name: $details');
+        }
+      } on FileSystemException {
+        // The launcher result is still available if a diagnostic is locked.
+      }
+    }
+    final detail = diagnostics.where((s) => s.isNotEmpty).join('\n');
+    throw FileSystemException(
+      'Windows installer startup failed (exit ${result.exitCode}). ${detail.isEmpty ? 'No startup confirmation.' : detail}',
+      work.path,
+    );
+  }
+  // The installer cannot replace any files until this acknowledgement exists.
+  await File(p.join(work.path, 'proceed')).writeAsString('ok', flush: true);
+}
+
+/// The independent child reports script failures, even before the apply
+/// script has initialized its own logger. All paths are resolved locally
+/// from the script directory rather than interpolated into executable code.
+const windowsInstallerEntryScript = r'''
+param([switch]$HandshakeOnly)
+$ErrorActionPreference = 'Stop'
 try {
-  & ${_quote(script)} -planPath ${_quote(plan)} ${handshakeOnly ? '-HandshakeOnly' : ''}
+  $apply = [IO.Path]::Combine($PSScriptRoot, 'apply.ps1')
+  $plan = [IO.Path]::Combine($PSScriptRoot, 'plan.json')
+  & $apply -planPath $plan -HandshakeOnly:$HandshakeOnly
 } catch {
-  [IO.File]::WriteAllText(${_quote(error.path)}, (\$_.ToString() + "\u000a" + \$_.ScriptStackTrace))
+  [IO.File]::WriteAllText([IO.Path]::Combine($PSScriptRoot, 'startup-error.txt'),
+    ($_.ToString() + [Environment]::NewLine + $_.ScriptStackTrace))
   exit 1
 }
-""";
-  final encoded = base64Encode([
-    for (final unit in command.codeUnits) ...[unit & 255, unit >> 8],
-  ]);
-  await Process.start(_windowsPowerShell, [
-    '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-    '-WindowStyle', 'Hidden', '-EncodedCommand', encoded,
-  ], workingDirectory: work.path, mode: ProcessStartMode.detached);
-  final timeout = Stopwatch()..start();
-  while (timeout.elapsed < const Duration(seconds: 30)) {
-    if (await error.exists()) {
-      throw FileSystemException('Windows installer startup failed: ${await error.readAsString()}', error.path);
-    }
-    if (await ready.exists()) {
-      await File(p.join(work.path, 'proceed')).writeAsString('ok', flush: true);
-      return;
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 125));
+''';
+
+/// Run synchronously from Dart, but start the actual installer independently.
+/// Redirect its output to files rather than inheriting Dart's output pipes.
+const windowsLauncherScript = r'''
+param([switch]$HandshakeOnly)
+$ErrorActionPreference = 'Stop'
+$work = $PSScriptRoot
+$entry = [IO.Path]::Combine($work, 'installer-entry.ps1')
+$ready = [IO.Path]::Combine($work, 'ready')
+$errorFile = [IO.Path]::Combine($work, 'startup-error.txt')
+try {
+  $exe = [IO.Path]::Combine($PSHOME, 'powershell.exe')
+  $arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $entry + '"'
+  if ($HandshakeOnly) { $arguments += ' -HandshakeOnly' }
+  $child = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory $work -WindowStyle Hidden -PassThru `
+    -RedirectStandardOutput ([IO.Path]::Combine($work, 'installer-stdout.txt')) `
+    -RedirectStandardError ([IO.Path]::Combine($work, 'installer-stderr.txt'))
+  $deadline = [DateTime]::UtcNow.AddSeconds(25)
+  while (![IO.File]::Exists($ready)) {
+    if ([IO.File]::Exists($errorFile)) { throw [IO.File]::ReadAllText($errorFile) }
+    if ($child.HasExited) { throw ('Installer exited before startup confirmation: ' + $child.ExitCode) }
+    if ([DateTime]::UtcNow -ge $deadline) { throw 'Installer did not confirm startup within 25 seconds.' }
+    [Threading.Thread]::Sleep(100)
   }
-  throw FileSystemException('Windows installer did not confirm startup. Retry installation without downloading again.', work.path);
+  if ($child.HasExited) { throw ('Installer stopped after startup confirmation: ' + $child.ExitCode) }
+  $child.Dispose()
+  exit 0
+} catch {
+  [Console]::Error.WriteLine($_.ToString() + [Environment]::NewLine + $_.ScriptStackTrace)
+  exit 1
 }
+''';
 
 /// Prepare while the existing app is running. Only the replacement step
 /// needs the executable and DLLs to be unlocked.

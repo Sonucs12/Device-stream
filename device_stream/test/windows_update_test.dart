@@ -5,6 +5,19 @@ import 'package:device_stream/services/windows_update.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
+// Redirected output files can remain open briefly while PowerShell exits.
+Future<void> cleanInstallerWorkspace(Directory work) async {
+  for (var attempt = 0; ; attempt++) {
+    try {
+      if (await work.exists()) await work.delete(recursive: true);
+      return;
+    } on FileSystemException {
+      if (attempt >= 30) rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+}
+
 void main() {
   test('Windows installer replaces selected files and rolls back a bad update', () async {
     final work = await Directory.systemTemp.createTemp('DeviceStream update test ');
@@ -40,7 +53,7 @@ void main() {
 
   test('detached Windows installer acknowledges startup with spaced and Unicode paths', () async {
     final work = await Directory.systemTemp.createTemp("DeviceStream user's ü update ");
-    addTearDown(() => work.delete(recursive: true));
+    addTearDown(() => cleanInstallerWorkspace(work));
     await File(p.join(work.path, 'apply.ps1')).writeAsString(windowsApplyScript);
     await File(p.join(work.path, 'plan.json')).writeAsString(jsonEncode({
       'target': work.path, 'pid': pid,
@@ -52,6 +65,17 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
     expect(await complete.exists(), isTrue);
+  }, skip: !Platform.isWindows, timeout: const Timeout(Duration(seconds: 45)));
+
+  test('Windows launcher reports a child startup failure without acknowledging it', () async {
+    final work = await Directory.systemTemp.createTemp('DeviceStream failed startup ');
+    addTearDown(() => cleanInstallerWorkspace(work));
+    await File(p.join(work.path, 'apply.ps1')).writeAsString("throw 'Startup test error'");
+    await File(p.join(work.path, 'plan.json')).writeAsString('{}');
+    await expectLater(launchWindowsInstaller(work, handshakeOnly: true),
+      throwsA(isA<FileSystemException>().having(
+        (e) => e.message, 'message', contains('Startup test error'))));
+    expect(await File(p.join(work.path, 'proceed')).exists(), isFalse);
   }, skip: !Platform.isWindows, timeout: const Timeout(Duration(seconds: 45)));
 
   test('patch requires correct base build and matching unchanged files', () async {
