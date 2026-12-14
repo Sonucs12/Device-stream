@@ -16,6 +16,8 @@ import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
 import '../widgets/setting_switch.dart';
 import '../widgets/update_card.dart';
+import 'about_screen.dart';
+import 'user_guide_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
@@ -250,6 +252,34 @@ class SettingsScreen extends StatelessWidget {
                           settings.update(value.copyWith(theme: s.first)),
                     ),
                   ],
+                ),
+              ],
+            ),
+            SectionCard(
+              icon: Icons.info_outline,
+              title: 'About & guide',
+              children: [
+                ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  leading: Icon(Icons.info_outline, color: Theme.of(context).colorScheme.primary),
+                  title: const Text('About DeviceStream'),
+                  subtitle: const Text('Purpose, developer and license'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const AboutScreen()),
+                  ),
+                ),
+                ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  leading: Icon(Icons.menu_book_outlined, color: Theme.of(context).colorScheme.primary),
+                  title: const Text('User guide'),
+                  subtitle: const Text('Connect, stream and fix common problems'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const UserGuideScreen()),
+                  ),
                 ),
               ],
             ),

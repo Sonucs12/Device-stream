@@ -1,0 +1,59 @@
+DeviceStream Personal and Noncommercial Source License, Version 1.0
+
+Copyright (c) 2026 Sonu Kumar (Sonucs12).
+All rights reserved except as expressly granted below.
+
+1. Permission
+You may inspect, download, install, run, copy, study and modify the original
+DeviceStream software and documentation for personal, educational and other
+noncommercial purposes. You may make noncommercial forks, submit issues and
+pull requests, and redistribute original or modified copies free of charge
+for these purposes, subject to this license.
+
+2. Conditions
+Keep this license, copyright notices and original author attribution with
+all copies or substantial portions. Clearly identify your modifications and
+provide a link to the original project:
+https://github.com/Sonucs12/Device-stream
+Distribute modifications of the covered software under these same terms.
+Do not claim that you created the original software, imply endorsement,
+or present an unofficial fork as the official DeviceStream application.
+
+3. Commercial restrictions
+Without separate prior written permission from the copyright holder, you
+may not sell, rent, sublicense for payment, charge for access to, or
+commercially exploit the covered software or modified versions. You may
+not use it as part of a paid product, paid service, commercial operation,
+advertising-supported offering or other activity intended for commercial
+advantage or monetary compensation. Making the software available for
+free does not remove these restrictions on commercial exploitation.
+
+4. Contributions
+By intentionally submitting a contribution for inclusion in this project,
+you agree to license that contribution under these same terms and confirm
+that you have the right to do so. You retain copyright in your contribution.
+No copyright assignment is required.
+
+5. Third-party materials
+This license applies only to original DeviceStream code, assets and
+documentation that the copyright holder is entitled to license. Third-party
+libraries, native binaries, dependencies and other separately licensed
+materials remain under their own licenses. Nothing here restricts rights
+granted under those licenses. Their notices, source-distribution and other
+obligations must be respected. No trademark rights are granted.
+
+6. Termination
+Permissions under this license terminate automatically if you violate its
+conditions. The copyright holder may reinstate them in writing. Rights
+already granted to compliant recipients are not affected.
+
+7. Disclaimer
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. TO THE MAXIMUM EXTENT PERMITTED BY LAW, THE AUTHORS AND
+COPYRIGHT HOLDERS SHALL NOT BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
+
+Commercial permission requests may be directed to the project owner via
+the GitHub repository. This is a source-available, noncommercial license,
+not an OSI-approved open-source license.

@@ -125,6 +125,10 @@ class AndroidBridge {
   static Future<void> cancelUpdateDownload(int id) =>
       _invoke('cancelUpdateDownload', id);
 
+  /// Opens a fixed DeviceStream project link in the system browser.
+  static Future<bool> openProjectLink(String page) async =>
+      await _query<bool>('openProjectLink', page) ?? false;
+
   /// Opens the official Tailscale downloads page in the system browser.
   static Future<bool> openTailscale() async =>
       await _query<bool>('openTailscale') ?? false;

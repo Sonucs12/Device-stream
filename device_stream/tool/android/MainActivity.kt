@@ -81,6 +81,7 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "openTailscale" -> result.success(openTailscale())
+                "openProjectLink" -> result.success(openProjectLink(call.arguments as String))
                 "openSettings" -> {
                     openSettings(call.arguments as String)
                     result.success(null)
@@ -342,6 +343,22 @@ class MainActivity : FlutterActivity() {
         val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         if (manager.activeNetwork == null) return false
         return onMobileData() || manager.isActiveNetworkMetered
+    }
+
+    private fun openProjectLink(page: String): Boolean {
+        val url = when (page) {
+            "profile" -> "https://github.com/Sonucs12"
+            "repository" -> "https://github.com/Sonucs12/Device-stream"
+            "issues" -> "https://github.com/Sonucs12/Device-stream/issues"
+            "releases" -> "https://github.com/Sonucs12/Device-stream/releases/latest"
+            else -> return false
+        }
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            true
+        } catch (e: Exception) {
+            false
+        }
     }
 
     private fun openTailscale(): Boolean {

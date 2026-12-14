@@ -1,0 +1,155 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../services/android_bridge.dart';
+import '../widgets/messages.dart';
+import '../widgets/page_body.dart';
+import '../widgets/section_card.dart';
+import 'user_guide_screen.dart';
+
+const _repository = 'https://github.com/Sonucs12/Device-stream';
+const _profile = 'https://github.com/Sonucs12';
+
+class AboutScreen extends StatelessWidget {
+  const AboutScreen({super.key});
+
+  Future<void> _open(BuildContext context, String page, String url) async {
+    var opened = false;
+    try {
+      if (Platform.isAndroid) {
+        opened = await AndroidBridge.openProjectLink(page);
+      } else if (Platform.isWindows) {
+        final result = await Process.run('cmd', ['/c', 'start', '', url]);
+        opened = result.exitCode == 0;
+      }
+    } catch (_) {
+      // Copy the official link if the system cannot open it.
+    }
+    if (!opened && context.mounted) {
+      await Clipboard.setData(ClipboardData(text: url));
+      if (context.mounted) showMessage(context, 'Link copied. Open it in your browser.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('About')),
+    body: PageBody(
+      title: 'DeviceStream',
+      subtitle: 'Watch and share files directly between your devices.',
+      children: [
+        SectionCard(
+          icon: Icons.info_outline,
+          title: 'About the app',
+          children: [
+            Row(
+              spacing: 12,
+              children: [
+                Image.asset('assets/logo.png', width: 48, height: 48),
+                const Expanded(child: Text('A personal file-streaming and sharing app for Android and Windows.')),
+              ],
+            ),
+            const Text('Watch videos, listen to music, view photos or download files from another device. A local Wi-Fi or hotspot connection works without internet or cloud uploads.'),
+            const Text('Streaming transfers data as you watch, without first copying the whole file. Remote VPN connections and app updates use internet data.'),
+          ],
+        ),
+        SectionCard(
+          icon: Icons.person_outline,
+          title: 'Why I created it',
+          children: [
+            const Text('I often had HD videos on my phone that I wanted to watch on my laptop. Connecting a cable, copying the file and waiting for the transfer was inconvenient, especially with large videos.'),
+            const Text('I created DeviceStream to remove those extra steps. Connect both devices, scan a QR code or pair nearby, and watch the video directly from the phone. Download only when you need a copy.'),
+            Text('Sonu Kumar', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            const Text('Creator of DeviceStream'),
+            OutlinedButton.icon(
+              onPressed: () => _open(context, 'profile', _profile),
+              icon: const Icon(Icons.open_in_new),
+              label: const Text('My GitHub'),
+            ),
+          ],
+        ),
+        const SectionCard(
+          icon: Icons.shield_outlined,
+          title: 'Security & privacy',
+          children: [
+            Text('Device-to-device connections use TLS encryption and verified certificate fingerprints. Nearby requests show a six-digit code to compare before approval.'),
+            Text('Sharing is read-only. Connected devices can view or download shared files, but cannot change or delete your originals. Remove a device or stop sharing to revoke access.'),
+            Text('Keep QR codes and pairing links private. Share only trusted files and devices. Authorized receivers can keep downloaded copies.'),
+          ],
+        ),
+        SectionCard(
+          icon: Icons.code,
+          title: 'Project & contributions',
+          children: [
+            const Text('Free for personal and noncommercial use. You can study the source, submit improvements, report issues and star the project. Selling, monetizing or claiming the original app as your own is prohibited without permission.'),
+            OutlinedButton.icon(
+              onPressed: () => _open(context, 'repository', _repository),
+              icon: const Icon(Icons.star_border),
+              label: const Text('View project / Star on GitHub'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _open(context, 'issues', '$_repository/issues'),
+              icon: const Icon(Icons.bug_report_outlined),
+              label: const Text('Report an issue'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _open(context, 'releases', '$_repository/releases/latest'),
+              icon: const Icon(Icons.download_outlined),
+              label: const Text('Latest releases'),
+            ),
+          ],
+        ),
+        SectionCard(
+          icon: Icons.description_outlined,
+          title: 'License',
+          children: [
+            const Text('DeviceStream Personal and Noncommercial Source License. Copyright © 2026 Sonu Kumar. Third-party components retain their own licenses.'),
+            OutlinedButton(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => const _ProjectLicenseScreen(),
+              )),
+              child: const Text('Read project license'),
+            ),
+            OutlinedButton(
+              onPressed: () => showLicensePage(context: context, applicationName: 'DeviceStream'),
+              child: const Text('Third-party notices'),
+            ),
+          ],
+        ),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => const UserGuideScreen(),
+          )),
+          icon: const Icon(Icons.menu_book_outlined),
+          label: const Text('Open user guide'),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ProjectLicenseScreen extends StatelessWidget {
+  const _ProjectLicenseScreen();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Project license')),
+    body: FutureBuilder<String>(
+      future: rootBundle.loadString('assets/LICENSE.txt'),
+      builder: (context, snapshot) => PageBody(
+        title: 'License',
+        subtitle: 'Personal and noncommercial use',
+        children: [
+          if (snapshot.hasData)
+            SelectableText(snapshot.data!)
+          else if (snapshot.hasError)
+            const Text('Could not read the license. See LICENSE in the GitHub repository.')
+          else
+            const Center(child: CircularProgressIndicator()),
+        ],
+      ),
+    ),
+  );
+}
