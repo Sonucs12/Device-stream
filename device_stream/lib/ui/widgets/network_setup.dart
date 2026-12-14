@@ -7,46 +7,12 @@ import '../../services/network_service.dart';
 import 'dialog_details.dart';
 import 'messages.dart';
 
-/// System-controlled Wi-Fi panel with Bluetooth and hotspot settings fallback.
+/// Open Android's own Wi-Fi panel directly. The native bridge falls back to
+/// system settings when a compact panel is not available.
 Future<bool> openPairingSettings(BuildContext context) async {
-  final page = await showModalBottomSheet<String>(
-    context: context,
-    showDragHandle: true,
-    useSafeArea: true,
-    builder: (context) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: DialogHeading(icon: Icons.wifi, title: 'Connect devices'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.wifi),
-            title: const Text('Wi-Fi'),
-            subtitle: const Text('Join the same network'),
-            onTap: () => Navigator.pop(context, 'wifi'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.wifi_tethering),
-            title: const Text('Hotspot & tethering'),
-            subtitle: const Text('Share a local network or enable Bluetooth tethering'),
-            onTap: () => Navigator.pop(context, 'tether'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.bluetooth),
-            title: const Text('Bluetooth'),
-            subtitle: const Text('Pair devices before using Bluetooth tethering'),
-            onTap: () => Navigator.pop(context, 'bluetooth'),
-          ),
-        ],
-      ),
-    ),
-  );
-  if (page == null || !context.mounted) return false;
-  final opened = await AndroidBridge.openConnectionSettings(page);
+  final opened = await AndroidBridge.openConnectionSettings('wifi');
   if (!opened && context.mounted) {
-    showMessage(context, 'Could not open connection settings.', error: true);
+    showMessage(context, 'Could not open Wi-Fi settings.', error: true);
   }
   return opened;
 }
@@ -76,6 +42,7 @@ class _NetworkRequiredDialog extends StatefulWidget {
 class _NetworkRequiredDialogState extends State<_NetworkRequiredDialog>
     with WidgetsBindingObserver {
   bool _checking = false;
+  bool _openingSettings = false;
 
   @override
   void initState() {
@@ -85,7 +52,7 @@ class _NetworkRequiredDialogState extends State<_NetworkRequiredDialog>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _check();
+    if (state == AppLifecycleState.resumed && !_openingSettings) _check();
   }
 
   Future<void> _check() async {
@@ -107,8 +74,14 @@ class _NetworkRequiredDialogState extends State<_NetworkRequiredDialog>
   }
 
   Future<void> _settings() async {
-    final returned = await openPairingSettings(context);
-    if (returned && mounted) await _check();
+    if (_openingSettings || _checking) return;
+    setState(() => _openingSettings = true);
+    try {
+      final returned = await openPairingSettings(context);
+      if (returned && mounted) await _check();
+    } finally {
+      if (mounted) setState(() => _openingSettings = false);
+    }
   }
 
   @override
@@ -125,9 +98,10 @@ class _NetworkRequiredDialogState extends State<_NetworkRequiredDialog>
         : 'Connect both devices to the same Wi-Fi, hotspot or Bluetooth tethering.'),
     actions: [
       TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-      if (Platform.isAndroid)
-        TextButton(onPressed: _checking ? null : _settings, child: const Text('Connection settings')),
-      FilledButton(onPressed: _checking ? null : _check, child: const Text('Retry')),
+      FilledButton(
+        onPressed: _checking || _openingSettings ? null : (Platform.isAndroid ? _settings : _check),
+        child: Text(Platform.isAndroid ? 'Connect' : 'Retry'),
+      ),
     ],
   );
 }

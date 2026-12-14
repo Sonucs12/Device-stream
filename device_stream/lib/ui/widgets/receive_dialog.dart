@@ -44,17 +44,18 @@ class _ReceiveDialogState extends State<ReceiveDialog>
   String? _error;
   bool _noNetwork = false;
   bool _starting = false;
+  bool _openingSettings = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _start(waitForNetwork: true);
+    _start();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _receiver == null && _noNetwork) {
+    if (state == AppLifecycleState.resumed && !_openingSettings && _receiver == null && _noNetwork) {
       _start(waitForNetwork: true);
     }
   }
@@ -77,7 +78,7 @@ class _ReceiveDialogState extends State<ReceiveDialog>
       if (addresses.isEmpty) {
         setState(() {
           _noNetwork = true;
-          _error = 'Connect both devices to the same Wi-Fi, hotspot or Bluetooth tethering.';
+          _error = 'Connect both devices to the same Wi-Fi network or hotspot.';
         });
         return;
       }
@@ -110,9 +111,15 @@ class _ReceiveDialogState extends State<ReceiveDialog>
   }
 
   Future<void> _connectionSettings() async {
-    final returned = await openPairingSettings(context);
-    if (returned && mounted && _receiver == null) {
-      await _start(waitForNetwork: true);
+    if (_openingSettings || _starting) return;
+    setState(() => _openingSettings = true);
+    try {
+      final returned = await openPairingSettings(context);
+      if (returned && mounted && _receiver == null) {
+        await _start(waitForNetwork: true);
+      }
+    } finally {
+      if (mounted) setState(() => _openingSettings = false);
     }
   }
 
@@ -177,8 +184,8 @@ class _ReceiveDialogState extends State<ReceiveDialog>
         if (error != null)
           if (_noNetwork && Platform.isAndroid)
             FilledButton(
-              onPressed: _connectionSettings,
-              child: const Text('Connection settings'),
+              onPressed: _openingSettings ? null : _connectionSettings,
+              child: const Text('Wi-Fi settings'),
             )
           else
             FilledButton(
