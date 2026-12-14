@@ -76,6 +76,25 @@ class AndroidBridge {
 
   static Future<void> setVolume(double value) => _invoke('setVolume', value);
 
+  /// Returns the id of a download by Android's download manager.
+  static Future<int?> startUpdateDownload(
+    String url,
+    String name, {
+    required bool mobileData,
+  }) =>
+      _query<int>('startUpdateDownload', {
+        'url': url,
+        'name': name,
+        'mobileData': mobileData,
+      });
+
+  /// Its "state", bytes "received" and "total", and saved "path".
+  static Future<Map<Object?, Object?>?> updateDownload(int id) =>
+      _query<Map<Object?, Object?>>('updateDownload', id);
+
+  static Future<void> cancelUpdateDownload(int id) =>
+      _invoke('cancelUpdateDownload', id);
+
   /// [page] is "bluetooth" or "tether".
   static Future<void> openSettings(String page) =>
       _invoke('openSettings', page);

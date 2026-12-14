@@ -1,5 +1,6 @@
 package com.example.device_stream
 
+import android.app.DownloadManager
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -96,6 +97,19 @@ class MainActivity : FlutterActivity() {
                     audio().setStreamVolume(AudioManager.STREAM_MUSIC, index, 0)
                     result.success(null)
                 }
+                "startUpdateDownload" -> result.success(
+                    startUpdateDownload(
+                        call.argument<String>("url")!!,
+                        call.argument<String>("name")!!,
+                        call.argument<Boolean>("mobileData") ?: false,
+                    ),
+                )
+                "updateDownload" ->
+                    result.success(updateDownload((call.arguments as Number).toLong()))
+                "cancelUpdateDownload" -> {
+                    downloads().remove((call.arguments as Number).toLong())
+                    result.success(null)
+                }
                 "installApk" -> installApk(call.arguments as String, result)
                 else -> result.notImplemented()
             }
@@ -130,6 +144,44 @@ class MainActivity : FlutterActivity() {
             true
         } catch (e: ActivityNotFoundException) {
             false
+        }
+    }
+
+    private fun downloads() = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+
+    private fun startUpdateDownload(url: String, name: String, mobileData: Boolean): Long {
+        // Drop earlier attempts. An app only sees its own downloads.
+        downloads().query(DownloadManager.Query()).use { cursor ->
+            val column = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
+            while (cursor.moveToNext()) downloads().remove(cursor.getLong(column))
+        }
+        File(getExternalFilesDir(null), name).delete()
+        val request = DownloadManager.Request(Uri.parse(url))
+            .setTitle("DeviceStream update")
+            .setDestinationInExternalFilesDir(this, null, name)
+        if (!mobileData) request.setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)
+        return downloads().enqueue(request)
+    }
+
+    private fun updateDownload(id: Long): Map<String, Any?> {
+        downloads().query(DownloadManager.Query().setFilterById(id)).use { cursor ->
+            if (!cursor.moveToFirst()) return mapOf("state" to "failed")
+            fun number(column: String) = cursor.getLong(cursor.getColumnIndexOrThrow(column))
+            val state = when (number(DownloadManager.COLUMN_STATUS).toInt()) {
+                DownloadManager.STATUS_SUCCESSFUL -> "done"
+                DownloadManager.STATUS_FAILED -> "failed"
+                DownloadManager.STATUS_PAUSED -> "paused"
+                else -> "running"
+            }
+            val saved = cursor.getString(
+                cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI),
+            )
+            return mapOf(
+                "state" to state,
+                "received" to number(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR),
+                "total" to number(DownloadManager.COLUMN_TOTAL_SIZE_BYTES),
+                "path" to saved?.let { Uri.parse(it).path },
+            )
         }
     }
 

@@ -41,7 +41,7 @@ jobs:
       - name: Build the APK
         run: |
           for attempt in 1 2 3; do
-            flutter build apk --release --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} && exit 0
+            flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} && exit 0
             echo "::warning::Build attempt $attempt failed."
             if [ "$attempt" -lt 3 ]; then sleep 120; fi
           done
@@ -64,14 +64,15 @@ jobs:
             exit 1
           fi
           signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          "$signer" sign --ks "$RUNNER_TEMP/key.p12" --ks-type pkcs12 \
-            --ks-pass env:PASSWORD --key-pass env:PASSWORD \
-            build/app/outputs/flutter-apk/app-release.apk
+          for apk in build/app/outputs/flutter-apk/app-*-release.apk; do
+            "$signer" sign --ks "$RUNNER_TEMP/key.p12" --ks-type pkcs12 \
+              --ks-pass env:PASSWORD --key-pass env:PASSWORD "$apk"
+          done
           echo "signed=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: DeviceStream-Android
-          path: device_stream/build/app/outputs/flutter-apk/app-release.apk
+          path: device_stream/build/app/outputs/flutter-apk/app-*-release.apk
 
   windows:
     runs-on: windows-latest
@@ -117,8 +118,10 @@ jobs:
           (cd windows && zip -qr ../DeviceStream-Windows.zip .)
           files=(DeviceStream-Windows.zip)
           if [ "$SIGNED" = "true" ]; then
-            cp android/app-release.apk DeviceStream.apk
-            files+=(DeviceStream.apk)
+            # Almost every phone is arm64; armv7 is for old or small ones.
+            cp android/app-arm64-v8a-release.apk DeviceStream.apk
+            cp android/app-armeabi-v7a-release.apk DeviceStream-armv7.apk
+            files+=(DeviceStream.apk DeviceStream-armv7.apk)
           fi
           gh release create "build-${{ github.run_number }}" "${files[@]}" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \

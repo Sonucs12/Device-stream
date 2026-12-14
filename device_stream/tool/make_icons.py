@@ -1,63 +1,61 @@
-"""Draws the DeviceStream icon and every size of it.
+"""Draws every size of the DeviceStream icon from its design: two screens with
+a play button, in violet on deep navy.
 
-A white play button with two signal arcs on teal to blue. Run
-`python3 tool/make_icons.py` after changing the design; it needs playwright and
-Pillow. The results are committed, so builds do not run this.
+Run `python3 tool/make_icons.py` after changing the design; it needs playwright
+and Pillow. The results are committed, so builds do not run this.
 """
 import base64
 import io
-import math
 import pathlib
 
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
 ASSETS = pathlib.Path('tool/assets')
-CENTRE = 512
-COLOURS = ('#00897b', '#1558a0')
+DARK = '#17132b'
+PLAY = 'M101 84 Q96 81 96 87 V115 Q96 121 101 118 L127 104 Q132 101 127 98Z'
+GRADIENT = (
+    '<linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
+    '<stop offset="0%" stop-color="#b39bff"/>'
+    '<stop offset="100%" stop-color="#6954ee"/></linearGradient>'
+)
+SCREENS = (
+    f'<defs>{GRADIENT}</defs>'
+    '<rect x="29" y="46" width="80" height="71" rx="15" fill="none" '
+    'stroke="url(#g)" stroke-width="7"/>'
+    f'<rect x="71" y="65" width="80" height="71" rx="15" fill="{DARK}" '
+    'stroke="url(#g)" stroke-width="7"/>'
+    f'<path d="{PLAY}" fill="url(#g)"/>'
+    '<path d="M44 64 H74 M44 76 H61" stroke="#b39bff" stroke-width="5" '
+    'stroke-linecap="round"/>'
+)
 
 
-def pattern():
-    """The white play button and its two signal arcs."""
-    shapes = ['<path d="M266,307 L266,717 L594,512 Z" fill="#fff"/>']
-    for radius in (146, 269):
-        x = 531 + radius * math.cos(math.radians(50))
-        y = radius * math.sin(math.radians(50))
-        shapes.append(
-            f'<path d="M{x:.1f},{CENTRE - y:.1f} A{radius},{radius} 0 0 1 '
-            f'{x:.1f},{CENTRE + y:.1f}" fill="none" stroke="#fff" '
-            'stroke-width="56"/>'
-        )
-    return ''.join(shapes)
-
-
-def background(radius):
+def svg(body, box='0 0 180 180'):
     return (
-        '<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">'
-        f'<stop offset="0" stop-color="{COLOURS[0]}"/>'
-        f'<stop offset="1" stop-color="{COLOURS[1]}"/></linearGradient></defs>'
-        f'<rect width="1024" height="1024" rx="{radius}" fill="url(#bg)"/>'
-    )
-
-
-def svg(body, box='0 0 1024 1024'):
-    return (
-        '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" '
+        '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" '
         f'viewBox="{box}">{body}</svg>'
     )
 
 
-def scaled(body, factor):
-    shift = CENTRE * (1 - factor)
-    return f'<g transform="translate({shift},{shift}) scale({factor})">{body}</g>'
-
-
-LOGO = svg(background(224) + pattern())
-BACKGROUND = svg(background(0))
+LOGO = svg(f'<rect x="5" y="5" width="170" height="170" rx="42" fill="{DARK}"/>{SCREENS}')
+BACKGROUND = svg(f'<rect width="180" height="180" fill="{DARK}"/>')
 # Android may cut the outer third of this layer into any shape.
-FOREGROUND = svg(scaled(pattern(), 0.8))
-# The status bar shows only the white shape, so it fills the picture.
-STATUS = svg(pattern(), box='252 217 590 590')
+FOREGROUND = svg(
+    f'<g transform="translate(90 90) scale(0.68) translate(-90 -91)">{SCREENS}</g>'
+)
+# The status bar shows one colour at a tiny size: thicker lines, no text lines,
+# and the back screen is cut away where the front one covers it.
+STATUS = svg(
+    '<mask id="m"><rect width="180" height="180" fill="#fff"/>'
+    '<rect x="64" y="58" width="94" height="85" rx="20" fill="#000"/></mask>'
+    '<rect x="29" y="46" width="80" height="71" rx="15" fill="none" '
+    'stroke="#fff" stroke-width="10" mask="url(#m)"/>'
+    '<rect x="71" y="65" width="80" height="71" rx="15" fill="none" '
+    'stroke="#fff" stroke-width="10"/>'
+    f'<path d="{PLAY}" fill="#fff"/>',
+    box='17 18 146 146',
+)
 
 ADAPTIVE = '''<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">

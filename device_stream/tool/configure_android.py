@@ -52,9 +52,22 @@ shutil.copytree(
     dirs_exist_ok=True,
 )
 
+PACKAGING = '''
+// Compresses the native libraries, for a much smaller download.
+android {
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+}
+'''
+
 gradle = pathlib.Path('android/app/build.gradle.kts')
 text = gradle.read_text(encoding='utf-8')
 text, count = re.subn(r'compileSdk\s*=\s*[\w.]+', 'compileSdk = 37', text)
 if count != 1:
     raise SystemExit('Could not set compileSdk in build.gradle.kts')
 gradle.write_text(text, encoding='utf-8')
+if 'useLegacyPackaging' not in gradle.read_text():
+    gradle.write_text(gradle.read_text() + PACKAGING)

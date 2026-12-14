@@ -52,10 +52,14 @@ class UpdateController extends ChangeNotifier {
     progress = 0;
     _set(UpdateStatus.downloading);
     try {
-      final file = await downloadUpdate(next, (value) {
-        progress = value;
-        notifyListeners();
-      });
+      final file = await downloadUpdate(
+        next,
+        (value) {
+          progress = value;
+          notifyListeners();
+        },
+        mobileData: _settings.value.mobileData,
+      );
       if (defaultTargetPlatform == TargetPlatform.android) {
         final started = await AndroidBridge.installApk(file.path);
         _set(
