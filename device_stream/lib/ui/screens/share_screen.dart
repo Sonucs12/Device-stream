@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../controllers/host_controller.dart';
+import '../../services/storage_service.dart';
 import '../scan_receiver.dart';
 import '../widgets/action_buttons.dart';
 import '../widgets/busy_button.dart';
@@ -136,6 +137,15 @@ class ShareScreen extends StatelessWidget {
                 onPressed: host.busy
                     ? null
                     : () => host.start(FilePicker.getDirectoryPath),
+              ),
+              BusyButton(
+                kind: ButtonKind.outlined,
+                label: 'Choose files',
+                busyLabel: 'Starting…',
+                icon: Icons.insert_drive_file_outlined,
+                onPressed: host.busy
+                    ? null
+                    : () => host.startFiles(() => pickFilesToSend(FileType.any)),
               ),
               // Android's folder picker does not allow the storage root.
               if (Platform.isAndroid)

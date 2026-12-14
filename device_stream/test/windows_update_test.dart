@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:device_stream/services/windows_update.dart';
@@ -5,6 +6,37 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
+  test('Windows installer replaces selected files and rolls back a bad update', () async {
+    final work = await Directory.systemTemp.createTemp('DeviceStream update test ');
+    addTearDown(() => work.delete(recursive: true));
+    final target = await Directory(p.join(work.path, 'installed app')).create();
+    final stage = await Directory(p.join(work.path, 'stage')).create();
+    final installed = await File(p.join(target.path, 'app.dll')).writeAsString('old');
+    final staged = await File(p.join(stage.path, 'app.dll')).writeAsString('new');
+    final untouched = await File(p.join(target.path, 'unchanged.dll')).writeAsString('keep');
+    final script = await File(p.join(work.path, 'apply.ps1')).writeAsString(windowsApplyScript);
+    final plan = File(p.join(work.path, 'plan.json'));
+    final hash = (await sha256.bind(staged.openRead()).first).toString();
+    Future<ProcessResult> apply(String expected) async {
+      await plan.writeAsString(jsonEncode({
+        'target': target.path, 'stage': stage.path,
+        'changed': ['app.dll'], 'removed': <String>[],
+        'hashes': {'app.dll': expected},
+      }));
+      return Process.run('powershell.exe', ['-NoProfile', '-NonInteractive',
+        '-ExecutionPolicy', 'Bypass', '-File', script.path, plan.path, '-TestOnly']);
+    }
+    final good = await apply(hash);
+    expect(good.exitCode, 0, reason: '${good.stdout}\n${good.stderr}');
+    expect(await installed.readAsString(), 'new');
+    expect(await untouched.readAsString(), 'keep');
+    await staged.writeAsString('broken');
+    final bad = await apply(hash);
+    expect(bad.exitCode, 1);
+    expect(await installed.readAsString(), 'new');
+    expect(await untouched.readAsString(), 'keep');
+  }, skip: !Platform.isWindows);
+
   test('patch requires correct base build and matching unchanged files', () async {
     final target = await Directory.systemTemp.createTemp('windows_patch_test');
     addTearDown(() => target.delete(recursive: true));

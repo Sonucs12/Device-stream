@@ -62,14 +62,12 @@ Future<void> ensureWindowsDesktopShortcut() async {
 \$desktop = [Environment]::GetFolderPath('DesktopDirectory')
 if (\$desktop -and (Test-Path -LiteralPath \$desktop)) {
   \$link = Join-Path \$desktop 'DeviceStream.lnk'
-  if (!(Test-Path -LiteralPath \$link)) {
-    \$shell = New-Object -ComObject WScript.Shell
-    \$shortcut = \$shell.CreateShortcut(\$link)
-    \$shortcut.TargetPath = ${_quote(Platform.resolvedExecutable)}
-    \$shortcut.WorkingDirectory = ${_quote(File(Platform.resolvedExecutable).parent.path)}
-    \$shortcut.IconLocation = ${_quote('${Platform.resolvedExecutable},0')}
-    \$shortcut.Save()
-  }
+  \$shell = New-Object -ComObject WScript.Shell
+  \$shortcut = \$shell.CreateShortcut(\$link)
+  \$shortcut.TargetPath = ${_quote(Platform.resolvedExecutable)}
+  \$shortcut.WorkingDirectory = ${_quote(File(Platform.resolvedExecutable).parent.path)}
+  \$shortcut.IconLocation = ${_quote('${Platform.resolvedExecutable},0')}
+  \$shortcut.Save()
 }
 ''']);
   } catch (_) {
@@ -132,12 +130,18 @@ Future<void> installWindowsUpdate(File zip, {required int build, required bool p
       'pid': pid, 'changed': changed, 'removed': removed, 'hashes': files,
     }));
     final script = File(p.join(work.path, 'apply.ps1'));
-    await script.writeAsString(_applyScript);
+    await script.writeAsString(windowsApplyScript);
+    final ready = File(p.join(work.path, 'ready'));
     await Process.start('powershell.exe', [
       '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
       '-File', script.path, plan.path,
     ], mode: ProcessStartMode.detached);
-    exit(0);
+    // Wait until the installer has loaded the plan before closing the app.
+    for (var i = 0; i < 80; i++) {
+      if (await ready.exists()) exit(0);
+      await Future<void>.delayed(const Duration(milliseconds: 125));
+    }
+    throw const FileSystemException('Windows installer did not start. Try again.');
   } catch (_) {
     try { await work.delete(recursive: true); } catch (_) {}
     rethrow;
@@ -145,20 +149,32 @@ Future<void> installWindowsUpdate(File zip, {required int build, required bool p
 }
 
 /// Backup only known application files. Never clear the installation folder.
-const _applyScript = r'''
-param([string]$planPath)
+const windowsApplyScript = r'''
+param([string]$planPath, [switch]$TestOnly)
 $ErrorActionPreference = 'Stop'
-$plan = Get-Content -LiteralPath $planPath -Raw | ConvertFrom-Json
 $work = Split-Path -Parent $planPath
 $backup = Join-Path $work 'backup'
 $log = Join-Path $work 'update.log'
+if (!$TestOnly -and $env:LOCALAPPDATA) {
+  $logDir = Join-Path $env:LOCALAPPDATA 'DeviceStream'
+  New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+  $log = Join-Path $logDir 'update.log'
+}
+$plan = Get-Content -LiteralPath $planPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $applied = New-Object System.Collections.Generic.List[object]
 function Write-Log([string]$message) {
   Add-Content -LiteralPath $log -Value $message
 }
 try {
-  $running = Get-Process -Id $plan.pid -ErrorAction SilentlyContinue
-  if ($running) { $running | Wait-Process -Timeout 30 }
+  if (!$TestOnly) {
+    Write-Log ('Installing into ' + $plan.target)
+    New-Item -ItemType File -Path (Join-Path $work 'ready') -Force | Out-Null
+    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    while (Get-Process -Id $plan.pid -ErrorAction SilentlyContinue) {
+      if ([DateTime]::UtcNow -ge $deadline) { throw 'The original app is still running.' }
+      Start-Sleep -Milliseconds 200
+    }
+  }
   # A second instance also keeps DLLs locked. Fail rather than killing it.
   foreach ($name in @($plan.changed) + @($plan.removed)) {
     $dest = Join-Path $plan.target $name
@@ -181,7 +197,11 @@ try {
     if ($actual -ne $entry.Value) { throw "Verification failed: $($entry.Name)" }
   }
   Write-Log 'Update verified.'
-  Start-Process -FilePath $plan.executable -WorkingDirectory $plan.target -ErrorAction Stop
+  if (!$TestOnly) {
+    $updated = Start-Process -FilePath $plan.executable -WorkingDirectory $plan.target -PassThru -ErrorAction Stop
+    Start-Sleep -Seconds 2
+    if ($updated.HasExited) { throw 'The updated app could not stay open.' }
+  }
 } catch {
   Write-Log $_.Exception.Message
   for ($i = $applied.Count - 1; $i -ge 0; $i--) {
@@ -194,12 +214,15 @@ try {
       }
     } catch { Write-Log "Rollback: $($_.Exception.Message)" }
   }
-  Add-Type -AssemblyName System.Windows.Forms
-  [void][System.Windows.Forms.MessageBox]::Show(
-    "DeviceStream could not install the update. Close any other DeviceStream windows and try again. Details: $log",
-    'DeviceStream update failed')
+  if (!$TestOnly) {
+    Add-Type -AssemblyName System.Windows.Forms
+    [void][System.Windows.Forms.MessageBox]::Show(
+      "DeviceStream could not install the update. Details: $log",
+      'DeviceStream update failed')
+  }
   exit 1
 }
+if ($TestOnly) { exit 0 }
 try {
   # Refresh the shortcut only after a verified installation.
   $desktop = [Environment]::GetFolderPath('DesktopDirectory')
