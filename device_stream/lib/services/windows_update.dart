@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -101,15 +102,35 @@ Future<void> launchWindowsInstaller(Directory work, {bool handshakeOnly = false}
   final ready = File(p.join(work.path, 'ready'));
   await launcher.writeAsString(windowsLauncherScript);
   await entry.writeAsString(windowsInstallerEntryScript);
-  final result = await _powerShell([
+  // Process.run waits for the output streams to reach EOF. A Windows child
+  // can inherit a pipe handle, causing a circular wait: the installer waits
+  // for proceed, while the parent waits for a pipe that stays open.
+  final process = await Process.start(_windowsPowerShell, [
+    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
     '-File', launcher.path,
     if (handshakeOnly) '-HandshakeOnly',
-  ]);
-  if (result.exitCode != 0 || !await ready.exists()) {
-    final diagnostics = <String>[
-      result.stderr.toString().trim(),
-      result.stdout.toString().trim(),
-    ];
+  ], workingDirectory: work.path);
+  final stdout = StringBuffer();
+  final stderr = StringBuffer();
+  final out = process.stdout.transform(systemEncoding.decoder).listen(stdout.write);
+  final err = process.stderr.transform(systemEncoding.decoder).listen(stderr.write);
+  int? exitCode;
+  unawaited(process.exitCode.then((code) { exitCode = code; }));
+  final launcherReady = File(p.join(work.path, 'launcher-ready'));
+  final startupError = File(p.join(work.path, 'startup-error.txt'));
+  try {
+    final timeout = Stopwatch()..start();
+    while (timeout.elapsed < const Duration(seconds: 30)) {
+      if (await startupError.exists() || (exitCode != null && exitCode != 0)) break;
+      if (await launcherReady.exists() && await ready.exists()) {
+        // The child has loaded the plan and the launcher confirmed it is alive.
+        await File(p.join(work.path, 'proceed')).writeAsString('ok', flush: true);
+        return;
+      }
+      if (exitCode == 0 && !await launcherReady.exists()) break;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    final diagnostics = <String>[stderr.toString().trim(), stdout.toString().trim()];
     for (final name in ['startup-error.txt', 'installer-stderr.txt', 'installer-stdout.txt', 'update.log']) {
       final file = File(p.join(work.path, name));
       try {
@@ -118,17 +139,19 @@ Future<void> launchWindowsInstaller(Directory work, {bool handshakeOnly = false}
           if (details.isNotEmpty) diagnostics.add('$name: $details');
         }
       } on FileSystemException {
-        // The launcher result is still available if a diagnostic is locked.
+        // Diagnostic file may still be in use.
       }
     }
     final detail = diagnostics.where((s) => s.isNotEmpty).join('\n');
     throw FileSystemException(
-      'Windows installer startup failed (exit ${result.exitCode}). ${detail.isEmpty ? 'No startup confirmation.' : detail}',
+      'Windows installer startup failed. ${detail.isEmpty ? 'No startup confirmation.' : detail}',
       work.path,
     );
+  } finally {
+    // Do not wait for pipe EOF; the independent installer may still be alive.
+    unawaited(out.cancel());
+    unawaited(err.cancel());
   }
-  // The installer cannot replace any files until this acknowledgement exists.
-  await File(p.join(work.path, 'proceed')).writeAsString('ok', flush: true);
 }
 
 /// The independent child reports script failures, even before the apply
@@ -172,6 +195,7 @@ try {
     [Threading.Thread]::Sleep(100)
   }
   if ($child.HasExited) { throw ('Installer stopped after startup confirmation: ' + $child.ExitCode) }
+  [IO.File]::WriteAllText([IO.Path]::Combine($work, 'launcher-ready'), 'ready')
   $child.Dispose()
   exit 0
 } catch {
