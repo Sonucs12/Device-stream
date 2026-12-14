@@ -46,9 +46,7 @@ class _ConnectedDevicesState extends State<ConnectedDevices> {
       valueListenable: widget.host.devices,
       builder: (context, devices, _) => SectionCard(
         icon: Icons.devices,
-        title: 'Connected devices '
-            '(${devices.where((d) => d.isActive).length} of '
-            '${widget.host.settings.value.maxDevices})',
+        title: 'Connected devices (${devices.where((d) => d.isActive).length})',
         children: [
           if (devices.isEmpty) const Text('Waiting for a device to connect.'),
           for (final device in devices) _tile(device),
@@ -78,14 +76,7 @@ class _ConnectedDevicesState extends State<ConnectedDevices> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       title: Text(device.name),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 4,
-        children: [
-          Text(state),
-          Text('Shared: ${widget.host.deviceSharedItems(device).join(', ')}', maxLines: 2, overflow: TextOverflow.ellipsis),
-        ],
-      ),
+      subtitle: Text(state),
       onTap: () => _permissions(device),
       trailing: TextButton(
         onPressed: () => widget.host.remove(device),
@@ -163,10 +154,7 @@ Future<void> _showDownloadSettings(BuildContext context, HostController host,
               const Divider(),
               Text('Shared files', style: Theme.of(context).textTheme.titleMedium),
               for (final item in host.deviceSharedItems(device))
-                Row(spacing: 8, children: [
-                  const Icon(Icons.insert_drive_file_outlined, size: 18),
-                  Expanded(child: Text(item)),
-                ]),
+                Text(item),
               TransferActionGrid(minColumnWidth: 220, children: [
               BusyButton(
                 kind: ButtonKind.outlined,
