@@ -88,7 +88,7 @@ class UpdateCard extends StatelessWidget {
                   ? 'This is a local build.'
                   : next == null
                       ? 'Build $appBuild${current ? ' · Up to date' : ' installed'}'
-                      : 'Build $appBuild → ${next.build} (${formatBytes(total)})',
+                      : '${downloading ? 'Downloading' : 'Latest'} build ${next.build} (${formatBytes(total)})',
             ),
 
             if (downloaded && !downloading)
@@ -97,8 +97,8 @@ class UpdateCard extends StatelessWidget {
             if (downloading) ...[
               LinearProgressIndicator(value: preparing ? null : total > 0 ? fraction : null),
               Text(preparing
-                  ? '${formatBytes(received)} / ${formatBytes(total)} · Preparing update…'
-                  : '${formatBytes(received)} / ${formatBytes(total)} · ${(fraction * 100).floor()}%'),
+                  ? '${formatBytes(received)} of ${formatBytes(total)} · Preparing update…'
+                  : '${formatBytes(received)} of ${formatBytes(total)} · ${(fraction * 100).floor()}%'),
             ],
             ActionButtons(
               children: [
