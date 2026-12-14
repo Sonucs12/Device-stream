@@ -68,6 +68,21 @@ void main() {
     expect(controller.status, UpdateStatus.readyToInstall);
   });
 
+  test('system cancellation and blocking preserve the verified APK', () async {
+    allowed = true;
+    await controller.install(confirmMobileData: consent);
+    controller.onInstallerStatus('pending');
+    expect(controller.message, contains('Play Protect'));
+    controller.onInstallerStatus('cancelled');
+    expect(controller.hasDownloadedUpdate, isTrue);
+    expect(controller.message, contains('cancelled'));
+    controller.onInstallerStatus('blocked');
+    expect(controller.message, contains('blocked'));
+    await controller.install(confirmMobileData: consent);
+    expect(downloads, 1);
+    expect(installs, 2);
+  });
+
   test('verified cache skips mobile-data confirmation and download', () async {
     cached = true;
     allowed = true;

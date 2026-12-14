@@ -22,9 +22,10 @@ ThemeData appTheme(Brightness brightness) {
   return ThemeData(
     colorScheme: colors,
     dialogTheme: DialogThemeData(
-      titleTextStyle: typography.headlineSmall?.copyWith(
+      titleTextStyle: typography.titleMedium?.copyWith(
         color: colors.onSurface,
         fontWeight: FontWeight.w700,
+        height: 1.3,
       ),
       contentTextStyle: typography.bodyMedium?.copyWith(
         color: colors.onSurfaceVariant,

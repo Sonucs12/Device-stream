@@ -8,6 +8,16 @@ class AndroidBridge {
   AndroidBridge._();
 
   static const _channel = MethodChannel('devicestream/android');
+  static const _installerChannel = MethodChannel('devicestream/install_status');
+
+  static void onInstallerStatus(void Function(String)? handler) {
+    if (!Platform.isAndroid) return;
+    _installerChannel.setMethodCallHandler(handler == null ? null : (call) async {
+      if (call.method == 'status' && call.arguments is String) {
+        handler(call.arguments as String);
+      }
+    });
+  }
 
   /// Called when "Stop sharing" is pressed in the notification.
   static void onStopRequested(Future<void> Function() handler) {

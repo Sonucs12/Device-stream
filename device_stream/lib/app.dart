@@ -59,6 +59,7 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> {
     super.initState();
     _host.addListener(_applyService);
     _transfers.addListener(_applyService);
+    AndroidBridge.onInstallerStatus(_updates.onInstallerStatus);
     _updates.check(quiet: true);
     _settings.load().then((_) => _applyRouting());
     _settings.addListener(_applyRouting);
@@ -80,6 +81,7 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> {
     AndroidBridge.stopService();
     _host.dispose();
     _transfers.dispose();
+    AndroidBridge.onInstallerStatus(null);
     _updates.dispose();
     _connections.dispose();
     _settings.dispose();

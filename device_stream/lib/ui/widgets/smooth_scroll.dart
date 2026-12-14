@@ -18,7 +18,9 @@ class AppScrollBehavior extends MaterialScrollBehavior {
 
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) =>
-      const BouncingScrollPhysics(parent: RangeMaintainingScrollPhysics());
+      const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(parent: RangeMaintainingScrollPhysics()),
+      );
 
   @override
   Widget buildOverscrollIndicator(

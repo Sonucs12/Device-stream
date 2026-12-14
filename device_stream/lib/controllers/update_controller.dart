@@ -39,6 +39,7 @@ class UpdateController extends ChangeNotifier {
   final Future<File?> Function(UpdateInfo) _cacheLookup;
   final Future<bool> Function(String) _installApk;
   final bool _isAndroid;
+  int _installerEventVersion = 0;
   File? _downloadedFile;
   UpdateInfo? _downloadedUpdate;
 
@@ -134,11 +135,13 @@ class UpdateController extends ChangeNotifier {
       progress = 1;
       _set(UpdateStatus.installing);
       if (_isAndroid) {
+        final eventVersion = _installerEventVersion;
         final started = await _installApk(file.path);
+        if (eventVersion != _installerEventVersion) return;
         _set(
           started ? UpdateStatus.readyToInstall : UpdateStatus.permissionRequired,
           started
-              ? 'Confirm the installation on screen.'
+              ? 'Follow Android’s installation prompts. Play Protect may scan the app first.'
               : 'Enable Allow from this source, return here, then tap Install update.',
         );
       } else {
@@ -146,6 +149,38 @@ class UpdateController extends ChangeNotifier {
       }
     } catch (e) {
       _set(UpdateStatus.failed, 'Update failed: $e');
+    }
+  }
+
+  /// Reports the system installer result without downloading the APK again.
+  void onInstallerStatus(String event) {
+    if (!_isAndroid || !hasDownloadedUpdate ||
+        (status != UpdateStatus.installing &&
+         status != UpdateStatus.readyToInstall)) return;
+    switch (event) {
+      case 'pending':
+        _installerEventVersion++;
+        _set(UpdateStatus.readyToInstall,
+            'Follow Android’s installation prompts. Play Protect may scan the app first.');
+      case 'cancelled':
+        _installerEventVersion++;
+        _set(UpdateStatus.readyToInstall,
+            'Installation cancelled. Tap Install update to try again.');
+      case 'blocked':
+        _installerEventVersion++;
+        _set(UpdateStatus.readyToInstall,
+            'Android blocked the installation. Review the security message before proceeding.');
+      case 'failed':
+        _installerEventVersion++;
+        _set(UpdateStatus.readyToInstall,
+            'Android could not install this update. Review the error and try again.');
+      case 'success':
+        _installerEventVersion++;
+        _set(UpdateStatus.current, 'Update installed.');
+        update = null;
+        _downloadedFile = null;
+        _downloadedUpdate = null;
+        notifyListeners();
     }
   }
 

@@ -27,11 +27,13 @@ import kotlin.math.roundToInt
 
 class MainActivity : FlutterActivity() {
     private val PICK_FILES = 41
+    private var installerChannel: MethodChannel? = null
 
     private var wifiCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        installerChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "devicestream/install_status")
         val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "devicestream/android",
@@ -385,7 +387,24 @@ class MainActivity : FlutterActivity() {
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             @Suppress("DEPRECATION")
             val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-            if (confirm != null) startActivity(confirm)
+            if (confirm != null) {
+                try {
+                    installerChannel?.invokeMethod("status", "pending")
+                    startActivity(confirm)
+                } catch (e: Exception) {
+                    installerChannel?.invokeMethod("status", "failed")
+                }
+            } else {
+                installerChannel?.invokeMethod("status", "failed")
+            }
+        } else {
+            val event = when (status) {
+                PackageInstaller.STATUS_SUCCESS -> "success"
+                PackageInstaller.STATUS_FAILURE_ABORTED -> "cancelled"
+                PackageInstaller.STATUS_FAILURE_BLOCKED -> "blocked"
+                else -> "failed"
+            }
+            installerChannel?.invokeMethod("status", event)
         }
     }
 
@@ -426,6 +445,7 @@ class MainActivity : FlutterActivity() {
         preferWifi(false)
         // The server lives in this activity, so the notification must go too.
         stopService(Intent(this, SharingService::class.java))
+        installerChannel = null
         SharingService.onStopRequested = null
         super.onDestroy()
     }

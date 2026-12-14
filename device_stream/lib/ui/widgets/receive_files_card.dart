@@ -105,14 +105,13 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> {
         final device = await showDialog<NearbyDevice>(
           context: context,
           builder: (dialogContext) => AlertDialog(
+            scrollable: true,
             title: const DialogHeading(icon: LucideIcons.radar, title: 'Nearby devices'),
             content: SizedBox(
               width: 320,
-              child: SingleChildScrollView(
-                child: NearbyList(
-                  connections: widget.connections,
-                  onSelected: (device) => Navigator.pop(dialogContext, device),
-                ),
+              child: NearbyList(
+                connections: widget.connections,
+                onSelected: (device) => Navigator.pop(dialogContext, device),
               ),
             ),
             actions: [

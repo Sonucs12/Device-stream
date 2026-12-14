@@ -49,14 +49,25 @@ class _NearbyListState extends State<NearbyList> {
     return ListenableBuilder(
       listenable: _changes,
       builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (_devices.value.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text(
-                'Looking… Start sharing on the other device.',
-                textAlign: TextAlign.center,
-              ),
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                Row(
+                  spacing: 12,
+                  children: [
+                    SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    Expanded(child: Text('Searching for devices…')),
+                  ],
+                ),
+                Text('Start sharing on the other device.'),
+              ],
             ),
           for (final device in _devices.value) _tile(device),
         ],

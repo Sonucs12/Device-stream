@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// A left-aligned dialog heading using the existing dialog font size.
+/// A left-aligned dialog heading matching the section card title.
 class DialogHeading extends StatelessWidget {
   const DialogHeading({super.key, required this.icon, required this.title});
 
@@ -15,7 +15,10 @@ class DialogHeading extends StatelessWidget {
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(fontWeight: FontWeight.w700),
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                height: 1.3,
+              ),
               textAlign: TextAlign.start,
             ),
           ),
