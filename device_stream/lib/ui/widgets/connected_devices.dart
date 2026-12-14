@@ -97,15 +97,22 @@ class _ConnectedDevicesState extends State<ConnectedDevices> {
 
 /// Shared by the active Share and Send cards. Details stay in the sheet.
 class ShareDownloadSwitch extends StatelessWidget {
-  const ShareDownloadSwitch({super.key, required this.host});
+  const ShareDownloadSwitch({super.key, required this.host, this.iconOnly = false});
   final HostController host;
+  final bool iconOnly;
 
   @override
-  Widget build(BuildContext context) => OutlinedButton.icon(
-    onPressed: () => _showDownloadSettings(context, host),
-    icon: const Icon(Icons.settings_outlined),
-    label: const Text('Download settings'),
-  );
+  Widget build(BuildContext context) => iconOnly
+      ? IconButton.outlined(
+          tooltip: 'Download settings',
+          onPressed: () => _showDownloadSettings(context, host),
+          icon: const Icon(Icons.settings_outlined),
+        )
+      : OutlinedButton.icon(
+          onPressed: () => _showDownloadSettings(context, host),
+          icon: const Icon(Icons.settings_outlined),
+          label: const Text('Download settings'),
+        );
 }
 
 Future<void> _showDownloadSettings(BuildContext context, HostController host,

@@ -4,17 +4,25 @@ import 'busy_button.dart';
 
 /// Two evenly sized actions per row on normal phones, one on narrow screens.
 class TransferActionGrid extends StatelessWidget {
-  const TransferActionGrid({super.key, required this.children, this.minColumnWidth = 116});
+  const TransferActionGrid({super.key, required this.children, this.minColumnWidth = 116, this.maxColumns = 2});
 
   final List<Widget> children;
   final double minColumnWidth;
+  final int maxColumns;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) {
           const gap = 8.0;
           final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-          final columns = children.length > 1 && constraints.maxWidth >= (2 * minColumnWidth * scale + gap) ? 2 : 1;
+          var columns = 1;
+          for (var count = 2; count <= maxColumns && count <= children.length; count++) {
+            if (constraints.maxWidth >= count * minColumnWidth * scale + (count - 1) * gap) {
+              columns = count;
+            }
+          }
+          // Four file-type buttons form either one row or a balanced 2×2 grid.
+          if (maxColumns == 4 && children.length == 4 && columns == 3) columns = 2;
           final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
           return Wrap(
             spacing: gap,

@@ -9,7 +9,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../controllers/host_controller.dart';
 import '../../services/storage_service.dart';
 import '../scan_receiver.dart';
-import 'action_buttons.dart';
 import 'busy_button.dart';
 import 'connected_devices.dart';
 import 'messages.dart';
@@ -123,6 +122,8 @@ class SendFilesCard extends StatelessWidget {
             else
               const Text('Choose the files you want to send.'),
             TransferActionGrid(
+              maxColumns: Platform.isWindows ? 4 : 2,
+              minColumnWidth: 128,
               children: [
                 for (final (label, icon, type) in _kinds)
                   TransferOutlineButton(
@@ -133,17 +134,18 @@ class SendFilesCard extends StatelessWidget {
               ],
             ),
             if (pairing != null) ...[
-              const Divider(),
-              const Text('Connect the receiver', style: TextStyle(fontWeight: FontWeight.w600)),
-              const Text('Let the receiving device find you in Nearby or scan your sender QR.'),
-              TransferActionGrid(
-                minColumnWidth: 172,
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   BusyButton(
                     label: 'Show sender QR',
                     icon: Icons.qr_code,
                     onPressed: () => _showSendCode(context),
                   ),
+                  ShareDownloadSwitch(host: host, iconOnly: true),
                   if (Platform.isAndroid)
                     BusyButton(
                       kind: ButtonKind.tonal,
@@ -152,15 +154,10 @@ class SendFilesCard extends StatelessWidget {
                       icon: Icons.qr_code_scanner,
                       onPressed: () => scanAndSend(context, host),
                     ),
-                ],
-              ),
-              ShareDownloadSwitch(host: host),
-              ActionButtons(children: [
-                  BusyButton(
-                    kind: ButtonKind.outlined,
-                    label: 'Manage devices',
-                    icon: Icons.devices_other,
+                  IconButton.outlined(
+                    tooltip: 'Manage connected devices',
                     onPressed: onShowCode,
+                    icon: const Icon(Icons.devices_other),
                   ),
                   BusyButton(
                     kind: ButtonKind.outlined,
