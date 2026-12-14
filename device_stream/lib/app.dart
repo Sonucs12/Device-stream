@@ -7,6 +7,7 @@ import 'controllers/settings_controller.dart';
 import 'controllers/transfer_controller.dart';
 import 'controllers/update_controller.dart';
 import 'services/android_bridge.dart';
+import 'services/windows_update.dart';
 import 'ui/home_screen.dart';
 import 'ui/theme.dart';
 import 'ui/widgets/smooth_scroll.dart';
@@ -61,6 +62,7 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> {
     _transfers.addListener(_applyService);
     AndroidBridge.onInstallerStatus(_updates.onInstallerStatus);
     _updates.check(quiet: true);
+    ensureWindowsDesktopShortcut();
     _settings.load().then((_) => _applyRouting());
     _settings.addListener(_applyRouting);
   }

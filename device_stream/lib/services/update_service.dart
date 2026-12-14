@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'android_bridge.dart';
+import 'windows_update.dart';
 
 /// Set by the GitHub build. 0 means a local build, which never updates.
 const appBuild = int.fromEnvironment('BUILD');
@@ -15,7 +16,7 @@ const _latest =
     'https://api.github.com/repos/Sonucs12/Device-stream/releases/latest';
 
 class UpdateInfo {
-  const UpdateInfo(this.build, this.url, this.size, this.digest);
+  const UpdateInfo(this.build, this.url, this.size, this.digest, {this.isWindowsPatch = false});
 
   final int build;
   final Uri url;
@@ -25,6 +26,7 @@ class UpdateInfo {
 
   /// "sha256:..." as published by GitHub, when available.
   final String? digest;
+  final bool isWindowsPatch;
 }
 
 /// Each processor type has its own APK, so nothing unneeded is downloaded.
@@ -36,7 +38,7 @@ String get _assetName {
 }
 
 /// Returns the newer release, or null when this one is current.
-Future<UpdateInfo?> findUpdate() async {
+Future<UpdateInfo?> findUpdate({bool allowWindowsPatch = true}) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
   try {
     final request = await client.getUrl(Uri.parse(_latest));
@@ -51,35 +53,65 @@ Future<UpdateInfo?> findUpdate() async {
     final tag = release['tag_name'] as String;
     final build = int.tryParse(tag.replaceFirst('build-', '')) ?? 0;
     if (build <= appBuild) return null;
-    for (final item in release['assets'] as List<dynamic>) {
-      final asset = item as Map<String, dynamic>;
-      if (asset['name'] != _assetName) continue;
-      final url = Uri.parse(asset['browser_download_url'] as String);
-      if (url.scheme != 'https' || url.host != 'github.com') continue;
-      return UpdateInfo(
-        build,
-        url,
-        asset['size'] as int? ?? 0,
-        asset['digest'] as String?,
-      );
+    final assets = {
+      for (final item in release['assets'] as List<dynamic>)
+        (item as Map<String, dynamic>)['name'] as String: item,
+    };
+    UpdateInfo? asset(String name, {bool patch = false}) {
+      final item = assets[name] as Map<String, dynamic>?;
+      if (item == null) return null;
+      final url = Uri.parse(item['browser_download_url'] as String);
+      if (url.scheme != 'https' || url.host != 'github.com') return null;
+      return UpdateInfo(build, url, item['size'] as int? ?? 0,
+          item['digest'] as String?, isWindowsPatch: patch);
     }
-    return null;
+    final full = asset(_assetName);
+    if (Platform.isWindows && allowWindowsPatch && full != null) {
+      final manifest = asset('DeviceStream-Windows-manifest.json');
+      final patch = asset('DeviceStream-Windows-from-$appBuild.zip', patch: true);
+      if (manifest != null && patch != null && patch.digest != null &&
+          patch.size > 0 && patch.size < full.size) {
+        try {
+          final request = await client.getUrl(manifest.url);
+          final response = await request.close().timeout(const Duration(seconds: 15));
+          if (response.statusCode == HttpStatus.ok) {
+            final bytes = await response.expand((chunk) => chunk).toList()
+                .timeout(const Duration(seconds: 15));
+            if (bytes.length <= 1024 * 1024 &&
+                (manifest.digest == null ||
+                    manifest.digest == 'sha256:${sha256.convert(bytes)}')) {
+              final data = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+              if (await canApplyWindowsPatch(data,
+                  Directory(File(Platform.resolvedExecutable).parent.path),
+                  currentBuild: appBuild, targetBuild: build,
+                  patchName: p.basename(patch.url.path))) return patch;
+            }
+          }
+        } catch (_) {
+          // A missing or incompatible patch never prevents a full update.
+        }
+      }
+    }
+    return full;
   } finally {
     client.close(force: true);
   }
 }
 
-Future<File> _updateFile() async {
+Future<File> _updateFile(UpdateInfo update) async {
   final directory = Platform.isAndroid
       ? (await getExternalStorageDirectory())!
       : await getTemporaryDirectory();
-  return File(p.join(directory.path, _assetName));
+  final name = Platform.isWindows
+      ? p.basename(update.url.path)
+      : _assetName;
+  return File(p.join(directory.path, name));
 }
 
 /// Reuse a previous session's file only if the published checksum matches.
 Future<File?> cachedUpdate(UpdateInfo update) async {
   if (update.digest == null) return null;
-  final file = await _updateFile();
+  final file = await _updateFile(update);
   try {
     if (await file.exists() &&
         (update.size <= 0 || await file.length() == update.size) &&
@@ -98,7 +130,7 @@ Future<File> downloadUpdate(
 }) async {
   final cached = await cachedUpdate(update);
   if (cached != null) return cached;
-  final file = await _updateFile();
+  final file = await _updateFile(update);
   final result = Platform.isAndroid
       ? await _downloadBySystem(update, onProgress, mobileData)
       : await _downloadDirectly(update, onProgress, file);
@@ -186,37 +218,6 @@ Future<File> _downloadDirectly(
   return file;
 }
 
-/// Replaces the files of this app after it closes, then opens it again.
-Future<void> installOnWindows(File zip) async {
-  final target = File(Platform.resolvedExecutable).parent.path;
-  // Fails early if the folder is protected, such as Program Files.
-  final probe = File(p.join(target, '.update-test'));
-  await probe.writeAsString('');
-  await probe.delete();
-
-  String quoted(String text) => "'${text.replaceAll("'", "''")}'";
-  final script = File(p.join(zip.parent.path, 'devicestream_update.ps1'));
-  await script.writeAsString('''
-\$ErrorActionPreference = 'Stop'
-Wait-Process -Id $pid -ErrorAction SilentlyContinue
-try {
-  Expand-Archive -LiteralPath ${quoted(zip.path)} -DestinationPath ${quoted(target)} -Force
-} finally {
-  Start-Process -FilePath ${quoted(Platform.resolvedExecutable)}
-}
-''');
-  await Process.start(
-    'powershell.exe',
-    [
-      '-NoProfile',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-WindowStyle',
-      'Hidden',
-      '-File',
-      script.path,
-    ],
-    mode: ProcessStartMode.detached,
-  );
-  exit(0);
-}
+/// Stages and verifies the update before handing over to the Windows installer.
+Future<void> installOnWindows(File zip, UpdateInfo update) =>
+    installWindowsUpdate(zip, build: update.build, patch: update.isWindowsPatch);

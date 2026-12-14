@@ -157,9 +157,24 @@ class UpdateController extends ChangeNotifier {
               : 'Enable Allow from this source and return. Installation will continue if Android allows it.',
         );
       } else {
-        await installOnWindows(file);
+        await installOnWindows(file, next);
       }
     } catch (e) {
+      if (!_isAndroid && next.isWindowsPatch) {
+        try {
+          final full = await findUpdate(allowWindowsPatch: false);
+          if (full != null) {
+            update = full;
+            _downloadedFile = null;
+            _downloadedUpdate = null;
+            progress = 0;
+            _set(UpdateStatus.available, 'The small update could not be applied. Use the full update instead.');
+            return;
+          }
+        } catch (_) {
+          // Keep the original error if the release lookup is unavailable.
+        }
+      }
       _set(UpdateStatus.failed, 'Update failed: $e');
     }
   }

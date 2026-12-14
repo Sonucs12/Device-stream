@@ -38,7 +38,7 @@ Open [Releases](https://github.com/Sonucs12/Device-stream/releases/latest).
 | Android 32-bit ARM | `DeviceStream-armv7.apk` |
 | Windows x64 | `DeviceStream-Windows.zip` |
 
-On Android, open the APK and follow the system installation prompts. If asked, grant installation permission only to a trusted source and keep Play Protect enabled. On Windows, extract the complete ZIP into a writable folder, then launch the DeviceStream executable. Allow Windows Firewall access on private networks if prompted. Keep the extracted files together.
+On Android, open the APK and follow the system installation prompts. If asked, grant installation permission only to a trusted source and keep Play Protect enabled. On Windows, extract the complete ZIP into a writable folder, then launch the DeviceStream executable. The app creates a desktop shortcut if one does not exist. Allow Windows Firewall access on private networks if prompted. Keep the extracted files together. In-app updates download only changed files when a compatible patch is available; otherwise the complete ZIP is used. Updates are staged and checked before the application closes, then installed into the same folder.
 
 ## Quick start: watch a video from your phone on your laptop
 

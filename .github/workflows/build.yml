@@ -122,8 +122,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SIGNED: ${{ needs.android.outputs.signed }}
         run: |
-          (cd windows && zip -qr ../DeviceStream-Windows.zip .)
-          files=(DeviceStream-Windows.zip)
+          # Compare against the previous published full bundle, not a local
+          # CI cache. A missed release still has the complete ZIP fallback.
+          previous_tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+          previous_args=()
+          if [[ "$previous_tag" =~ ^build-([0-9]+)$ ]]; then
+            previous_build="${BASH_REMATCH[1]}"
+            if gh release download "$previous_tag" --repo "$GITHUB_REPOSITORY" --pattern DeviceStream-Windows.zip --dir previous; then
+              previous_args=(--previous previous/DeviceStream-Windows.zip --previous-build "$previous_build")
+            fi
+          fi
+          python3 -m unittest discover -s device_stream/tool -p test_pack_windows.py
+          python3 device_stream/tool/pack_windows.py --source windows --output . --build ${{ github.run_number }} "${previous_args[@]}"
+          files=(DeviceStream-Windows.zip DeviceStream-Windows-manifest.json)
+          for patch in DeviceStream-Windows-from-*.zip; do
+            if [ -f "$patch" ]; then files+=("$patch"); fi
+          done
           if [ "$SIGNED" = "true" ]; then
             # Almost every phone is arm64; armv7 is for old or small ones.
             cp android/app-arm64-v8a-release.apk DeviceStream.apk
