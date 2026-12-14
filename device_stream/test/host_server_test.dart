@@ -79,11 +79,69 @@ void main() {
     expect(ByteRange.parse('junk', 10), isNull);
   });
 
+  test('per-device and global download permissions are enforced without blocking updated viewers', () async {
+    final second = await RemoteClient.join(
+      PairingInfo(hosts: const ['127.0.0.1'], port: server.port,
+          code: server.registry.inviteCode, name: 'test', fingerprint: identity.fingerprint),
+      'second',
+    );
+    addTearDown(second.close);
+    final firstSession = server.registry.sessions.first;
+    server.registry.setDeviceDownloads(firstSession, false);
+    await client.ping();
+    await second.ping();
+    expect(client.downloadsAllowed.value, isFalse);
+    expect(second.downloadsAllowed.value, isTrue);
+    expect(await status(client.secureDownloadUri('a.mp4'), client.headers), 403);
+    // A legacy file-saving request cannot bypass the download restriction.
+    expect(await status(client.secureFileUri('a.mp4'), client.headers), 403);
+    expect(await status(client.secureFileUri('a.mp4'), client.previewHeaders), 200);
+    final http = HttpClient();
+    try {
+      final request = await http.getUrl(client.fileUri('a.mp4'));
+      request.headers.set(HttpHeaders.rangeHeader, 'bytes=2-5');
+      final response = await request.close();
+      expect(response.statusCode, 206);
+      expect(await response.transform(utf8.decoder).join(), '2345');
+    } finally {
+      http.close(force: true);
+    }
+    expect(await status(second.secureDownloadUri('a.mp4'), second.headers), 200);
+    await File(p.join(shared.path, 'notes.txt')).writeAsString('private');
+    expect(await status(client.secureFileUri('notes.txt'), client.previewHeaders), 403);
+
+    server.registry.setAllowDownloads(false);
+    await second.ping();
+    expect(second.downloadsAllowed.value, isFalse);
+    expect(await status(second.secureDownloadUri('a.mp4'), second.headers), 403);
+    server.registry.setAllowDownloads(true);
+    await second.ping();
+    expect(second.downloadsAllowed.value, isTrue);
+    expect(await status(client.secureDownloadUri('a.mp4'), client.headers), 403);
+
+    server.registry.setDeviceDownloads(firstSession, true);
+    await client.ping();
+    expect(client.downloadsAllowed.value, isTrue);
+    expect(await status(client.secureDownloadUri('a.mp4'), client.headers), 200);
+  });
+
+  test('joining a view-only share starts with downloads disabled', () async {
+    server.registry.setAllowDownloads(false);
+    final viewer = await RemoteClient.join(
+      PairingInfo(hosts: const ['127.0.0.1'], port: server.port,
+          code: server.registry.inviteCode, name: 'test', fingerprint: identity.fingerprint),
+      'late viewer',
+    );
+    addTearDown(viewer.close);
+    expect(viewer.downloadsAllowed.value, isFalse);
+    expect(await status(viewer.secureDownloadUri('a.mp4'), viewer.headers), 403);
+  });
+
   test('downloads without overwriting', () async {
     final entry = (await client.list('')).single;
     final out = Directory(p.join(temp.path, 'out'));
     FileDownload download() => FileDownload(
-          uri: client.secureFileUri(entry.path),
+          uri: client.secureDownloadUri(entry.path),
           headers: client.headers,
           entry: entry,
           directory: out,

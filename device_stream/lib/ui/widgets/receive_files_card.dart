@@ -167,6 +167,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
           sender: client.deviceName,
           files: files,
           hasFolders: hasFolders,
+          allowDownloads: client.downloadsAllowed.value,
         ),
       );
       if (!mounted || choice == null) return;
@@ -242,11 +243,13 @@ class _IncomingFilesDialog extends StatelessWidget {
     required this.sender,
     required this.files,
     required this.hasFolders,
+    required this.allowDownloads,
   });
 
   final String sender;
   final List<RemoteEntry> files;
   final bool hasFolders;
+  final bool allowDownloads;
 
   @override
   Widget build(BuildContext context) {
@@ -275,6 +278,8 @@ class _IncomingFilesDialog extends StatelessWidget {
                 ),
               ],
             ),
+            if (!allowDownloads)
+              const Text('Downloads are disabled by the sharing device.'),
             const Divider(height: 24),
             Flexible(
               child: ListView(
@@ -300,12 +305,12 @@ class _IncomingFilesDialog extends StatelessWidget {
           onPressed: () => Navigator.pop(context),
           child: const Text('Decline'),
         ),
-        if (hasFolders)
+        if (hasFolders || !allowDownloads)
           OutlinedButton(
             onPressed: () => Navigator.pop(context, _ReceiveChoice.browse),
             child: const Text('Browse files'),
           ),
-        if (files.isNotEmpty)
+        if (files.isNotEmpty && allowDownloads)
           FilledButton(
             onPressed: () => Navigator.pop(context, _ReceiveChoice.download),
             child: const Text('Accept'),

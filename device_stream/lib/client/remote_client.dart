@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
+import '../core/download_permission.dart';
 import '../core/tls_identity.dart';
 import '../models/nearby_device.dart';
 import '../models/pairing_info.dart';
@@ -34,7 +37,9 @@ class RemoteClient {
     this.deviceName,
     this._knownHosts,
     this._fingerprint,
-  );
+    String? permission,
+  ) : _permissionProtocol = permission != null,
+       downloadsAllowed = ValueNotifier(permission != 'blocked');
 
   late final HttpClient _client = newClient();
   late final LocalProxy _proxy;
@@ -46,6 +51,14 @@ class RemoteClient {
   final String _token;
   final String _fingerprint;
   final String deviceName;
+  bool _permissionProtocol;
+  final ValueNotifier<bool> downloadsAllowed;
+
+  void _updatePermission(String? permission) {
+    if (permission == null) return;
+    _permissionProtocol = true;
+    downloadsAllowed.value = permission != 'blocked';
+  }
 
   String get fingerprint => _fingerprint;
 
@@ -56,12 +69,14 @@ class RemoteClient {
         HttpHeaders.authorizationHeader: 'Bearer $_token',
       };
 
+  Map<String, String> get previewHeaders => {...headers, mediaPreviewHeader: '1'};
+
   HttpClient newClient() => newPinnedClient(_fingerprint);
 
   Future<RemoteClient> _withProxy() async {
     _proxy = await LocalProxy.start(
       upstream: secureFileUri,
-      headers: headers,
+      headers: previewHeaders,
       newClient: newClient,
     );
     return this;
@@ -73,7 +88,7 @@ class RemoteClient {
     var full = false;
     for (final host in invite.hosts) {
       try {
-        final token = await _post(
+        final grant = await _post(
           Uri(
             scheme: 'https',
             host: host,
@@ -88,10 +103,11 @@ class RemoteClient {
         return RemoteClient._(
           host,
           invite.port,
-          token,
+          grant.token,
           invite.name,
           invite.hosts,
           invite.fingerprint,
+          grant.permission,
         )._withProxy();
       } on RemoteException catch (e) {
         refused = true;
@@ -117,7 +133,7 @@ class RemoteClient {
     String myName,
   ) async {
     try {
-      final token = await _post(
+      final grant = await _post(
         Uri(
           scheme: 'https',
           host: device.address,
@@ -131,10 +147,11 @@ class RemoteClient {
       return RemoteClient._(
         device.address,
         device.port,
-        token,
+        grant.token,
         device.name,
         [device.address],
         device.fingerprint,
+        grant.permission,
       )._withProxy();
     } on RemoteException catch (e) {
       throw RemoteException(
@@ -147,7 +164,7 @@ class RemoteClient {
     }
   }
 
-  static Future<String> _post(
+  static Future<({String token, String? permission})> _post(
     Uri uri, {
     required String fingerprint,
     String? auth,
@@ -164,7 +181,7 @@ class RemoteClient {
       if (response.statusCode != HttpStatus.ok) {
         throw RemoteException('Refused.', response.statusCode);
       }
-      return body;
+      return (token: body, permission: response.headers.value(downloadPermissionHeader));
     } finally {
       client.close(force: true);
     }
@@ -175,6 +192,9 @@ class RemoteClient {
 
   /// The encrypted address on the host itself.
   Uri secureFileUri(String path) => _uri('/file', path);
+
+  /// Older hosts have only /file. Updated hosts enforce /download separately.
+  Uri secureDownloadUri(String path) => _uri(_permissionProtocol ? '/download' : '/file', path);
 
   Future<void> ping() async {
     await _get(_uri('/ping'));
@@ -244,7 +264,7 @@ class RemoteClient {
   }
 
   /// For small text files such as subtitles.
-  Future<String> readText(String path) => _get(secureFileUri(path));
+  Future<String> readText(String path) => _get(secureFileUri(path), preview: true);
 
   /// Tells the host this device is disconnecting, so it can say so.
   Future<void> leave() async {
@@ -272,11 +292,12 @@ class RemoteClient {
         queryParameters: path == null ? null : {'path': path},
       );
 
-  Future<String> _get(Uri uri) async {
+  Future<String> _get(Uri uri, {bool preview = false}) async {
     const limit = Duration(seconds: 15);
     final request = await _client.getUrl(uri).timeout(limit);
-    headers.forEach(request.headers.set);
+    (preview ? previewHeaders : headers).forEach(request.headers.set);
     final response = await request.close().timeout(limit);
+    _updatePermission(response.headers.value(downloadPermissionHeader));
     final bytes = <int>[];
     await for (final chunk in response.timeout(limit)) {
       bytes.addAll(chunk);

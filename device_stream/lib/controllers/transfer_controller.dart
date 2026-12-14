@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import '../client/file_download.dart';
 import '../client/remote_client.dart';
 import '../core/events.dart';
+import '../core/download_permission.dart';
 import '../core/network_rules.dart';
 import '../core/safe_name.dart';
 import '../models/remote_entry.dart';
@@ -180,6 +181,7 @@ class TransferController extends ChangeNotifier {
     RemoteEntry entry, {
     bool open = false,
   }) async {
+    if (!client.downloadsAllowed.value) return downloadDeniedMessage;
     if (!await ensureStorageAccess()) return 'Storage permission is needed.';
     await AndroidBridge.requestNotifications();
     final directory = await downloadDirectory();
@@ -191,6 +193,7 @@ class TransferController extends ChangeNotifier {
 
   /// Downloads several files one after another, skipping those already saved.
   Future<String> addAll(RemoteClient client, List<RemoteEntry> entries) async {
+    if (!client.downloadsAllowed.value) return downloadDeniedMessage;
     if (!await ensureStorageAccess()) return 'Storage permission is needed.';
     await AndroidBridge.requestNotifications();
     final directory = await downloadDirectory();
@@ -224,7 +227,7 @@ class TransferController extends ChangeNotifier {
     Directory directory, {
     bool open = false,
   }) {
-    final uri = client.secureFileUri(entry.path);
+    final uri = client.secureDownloadUri(entry.path);
 
     final busy = _items.any(
       (t) => t.source == uri && t.status == TransferStatus.running,
@@ -260,6 +263,7 @@ class TransferController extends ChangeNotifier {
 
   /// Local networks never use mobile data. A VPN can.
   Future<String?> _blocked(RemoteClient client) async {
+    if (!client.downloadsAllowed.value) return downloadDeniedMessage;
     if (_settings.value.mobileData || !isVpnAddress(client.host)) return null;
     return await AndroidBridge.onMobileData()
         ? 'Not downloading over mobile data. Change this in Settings.'

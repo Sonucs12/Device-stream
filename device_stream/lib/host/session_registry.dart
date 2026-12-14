@@ -10,6 +10,8 @@ class ClientSession {
   DateTime lastSeen = DateTime.now();
   int streams = 0;
   bool revoked = false;
+  bool _allowDownloads = true;
+  bool get allowDownloads => _allowDownloads;
 
   /// Viewers ping every 10 seconds while they are connected.
   bool get isActive {
@@ -32,6 +34,23 @@ class SessionRegistry {
   /// setting applies without restarting.
   final int Function() _limit;
   final _sessions = <ClientSession>[];
+  bool _allowDownloads = true;
+  bool get allowDownloads => _allowDownloads;
+
+  bool canDownload(ClientSession session) =>
+      !session.revoked && _allowDownloads && session.allowDownloads;
+
+  void setAllowDownloads(bool allowed) {
+    if (_allowDownloads == allowed) return;
+    _allowDownloads = allowed;
+    onChanged();
+  }
+
+  void setDeviceDownloads(ClientSession session, bool allowed) {
+    if (!_sessions.contains(session) || session.revoked || session._allowDownloads == allowed) return;
+    session._allowDownloads = allowed;
+    onChanged();
+  }
 
   /// Shown in the QR code and link. Replaced whenever a device is removed,
   /// so the removed device cannot use it again.

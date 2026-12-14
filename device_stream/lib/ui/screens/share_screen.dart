@@ -25,7 +25,7 @@ class ShareScreen extends StatelessWidget {
       builder: (context) => AlertDialog(
         title: const Text('Share all phone files?'),
         content: const Text(
-          'Connected devices will be able to view and download every file on '
+          'Connected devices will be able to view and, if allowed, download every file on '
           'this phone, including private ones. They cannot change or delete '
           'anything.',
         ),
@@ -57,7 +57,7 @@ class ShareScreen extends StatelessWidget {
         final pairing = host.pairing;
         return PageBody(
           title: 'Share',
-          subtitle: 'Others can watch and download. They can never change or '
+          subtitle: 'Others can watch and, if allowed, download. They can never change or '
               'delete your files.',
           children: [
             if (pairing == null) _chooser(context) else ...[
@@ -66,6 +66,7 @@ class ShareScreen extends StatelessWidget {
                 title: 'Sharing now',
                 children: [
                   Text(host.folder ?? ''),
+                  ShareDownloadSwitch(host: host),
                   ActionButtons(
                     children: [
                       BusyButton(

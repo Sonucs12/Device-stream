@@ -79,7 +79,7 @@ class ThumbnailCache {
     final http = client.newClient();
     try {
       final request = await http.getUrl(client.secureFileUri(entry.path));
-      client.headers.forEach(request.headers.set);
+      client.previewHeaders.forEach(request.headers.set);
       final response = await request.close();
       if (response.statusCode != HttpStatus.ok) {
         throw const RemoteException('No picture.');

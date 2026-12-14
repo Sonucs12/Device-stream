@@ -7,11 +7,12 @@ import '../core/events.dart';
 
 /// A device whose files this one is viewing.
 class Connection {
-  Connection(this.client);
+  Connection(this.client) : downloadsAllowed = client.downloadsAllowed.value;
 
   final RemoteClient client;
   String? watching;
   bool online = true;
+  bool downloadsAllowed;
 }
 
 /// Keeps connections open while the app runs, so going back to a device does
@@ -102,10 +103,24 @@ class ConnectionsController extends ChangeNotifier {
       _setOnline(item, false);
       // Check known addresses only; background health checks do not broadcast.
       final found = await item.client.reconnect(discover: false);
-      if (found && _still(item)) _setOnline(item, true);
+      if (found && _still(item)) {
+        _setOnline(item, true);
+        _checkDownloadPermission(item);
+      }
       return;
     }
-    if (_still(item)) _setOnline(item, true);
+    if (_still(item)) {
+      _setOnline(item, true);
+      _checkDownloadPermission(item);
+    }
+  }
+
+  void _checkDownloadPermission(Connection item) {
+    final allowed = item.client.downloadsAllowed.value;
+    if (item.downloadsAllowed == allowed) return;
+    item.downloadsAllowed = allowed;
+    onEvent?.call('${item.client.deviceName} ${allowed ? 'allowed' : 'disabled'} downloads.');
+    notifyListeners();
   }
 
   bool _still(Connection item) => !_disposed && _items.contains(item);

@@ -30,9 +30,15 @@ class DownloadButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: transfers,
+      listenable: Listenable.merge([transfers, client.downloadsAllowed]),
       builder: (_, _) {
         final transfer = transfers.find(client, entry.path);
+        if (!client.downloadsAllowed.value && transfers.savedPath(entry) == null) {
+          return const Tooltip(
+            message: 'Downloads disabled by the sharing device',
+            child: Icon(Icons.download_for_offline_outlined, color: Colors.grey),
+          );
+        }
         if (transfer != null) {
           return ListenableBuilder(
             listenable: transfer,

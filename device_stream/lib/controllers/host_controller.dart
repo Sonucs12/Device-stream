@@ -67,6 +67,12 @@ class HostController extends ChangeNotifier {
 
   bool get isSharing => _server != null;
 
+  bool get allowDownloads => _server?.registry.allowDownloads ?? true;
+  bool canDownload(ClientSession session) => _server?.registry.canDownload(session) ?? false;
+  void setAllowDownloads(bool allowed) => _server?.registry.setAllowDownloads(allowed);
+  void setDeviceDownloads(ClientSession session, bool allowed) =>
+      _server?.registry.setDeviceDownloads(session, allowed);
+
   /// Shown when a nearby device asks, so both people can compare it.
   String get code =>
       _fingerprint.isEmpty ? '' : verificationCode(_fingerprint);

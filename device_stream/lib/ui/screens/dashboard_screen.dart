@@ -4,7 +4,7 @@ import '../../controllers/connections_controller.dart';
 import '../../controllers/host_controller.dart';
 import '../../controllers/transfer_controller.dart';
 import '../widgets/connected_devices.dart';
-import '../widgets/smooth_scroll.dart';
+import '../widgets/page_body.dart';
 import '../widgets/viewing_list.dart';
 
 /// The first page: the two things the app does, and what is happening now.
@@ -28,76 +28,51 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return SmoothScroll(
-      builder: (context, controller) => SingleChildScrollView(
-        controller: controller,
-      padding: const EdgeInsets.all(20),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 20,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('DeviceStream', style: theme.textTheme.headlineMedium),
-                  Row(
-                    spacing: 6,
+    return PageBody(
+      title: 'DeviceStream',
+      maxWidth: 760,
+      spacing: 20,
+      children: [
+        LayoutBuilder(
+          builder: (context, box) {
+            final share = ListenableBuilder(
+              listenable: host,
+              builder: (_, _) => _ActionCard(
+                icon: Icons.wifi_tethering,
+                title: host.isSharing ? 'Sharing is on' : 'Share files',
+                detail: host.isSharing
+                    ? 'Tap to see the code and connected devices'
+                    : 'Let your other devices watch from this one',
+                colors: [colors.primary, colors.tertiary],
+                onTap: onShare,
+              ),
+            );
+            final watch = _ActionCard(
+              icon: Icons.live_tv,
+              title: 'Watch files',
+              detail: 'Find a device or scan its code',
+              colors: [colors.secondary, colors.primary],
+              onTap: onWatch,
+            );
+            return box.maxWidth >= 600
+                ? Row(
+                    spacing: 16,
                     children: [
-                      Icon(Icons.lock, size: 16, color: colors.primary),
-                      const Expanded(
-                        child: Text('Encrypted · No internet or cloud needed'),
-                      ),
+                      Expanded(child: share),
+                      Expanded(child: watch),
                     ],
-                  ),
-                ],
-              ),
-              LayoutBuilder(
-                builder: (context, box) {
-                  final share = ListenableBuilder(
-                    listenable: host,
-                    builder: (_, _) => _ActionCard(
-                      icon: Icons.wifi_tethering,
-                      title: host.isSharing ? 'Sharing is on' : 'Share files',
-                      detail: host.isSharing
-                          ? 'Tap to see the code and connected devices'
-                          : 'Let your other devices watch from this one',
-                      colors: [colors.primary, colors.tertiary],
-                      onTap: onShare,
-                    ),
-                  );
-                  final watch = _ActionCard(
-                    icon: Icons.live_tv,
-                    title: 'Watch files',
-                    detail: 'Find a device or scan its code',
-                    colors: [colors.secondary, colors.primary],
-                    onTap: onWatch,
-                  );
-                  return box.maxWidth >= 600
-                      ? Row(
-                          spacing: 16,
-                          children: [
-                            Expanded(child: share),
-                            Expanded(child: watch),
-                          ],
-                        )
-                      : Column(spacing: 16, children: [share, watch]);
-                },
-              ),
-              ListenableBuilder(
-                listenable: host,
-                builder: (_, _) => host.isSharing
-                    ? ConnectedDevices(host: host)
-                    : const SizedBox.shrink(),
-              ),
-              ViewingList(connections: connections, transfers: transfers),
-            ],
-          ),
+                  )
+                : Column(spacing: 16, children: [share, watch]);
+          },
         ),
-      ),
-      ),
+        ListenableBuilder(
+          listenable: host,
+          builder: (_, _) => host.isSharing
+              ? ConnectedDevices(host: host)
+              : const SizedBox.shrink(),
+        ),
+        ViewingList(connections: connections, transfers: transfers),
+      ],
     );
   }
 }

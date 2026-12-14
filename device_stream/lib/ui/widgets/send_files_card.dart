@@ -9,6 +9,7 @@ import '../../services/storage_service.dart';
 import '../scan_receiver.dart';
 import 'action_buttons.dart';
 import 'busy_button.dart';
+import 'connected_devices.dart';
 import 'messages.dart';
 import 'network_setup.dart';
 import 'section_card.dart';
@@ -71,6 +72,7 @@ class SendFilesCard extends StatelessWidget {
                   ),
               ],
             ),
+            if (pairing != null) ShareDownloadSwitch(host: host),
             if (pairing != null)
               ActionButtons(
                 children: [

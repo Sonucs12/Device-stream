@@ -7,13 +7,17 @@ class PageBody extends StatelessWidget {
   const PageBody({
     super.key,
     required this.title,
-    required this.subtitle,
+    this.subtitle = '',
     required this.children,
+    this.maxWidth = 640,
+    this.spacing = 16,
   });
 
   final String title;
   final String subtitle;
   final List<Widget> children;
+  final double maxWidth;
+  final double spacing;
 
   @override
   Widget build(BuildContext context) {
@@ -24,10 +28,10 @@ class PageBody extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
+          constraints: BoxConstraints(maxWidth: maxWidth),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 16,
+            spacing: spacing,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -39,14 +43,16 @@ class PageBody extends StatelessWidget {
                       height: 1.2,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    subtitle,
-                    style: text.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      height: 1.4,
+                  if (subtitle.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: text.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        height: 1.4,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
               ...children,

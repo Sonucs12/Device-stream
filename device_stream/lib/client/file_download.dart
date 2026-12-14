@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../core/safe_name.dart';
+import '../core/download_permission.dart';
 import '../models/remote_entry.dart';
 import 'remote_client.dart';
 
@@ -62,7 +63,13 @@ class FileDownload {
         final response = await request.close();
         final resumed = response.statusCode == HttpStatus.partialContent;
         if (!resumed && response.statusCode != HttpStatus.ok) {
-          throw RemoteException('The device replied ${response.statusCode}.');
+          throw RemoteException(
+            response.statusCode == HttpStatus.forbidden &&
+                    response.headers.value(downloadPermissionHeader) == 'blocked'
+                ? downloadDeniedMessage
+                : 'The device replied ${response.statusCode}.',
+            response.statusCode,
+          );
         }
         if (!resumed) received = 0;
 

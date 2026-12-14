@@ -3,6 +3,7 @@ import 'dart:io';
 
 
 import '../core/media_types.dart';
+import '../core/download_permission.dart';
 import '../core/network_rules.dart';
 import '../core/tls_identity.dart';
 import '../models/remote_entry.dart';
@@ -135,6 +136,7 @@ class HostServer {
       return;
     }
     session.lastSeen = DateTime.now();
+    _permissionHeader(response, session);
     final target = request.uri.queryParameters['path'] ?? '';
     switch (path) {
       case '/ping':
@@ -142,7 +144,9 @@ class HostServer {
       case '/list':
         await _list(request, target);
       case '/file':
-        await _file(request, target, session);
+        await _file(request, target, session, download: false);
+      case '/download':
+        await _file(request, target, session, download: true);
       default:
         response.statusCode = HttpStatus.notFound;
     }
@@ -155,6 +159,7 @@ class HostServer {
     if (session == null) {
       request.response.statusCode = HttpStatus.serviceUnavailable;
     } else {
+      _permissionHeader(request.response, session);
       request.response.write(session.token);
     }
   }
@@ -218,12 +223,22 @@ class HostServer {
     request.response.write(jsonEncode([for (final e in entries) e.toJson()]));
   }
 
+  void _permissionHeader(HttpResponse response, ClientSession session) {
+    response.headers.set(downloadPermissionHeader, registry.canDownload(session) ? 'allowed' : 'blocked');
+  }
+
   Future<void> _file(
     HttpRequest request,
     String path,
-    ClientSession session,
-  ) async {
+    ClientSession session, {
+    required bool download,
+  }) async {
     final response = request.response;
+    final preview = !download && request.headers.value(mediaPreviewHeader) == '1';
+    if (!registry.canDownload(session) && !preview) {
+      response.statusCode = HttpStatus.forbidden;
+      return;
+    }
     final real = await _guard.resolve(path);
     if (real == null || !await File(real).exists()) {
       response.statusCode = HttpStatus.notFound;
@@ -231,7 +246,19 @@ class HostServer {
     }
 
     final file = File(real);
+    final canPreview = preview &&
+        (mediaKindFor(real) != MediaKind.other || isSubtitle(real));
+    bool permitted() => !session.revoked &&
+        (registry.canDownload(session) || canPreview);
+    if (!permitted()) {
+      response.statusCode = HttpStatus.forbidden;
+      return;
+    }
     final length = await file.length();
+    if (!permitted()) {
+      response.statusCode = HttpStatus.forbidden;
+      return;
+    }
     final range = ByteRange.parse(
       request.headers.value(HttpHeaders.rangeHeader),
       length,
@@ -264,8 +291,8 @@ class HostServer {
           range == null ? length : range.end + 1,
         )
             .map((chunk) {
-          // Removing a device also stops what it is already receiving.
-          if (session.revoked) throw const HttpException('removed');
+          // Revoking access or saving permission stops further download chunks.
+          if (!permitted()) throw const HttpException('Permission changed');
           session.lastSeen = DateTime.now();
           return chunk;
         }),

@@ -131,7 +131,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
     final grid = _grid ?? MediaQuery.sizeOf(context).width >= 720;
     final theme = Theme.of(context);
     return ListenableBuilder(
-      listenable: _browser,
+      listenable: Listenable.merge([_browser, widget.client.downloadsAllowed]),
       builder: (context, _) => PopScope(
         canPop: _browser.isRoot,
         onPopInvokedWithResult: (didPop, _) {
@@ -156,7 +156,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 icon: Icon(grid ? Icons.view_list : Icons.grid_view),
                 tooltip: grid ? 'List view' : 'Grid view',
               ),
-              if (_browser.entries.any((e) => !e.isDirectory))
+              if (widget.client.downloadsAllowed.value && _browser.entries.any((e) => !e.isDirectory))
                 BusyIconButton(
                   onPressed: _downloadAll,
                   icon: Icons.download_for_offline,
