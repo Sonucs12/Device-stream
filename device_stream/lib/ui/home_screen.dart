@@ -67,6 +67,8 @@ class _HomeScreenState extends State<HomeScreen> {
     TransfersScreen(
       transfers: widget.transfers,
       host: widget.host,
+      settings: widget.settings,
+      connections: widget.connections,
       onShowCode: () => _select(1),
     ),
     SettingsScreen(settings: widget.settings, updates: widget.updates),

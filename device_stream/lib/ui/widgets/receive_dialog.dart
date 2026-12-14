@@ -8,7 +8,10 @@ import '../../services/network_service.dart';
 
 /// Shows a code to scan and closes with the share the scanner sends back.
 class ReceiveDialog extends StatefulWidget {
-  const ReceiveDialog({super.key});
+  const ReceiveDialog({super.key, this.forFiles = false, this.allowVpn = false});
+
+  final bool forFiles;
+  final bool allowVpn;
 
   @override
   State<ReceiveDialog> createState() => _ReceiveDialogState();
@@ -27,7 +30,7 @@ class _ReceiveDialogState extends State<ReceiveDialog> {
 
   Future<void> _start() async {
     try {
-      final addresses = await localAddresses();
+      final addresses = await localAddresses(allowVpn: widget.allowVpn);
       if (addresses.isEmpty) {
         if (mounted) setState(() => _error = 'Connect to Wi-Fi first.');
         return;
@@ -58,7 +61,7 @@ class _ReceiveDialogState extends State<ReceiveDialog> {
   Widget build(BuildContext context) {
     final code = _code;
     return AlertDialog(
-      title: const Text('Scan with your phone'),
+      title: Text(widget.forFiles ? 'Receive files' : 'Scan with your phone'),
       content: SizedBox(
         width: 260,
         child: Column(
@@ -75,8 +78,11 @@ class _ReceiveDialogState extends State<ReceiveDialog> {
                 size: 240,
                 backgroundColor: Colors.white,
               ),
-            const Text(
-              'On the phone: open Connect → Scan QR code.',
+            Text(
+              widget.forFiles
+                  ? 'On the sender: select files, then scan this QR code. '
+                      'Waiting for a connection…'
+                  : 'On the phone: open Connect → Scan QR code.',
               textAlign: TextAlign.center,
             ),
           ],

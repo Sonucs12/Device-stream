@@ -50,6 +50,8 @@ class BusyButton extends StatefulWidget {
     this.kind = ButtonKind.filled,
     this.busy = false,
     this.busyLabel,
+    this.style,
+    this.iconColor,
   });
 
   final String label;
@@ -60,6 +62,8 @@ class BusyButton extends StatefulWidget {
 
   /// Replaces [label] while loading.
   final String? busyLabel;
+  final ButtonStyle? style;
+  final Color? iconColor;
 
   @override
   State<BusyButton> createState() => _BusyButtonState();
@@ -79,7 +83,11 @@ class _BusyButtonState extends State<BusyButton> with _RunsAction {
         if (loading)
           const LoadingSpinner()
         else if (widget.icon != null)
-          Icon(widget.icon, size: 18),
+          Icon(
+            widget.icon,
+            size: 18,
+            color: onPressed == null ? null : widget.iconColor,
+          ),
         Flexible(
           child: Text(
             loading ? widget.busyLabel ?? widget.label : widget.label,
@@ -88,11 +96,12 @@ class _BusyButtonState extends State<BusyButton> with _RunsAction {
       ],
     );
     return switch (widget.kind) {
-      ButtonKind.filled => FilledButton(onPressed: onPressed, child: child),
+      ButtonKind.filled =>
+        FilledButton(style: widget.style, onPressed: onPressed, child: child),
       ButtonKind.tonal =>
-        FilledButton.tonal(onPressed: onPressed, child: child),
+        FilledButton.tonal(style: widget.style, onPressed: onPressed, child: child),
       ButtonKind.outlined =>
-        OutlinedButton(onPressed: onPressed, child: child),
+        OutlinedButton(style: widget.style, onPressed: onPressed, child: child),
     };
   }
 }

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../controllers/host_controller.dart';
 import '../../services/storage_service.dart';
@@ -10,6 +11,7 @@ import 'action_buttons.dart';
 import 'busy_button.dart';
 import 'messages.dart';
 import 'section_card.dart';
+import 'transfer_actions.dart';
 
 /// Chooses pictures, videos or other files and offers only those to another
 /// device.
@@ -26,10 +28,10 @@ class SendFilesCard extends StatelessWidget {
   final VoidCallback onShowCode;
 
   static const _kinds = [
-    ('Photos', Icons.image, FileType.image),
-    ('Videos', Icons.movie, FileType.video),
-    ('Music', Icons.music_note, FileType.audio),
-    ('Any files', Icons.insert_drive_file, FileType.any),
+    ('Photos', LucideIcons.image, FileType.image),
+    ('Videos', LucideIcons.video, FileType.video),
+    ('Music', LucideIcons.music, FileType.audio),
+    ('Any files', LucideIcons.file, FileType.any),
   ];
 
   Future<void> _send(BuildContext context, FileType type) async {
@@ -47,24 +49,23 @@ class SendFilesCard extends StatelessWidget {
       builder: (context, _) {
         final pairing = host.pairing;
         return SectionCard(
-          icon: Icons.send,
+          icon: LucideIcons.send,
           title: 'Send files',
           children: [
-            Text(
-              pairing == null
-                  ? 'Choose what to send, then connect the other device.'
-                  : 'Ready: ${host.folder}. On the other device open Watch and '
-                      'choose "${pairing.name}".',
-            ),
-            ActionButtons(
+            if (pairing != null)
+              Text(
+                'Ready: ${host.folder}. Open Receive files on the other device.',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            TransferActionGrid(
               children: [
                 for (final (label, icon, type) in _kinds)
-                  BusyButton(
-                    kind: ButtonKind.outlined,
+                  TransferOutlineButton(
                     label: label,
                     icon: icon,
-                    onPressed:
-                        host.busy ? null : () => _send(context, type),
+                    onPressed: host.busy ? null : () => _send(context, type),
                   ),
               ],
             ),
@@ -79,7 +80,7 @@ class SendFilesCard extends StatelessWidget {
                   if (Platform.isAndroid)
                     BusyButton(
                       kind: ButtonKind.tonal,
-                      label: 'Scan laptop QR code',
+                      label: 'Scan receiver QR code',
                       busyLabel: 'Connecting…',
                       icon: Icons.qr_code_scanner,
                       onPressed: () => scanAndSend(context, host),
