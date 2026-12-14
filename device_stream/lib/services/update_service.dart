@@ -69,26 +69,42 @@ Future<UpdateInfo?> findUpdate() async {
   }
 }
 
-/// Fetches the update, or reuses it if it was already downloaded.
+Future<File> _updateFile() async {
+  final directory = Platform.isAndroid
+      ? (await getExternalStorageDirectory())!
+      : await getTemporaryDirectory();
+  return File(p.join(directory.path, _assetName));
+}
+
+/// Reuse a previous session's file only if the published checksum matches.
+Future<File?> cachedUpdate(UpdateInfo update) async {
+  if (update.digest == null) return null;
+  final file = await _updateFile();
+  try {
+    if (await file.exists() &&
+        (update.size <= 0 || await file.length() == update.size) &&
+        await _matches(file, update.digest!)) return file;
+  } on FileSystemException {
+    // A missing or unreadable cache is not a completed download.
+  }
+  return null;
+}
+
+/// Fetches the update, or reuses a verified file.
 Future<File> downloadUpdate(
   UpdateInfo update,
   void Function(double progress) onProgress, {
   required bool mobileData,
 }) async {
-  final directory = Platform.isAndroid
-      ? (await getExternalStorageDirectory())!
-      : await getTemporaryDirectory();
-  final file = File(p.join(directory.path, _assetName));
-  if (await file.exists() &&
-      update.digest != null &&
-      await _matches(file, update.digest!)) {
-    return file;
-  }
+  final cached = await cachedUpdate(update);
+  if (cached != null) return cached;
+  final file = await _updateFile();
   final result = Platform.isAndroid
       ? await _downloadBySystem(update, onProgress, mobileData)
       : await _downloadDirectly(update, onProgress, file);
   final expected = update.digest;
-  if (expected != null && !await _matches(result, expected)) {
+  if ((update.size > 0 && await result.length() != update.size) ||
+      (expected != null && !await _matches(result, expected))) {
     await result.delete();
     throw const HttpException('The download is damaged. Try again.');
   }

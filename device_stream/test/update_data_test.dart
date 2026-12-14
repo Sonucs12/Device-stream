@@ -51,6 +51,7 @@ void main() {
     controller = UpdateController(
       settings,
       isMetered: () async => metered,
+      cacheLookup: (_) async => null,
       downloader: (info, progress, {required mobileData}) async {
         requests.add(mobileData);
         // Stop before the real installer; these tests verify download consent.

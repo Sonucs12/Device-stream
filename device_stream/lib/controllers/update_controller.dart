@@ -7,7 +7,8 @@ import '../services/update_service.dart';
 import 'settings_controller.dart';
 
 enum UpdateStatus {
-  idle, checking, current, available, preparing, downloading, failed,
+  idle, checking, current, available, preparing, downloading, installing,
+  permissionRequired, readyToInstall, failed,
 }
 
 enum UpdateDataConsent { cancel, once, always }
@@ -23,12 +24,26 @@ class UpdateController extends ChangeNotifier {
     this._settings, {
     Future<bool> Function()? isMetered,
     UpdateDownloader? downloader,
+    Future<File?> Function(UpdateInfo)? cacheLookup,
+    Future<bool> Function(String)? apkInstaller,
+    bool? isAndroid,
   })  : _isMetered = isMetered ?? AndroidBridge.isUpdateNetworkMetered,
-        _download = downloader ?? downloadUpdate;
+        _download = downloader ?? downloadUpdate,
+        _cacheLookup = cacheLookup ?? cachedUpdate,
+        _installApk = apkInstaller ?? AndroidBridge.installApk,
+        _isAndroid = isAndroid ?? defaultTargetPlatform == TargetPlatform.android;
 
   final SettingsController _settings;
   final Future<bool> Function() _isMetered;
   final UpdateDownloader _download;
+  final Future<File?> Function(UpdateInfo) _cacheLookup;
+  final Future<bool> Function(String) _installApk;
+  final bool _isAndroid;
+  File? _downloadedFile;
+  UpdateInfo? _downloadedUpdate;
+
+  bool get hasDownloadedUpdate =>
+      _downloadedFile != null && identical(_downloadedUpdate, update);
   UpdateStatus status = UpdateStatus.idle;
   UpdateInfo? update;
   double progress = 0;
@@ -37,7 +52,8 @@ class UpdateController extends ChangeNotifier {
   bool get busy =>
       status == UpdateStatus.checking ||
       status == UpdateStatus.preparing ||
-      status == UpdateStatus.downloading;
+      status == UpdateStatus.downloading ||
+      status == UpdateStatus.installing;
 
   /// [quiet] is the check at startup, which shows nothing if it fails.
   Future<void> check({bool quiet = false}) async {
@@ -49,6 +65,8 @@ class UpdateController extends ChangeNotifier {
         Duration(milliseconds: quiet ? 0 : 800),
       );
       update = await findUpdate();
+      _downloadedFile = null;
+      _downloadedUpdate = null;
       await seen;
       _set(update == null ? UpdateStatus.current : UpdateStatus.available);
     } catch (_) {
@@ -67,41 +85,61 @@ class UpdateController extends ChangeNotifier {
     if (next == null || busy) return;
     _set(UpdateStatus.preparing);
     try {
-      var allowData = _settings.value.mobileDataForUpdates;
-      if (!allowData && await _isMetered()) {
-        // Re-read after the async network check.
-        allowData = _settings.value.mobileDataForUpdates;
-        if (!allowData) {
-          final consent = await confirmMobileData(next);
-          if (consent == UpdateDataConsent.cancel) {
-            _set(UpdateStatus.available);
-            return;
-          }
-          allowData = true;
-          if (consent == UpdateDataConsent.always) {
-            await _settings.update(
-              _settings.value.copyWith(mobileDataForUpdates: true),
-            );
-          }
+      // An APK already downloaded in this session must not require new data
+      // consent or a fake second download. When GitHub provides a checksum,
+      // reverify it; otherwise only reuse this session's completed file.
+      File? file;
+      if (hasDownloadedUpdate && next.digest == null) {
+        final saved = _downloadedFile!;
+        if (await saved.exists() &&
+            (next.size <= 0 || await saved.length() == next.size)) {
+          file = saved;
         }
       }
-      progress = 0;
-      _set(UpdateStatus.downloading);
-      final file = await _download(
-        next,
-        (value) {
-          progress = value;
-          notifyListeners();
-        },
-        mobileData: allowData,
-      );
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        final started = await AndroidBridge.installApk(file.path);
+      file ??= await _cacheLookup(next);
+      if (file == null) {
+        _downloadedFile = null;
+        _downloadedUpdate = null;
+        var allowData = _settings.value.mobileDataForUpdates;
+        if (!allowData && await _isMetered()) {
+          // Re-read after the async network check.
+          allowData = _settings.value.mobileDataForUpdates;
+          if (!allowData) {
+            final consent = await confirmMobileData(next);
+            if (consent == UpdateDataConsent.cancel) {
+              _set(UpdateStatus.available);
+              return;
+            }
+            allowData = true;
+            if (consent == UpdateDataConsent.always) {
+              await _settings.update(
+                _settings.value.copyWith(mobileDataForUpdates: true),
+              );
+            }
+          }
+        }
+        progress = 0;
+        _set(UpdateStatus.downloading);
+        file = await _download(
+          next,
+          (value) {
+            progress = value;
+            notifyListeners();
+          },
+          mobileData: allowData,
+        );
+      }
+      _downloadedFile = file;
+      _downloadedUpdate = next;
+      progress = 1;
+      _set(UpdateStatus.installing);
+      if (_isAndroid) {
+        final started = await _installApk(file.path);
         _set(
-          UpdateStatus.available,
+          started ? UpdateStatus.readyToInstall : UpdateStatus.permissionRequired,
           started
               ? 'Confirm the installation on screen.'
-              : 'Allow installing from DeviceStream, then press Update again.',
+              : 'Enable Allow from this source, return here, then tap Install update.',
         );
       } else {
         await installOnWindows(file);

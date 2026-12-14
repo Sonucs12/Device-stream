@@ -104,7 +104,6 @@ class SettingsScreen extends StatelessWidget {
           subtitle: 'Port and VPN changes apply the next time you start '
               'sharing.',
           children: [
-            UpdateCard(updates: updates),
             SectionCard(
               icon: Icons.wifi,
               title: 'Network',
@@ -254,6 +253,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ],
             ),
+            UpdateCard(updates: updates),
           ],
         );
       },

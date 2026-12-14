@@ -3,10 +3,8 @@ import 'package:flutter/material.dart';
 import '../../controllers/connections_controller.dart';
 import '../../controllers/host_controller.dart';
 import '../../controllers/transfer_controller.dart';
-import '../../controllers/update_controller.dart';
 import '../widgets/connected_devices.dart';
 import '../widgets/smooth_scroll.dart';
-import '../widgets/update_card.dart';
 import '../widgets/viewing_list.dart';
 
 /// The first page: the two things the app does, and what is happening now.
@@ -14,7 +12,6 @@ class DashboardScreen extends StatelessWidget {
   const DashboardScreen({
     super.key,
     required this.host,
-    required this.updates,
     required this.connections,
     required this.transfers,
     required this.onShare,
@@ -22,7 +19,6 @@ class DashboardScreen extends StatelessWidget {
   });
 
   final HostController host;
-  final UpdateController updates;
   final ConnectionsController connections;
   final TransferController transfers;
   final VoidCallback onShare;
@@ -58,7 +54,6 @@ class DashboardScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              UpdateCard(updates: updates, onlyWhenAvailable: true),
               LayoutBuilder(
                 builder: (context, box) {
                   final share = ListenableBuilder(

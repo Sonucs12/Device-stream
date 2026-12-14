@@ -52,7 +52,6 @@ class _HomeScreenState extends State<HomeScreen> {
   late final List<Widget> _pages = [
     DashboardScreen(
       host: widget.host,
-      updates: widget.updates,
       connections: widget.connections,
       transfers: widget.transfers,
       onShare: () => _select(1),

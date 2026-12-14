@@ -7,17 +7,14 @@ import 'action_buttons.dart';
 import 'busy_button.dart';
 import 'section_card.dart';
 
-/// Update status and buttons. With [onlyWhenAvailable] it stays hidden until
-/// there is something to install.
+/// Update status and buttons shown in Settings.
 class UpdateCard extends StatelessWidget {
   const UpdateCard({
     super.key,
     required this.updates,
-    this.onlyWhenAvailable = false,
   });
 
   final UpdateController updates;
-  final bool onlyWhenAvailable;
 
   Future<UpdateDataConsent> _confirmMobileData(
     BuildContext context,
@@ -71,8 +68,9 @@ class UpdateCard extends StatelessWidget {
       listenable: updates,
       builder: (context, _) {
         final next = updates.update;
-        if (onlyWhenAvailable && next == null) return const SizedBox.shrink();
         final downloading = updates.status == UpdateStatus.downloading;
+        final installing = updates.status == UpdateStatus.installing;
+        final downloaded = updates.hasDownloadedUpdate;
         return SectionCard(
           icon: Icons.system_update,
           title: next == null ? 'App update' : 'Update available',
@@ -87,6 +85,8 @@ class UpdateCard extends StatelessWidget {
             ),
             if (updates.status == UpdateStatus.current)
               const Text('You have the latest version.'),
+            if (downloaded && !downloading)
+              const Text('Download complete. Ready to install.'),
             if (updates.message != null) Text(updates.message!),
             if (downloading) ...[
               LinearProgressIndicator(value: updates.progress),
@@ -100,10 +100,14 @@ class UpdateCard extends StatelessWidget {
               children: [
                 if (next != null)
                   BusyButton(
-                    label: 'Update now',
-                    busyLabel: 'Downloading…',
-                    icon: Icons.download,
-                    busy: downloading,
+                    label: downloaded ? 'Install update' : 'Update now',
+                    busyLabel: installing
+                        ? 'Preparing installation…'
+                        : downloading
+                            ? 'Downloading…'
+                            : 'Preparing…',
+                    icon: downloaded ? Icons.system_update : Icons.download,
+                    busy: updates.busy,
                     onPressed: updates.busy
                         ? null
                         : () => updates.install(
