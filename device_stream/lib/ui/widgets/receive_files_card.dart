@@ -15,6 +15,7 @@ import '../../models/remote_entry.dart';
 import '../browse.dart';
 import '../screens/scan_screen.dart';
 import 'busy_button.dart';
+import 'dialog_details.dart';
 import 'file_icon.dart';
 import 'messages.dart';
 import 'nearby_list.dart';
@@ -44,12 +45,14 @@ class ReceiveFilesCard extends StatefulWidget {
 class _ReceiveFilesCardState extends State<ReceiveFilesCard> {
   bool _busy = false;
   String? _status;
+  String? _verificationCode;
 
   Future<void> _run(Future<void> Function() action) async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _status = null;
+      _verificationCode = null;
     });
     try {
       await action();
@@ -65,6 +68,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> {
         setState(() {
           _busy = false;
           _status = null;
+          _verificationCode = null;
         });
       }
     }
@@ -101,7 +105,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> {
         final device = await showDialog<NearbyDevice>(
           context: context,
           builder: (dialogContext) => AlertDialog(
-            title: const Text('Nearby devices'),
+            title: const DialogHeading(icon: LucideIcons.radar, title: 'Nearby devices'),
             content: SizedBox(
               width: 320,
               child: SingleChildScrollView(
@@ -125,9 +129,10 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> {
           await _review(existing.client, owned: false);
           return;
         }
-        setState(() => _status =
-            'Ask the sender to allow access if the code matches '
-            '${verificationCode(device.fingerprint)}.');
+        setState(() {
+          _status = 'Ask the other device to allow access if the code matches.';
+          _verificationCode = verificationCode(device.fingerprint);
+        });
         final client = await RemoteClient.request(device, _myName);
         await _review(client);
       });
@@ -142,7 +147,10 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> {
     var retained = !owned;
     try {
       if (!mounted) return;
-      setState(() => _status = 'Reading file list…');
+      setState(() {
+        _status = 'Reading file list…';
+        _verificationCode = null;
+      });
       final entries = await client.list('');
       if (!mounted) return;
       final files = entries.where((entry) => !entry.isDirectory).toList();
@@ -200,6 +208,8 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> {
             height: 1.4,
           ),
         ),
+        if (_verificationCode != null)
+          VerificationCodePanel(code: _verificationCode!),
         BusyButton(
           label: 'Show QR code',
           icon: LucideIcons.qrCode,
@@ -241,7 +251,7 @@ class _IncomingFilesDialog extends StatelessWidget {
     final theme = Theme.of(context);
     final size = files.fold<int>(0, (total, file) => total + file.size);
     return AlertDialog(
-      title: const Text('Incoming files', style: TextStyle(fontWeight: FontWeight.w700)),
+      title: const DialogHeading(icon: LucideIcons.download, title: 'Incoming files'),
       content: SizedBox(
         width: 360,
         child: Column(

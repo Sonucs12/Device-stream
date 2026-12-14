@@ -18,8 +18,18 @@ ThemeData appTheme(Brightness brightness) {
   final rounded = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(12),
   );
+  final typography = ThemeData(colorScheme: colors).textTheme;
   return ThemeData(
     colorScheme: colors,
+    dialogTheme: DialogThemeData(
+      titleTextStyle: typography.headlineSmall?.copyWith(
+        color: colors.onSurface,
+        fontWeight: FontWeight.w700,
+      ),
+      contentTextStyle: typography.bodyMedium?.copyWith(
+        color: colors.onSurfaceVariant,
+      ),
+    ),
     cardTheme: CardThemeData(
       elevation: 0,
       color: colors.surfaceContainerHigh,

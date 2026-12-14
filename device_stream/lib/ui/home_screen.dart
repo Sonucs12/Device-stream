@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../controllers/connections_controller.dart';
 import '../controllers/host_controller.dart';
@@ -12,6 +13,7 @@ import 'screens/settings_screen.dart';
 import 'screens/share_screen.dart';
 import 'screens/transfers_screen.dart';
 import 'widgets/messages.dart';
+import 'widgets/dialog_details.dart';
 import 'widgets/side_bar.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -126,11 +128,41 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
-        title: const Text('Allow this device?'),
-        content: Text(
-          '${request.name} wants to view and download '
-          'your shared files.\n\nAllow only if it shows the code '
-          '${widget.host.code}.',
+        scrollable: true,
+        title: const DialogHeading(
+          icon: LucideIcons.shieldCheck,
+          title: 'Allow this device?',
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [
+            Row(
+              spacing: 12,
+              children: [
+                Icon(
+                  Icons.devices_outlined,
+                  color: Theme.of(context).colorScheme.primary,
+                  size: 28,
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        request.name,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const Text('Wants to view and download your shared files.'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const Text('Verify that both devices display the same code.'),
+            VerificationCodePanel(code: widget.host.code),
+          ],
         ),
         actions: [
           TextButton(

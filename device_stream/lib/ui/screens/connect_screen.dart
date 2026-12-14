@@ -16,6 +16,7 @@ import '../../models/receive_info.dart';
 import '../../services/android_bridge.dart';
 import '../browse.dart';
 import '../widgets/action_buttons.dart';
+import '../widgets/dialog_details.dart';
 import '../widgets/app_text_field.dart';
 import '../widgets/busy_button.dart';
 import '../widgets/nearby_list.dart';
@@ -145,7 +146,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
   Future<void> _showReceiveCode() async {
     final invite = await showDialog<PairingInfo>(
       context: context,
-      builder: (_) => const ReceiveDialog(),
+      builder: (_) => ReceiveDialog(allowVpn: widget.settings.value.allowVpn),
     );
     if (invite != null && mounted) {
       await _open('receive', () => RemoteClient.join(invite, _myName));
@@ -185,12 +186,16 @@ class _ConnectScreenState extends State<ConnectScreen> {
       title: 'Watch',
       subtitle: 'Watch files from another device.',
       children: [
-        if (_busy)
-          Text(
-            _code == null
-                ? 'Connecting…'
-                : 'Press Allow on the other device if it shows $_code.',
-            style: Theme.of(context).textTheme.titleMedium,
+        if (_busy && _code == null)
+          const Text('Connecting…')
+        else if (_busy && _code != null)
+          SectionCard(
+            icon: Icons.verified_user_outlined,
+            title: 'Verify connection',
+            children: [
+              const Text('Ask the other device to allow access if the code matches.'),
+              VerificationCodePanel(code: _code!),
+            ],
           ),
         SectionCard(
           icon: Icons.radar,

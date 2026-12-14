@@ -321,10 +321,10 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun openSettings(page: String) {
-        val action = if (page == "tether") {
-            "android.settings.TETHER_SETTINGS"
-        } else {
-            Settings.ACTION_BLUETOOTH_SETTINGS
+        val action = when (page) {
+            "tether" -> "android.settings.TETHER_SETTINGS"
+            "wifi" -> Settings.ACTION_WIFI_SETTINGS
+            else -> Settings.ACTION_BLUETOOTH_SETTINGS
         }
         try {
             startActivity(Intent(action))
