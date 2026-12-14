@@ -2,11 +2,9 @@ package com.example.device_stream
 
 import android.app.ActivityManager
 import android.app.DownloadManager
-import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInstaller
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
@@ -14,19 +12,35 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import kotlin.math.roundToInt
 
+class DeviceStreamUpdateProvider : FileProvider()
+
 class MainActivity : FlutterActivity() {
     private val PICK_FILES = 41
+    private val INSTALL_PERMISSION = 42
+    private var pendingInstallPath: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        pendingInstallPath = savedInstanceState?.getString("pendingUpdatePath")
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("pendingUpdatePath", pendingInstallPath)
+        super.onSaveInstanceState(outState)
+    }
     private var installerChannel: MethodChannel? = null
 
     private var wifiCallback: ConnectivityManager.NetworkCallback? = null
@@ -142,6 +156,23 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == INSTALL_PERMISSION) {
+            super.onActivityResult(requestCode, resultCode, data)
+            val path = pendingInstallPath
+            pendingInstallPath = null
+            if (path != null && Build.VERSION.SDK_INT >= 26 &&
+                packageManager.canRequestPackageInstalls()) {
+                try {
+                    openUpdateInstaller(verifiedUpdateFile(path))
+                    installerChannel?.invokeMethod("status", "pending")
+                } catch (e: Exception) {
+                    installerChannel?.invokeMethod("status", "failed")
+                }
+            } else {
+                installerChannel?.invokeMethod("status", "permissionDenied")
+            }
+            return
+        }
         if (requestCode != PICK_FILES) {
             super.onActivityResult(requestCode, resultCode, data)
             return
@@ -336,75 +367,49 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun installApk(path: String, result: MethodChannel.Result) {
-        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
-            startActivity(
-                Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:$packageName"),
-                ),
-            )
-            result.success(false)
-            return
-        }
-        // Copying the APK takes a moment, so it runs off the UI thread.
-        Thread {
-            try {
-                val installer = packageManager.packageInstaller
-                val id = installer.createSession(
-                    PackageInstaller.SessionParams(
-                        PackageInstaller.SessionParams.MODE_FULL_INSTALL,
-                    ),
-                )
-                installer.openSession(id).use { session ->
-                    val file = File(path)
-                    session.openWrite("app", 0, file.length()).use { output ->
-                        file.inputStream().use { it.copyTo(output) }
-                        session.fsync(output)
-                    }
-                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-                        if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-                    val status = PendingIntent.getActivity(
-                        this,
-                        id,
-                        Intent(this, MainActivity::class.java).setAction(INSTALL_STATUS),
-                        flags,
-                    )
-                    session.commit(status.intentSender)
-                }
-                runOnUiThread { result.success(true) }
-            } catch (e: Exception) {
-                runOnUiThread { result.error("install", e.message, null) }
-            }
-        }.start()
+    // Restrict the URI grant to this app's two downloaded APK variants.
+    private fun verifiedUpdateFile(path: String): File {
+        val root = getExternalFilesDir(null)?.canonicalFile ?: error("Update storage unavailable")
+        val file = File(path).canonicalFile
+        require(file.parentFile == root &&
+            file.name in setOf("DeviceStream.apk", "DeviceStream-armv7.apk") &&
+            file.isFile && file.length() > 0) { "Update file missing" }
+        @Suppress("DEPRECATION")
+        val archive = packageManager.getPackageArchiveInfo(file.path, 0)
+        require(archive?.packageName == packageName) { "APK is not a DeviceStream update" }
+        return file
     }
 
-    // Android answers the install request here and asks the user to confirm.
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        if (intent.action != INSTALL_STATUS) return
-        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1)
-        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            @Suppress("DEPRECATION")
-            val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-            if (confirm != null) {
-                try {
-                    installerChannel?.invokeMethod("status", "pending")
-                    startActivity(confirm)
-                } catch (e: Exception) {
-                    installerChannel?.invokeMethod("status", "failed")
-                }
-            } else {
-                installerChannel?.invokeMethod("status", "failed")
+    // Use the same system APK installer as NotesNav. Android owns the
+    // confirmation, Play Protect scan and post-install Open/Done behavior.
+    private fun openUpdateInstaller(file: File) {
+        val uri = FileProvider.getUriForFile(this, "$packageName.updates", file)
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(intent)
+    }
+
+    private fun installApk(path: String, result: MethodChannel.Result) {
+        try {
+            val file = verifiedUpdateFile(path)
+            if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                pendingInstallPath = file.path
+                startActivityForResult(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:$packageName"),
+                    ),
+                    INSTALL_PERMISSION,
+                )
+                result.success(false)
+                return
             }
-        } else {
-            val event = when (status) {
-                PackageInstaller.STATUS_SUCCESS -> "success"
-                PackageInstaller.STATUS_FAILURE_ABORTED -> "cancelled"
-                PackageInstaller.STATUS_FAILURE_BLOCKED -> "blocked"
-                else -> "failed"
-            }
-            installerChannel?.invokeMethod("status", event)
+            openUpdateInstaller(file)
+            result.success(true)
+        } catch (e: Exception) {
+            pendingInstallPath = null
+            result.error("install", e.message, null)
         }
     }
 
@@ -450,7 +455,4 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
-    private companion object {
-        const val INSTALL_STATUS = "devicestream.INSTALL_STATUS"
-    }
 }

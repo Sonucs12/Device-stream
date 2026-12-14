@@ -83,6 +83,26 @@ void main() {
     expect(installs, 2);
   });
 
+  test('permission handoff can continue without another download or tap', () async {
+    await controller.install(confirmMobileData: consent);
+    expect(controller.status, UpdateStatus.permissionRequired);
+    controller.onInstallerStatus('pending');
+    expect(controller.status, UpdateStatus.readyToInstall);
+    expect(controller.message, contains('Play Protect'));
+    expect(controller.hasDownloadedUpdate, isTrue);
+    expect(downloads, 1);
+    expect(installs, 1);
+  });
+
+  test('denied permission keeps the downloaded APK ready for retry', () async {
+    await controller.install(confirmMobileData: consent);
+    controller.onInstallerStatus('permissionDenied');
+    expect(controller.status, UpdateStatus.permissionRequired);
+    expect(controller.hasDownloadedUpdate, isTrue);
+    expect(controller.message, contains('permission'));
+    expect(downloads, 1);
+  });
+
   test('verified cache skips mobile-data confirmation and download', () async {
     cached = true;
     allowed = true;

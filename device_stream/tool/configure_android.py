@@ -38,6 +38,30 @@ if 'MANAGE_EXTERNAL_STORAGE' not in text:
     text = re.sub(r'android:label="[^"]*"', 'android:label="DeviceStream"', text, count=1)
     manifest.write_text(text, encoding='utf-8')
 
+# A separate, non-exported provider for the APK installer. The native bridge
+# validates the exact update filename and grants read access to just that URI.
+text = manifest.read_text(encoding='utf-8')
+if 'DeviceStreamUpdateProvider' not in text:
+    text = text.replace(
+        '</application>',
+        '    <provider android:name=".DeviceStreamUpdateProvider" '
+        'android:authorities="${applicationId}.updates" android:exported="false" '
+        'android:grantUriPermissions="true">\n'
+        '        <meta-data android:name="android.support.FILE_PROVIDER_PATHS" '
+        'android:resource="@xml/update_paths"/>\n'
+        '    </provider>\n    </application>',
+        1,
+    )
+    manifest.write_text(text, encoding='utf-8')
+update_xml = pathlib.Path('android/app/src/main/res/xml')
+update_xml.mkdir(parents=True, exist_ok=True)
+(update_xml / 'update_paths.xml').write_text(
+    '<paths xmlns:android="http://schemas.android.com/apk/res/android">\n'
+    '    <external-files-path name="updates" path="."/>\n'
+    '</paths>\n',
+    encoding='utf-8',
+)
+
 # The native code: background service, notification and Wi-Fi routing.
 kotlin = pathlib.Path('android/app/src/main/kotlin/com/example/device_stream')
 if not (kotlin / 'MainActivity.kt').exists():

@@ -133,7 +133,8 @@ class AndroidBridge {
   static Future<void> openSettings(String page) =>
       _invoke('openSettings', page);
 
-  /// Returns false when Android first needs permission to install apps.
+  /// False opens installation settings; the native bridge resumes the handoff
+  /// on return if the user grants permission.
   static Future<bool> installApk(String path) async =>
       await _channel.invokeMethod<bool>('installApk', path) ?? false;
 

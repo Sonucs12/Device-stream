@@ -68,8 +68,20 @@ class UpdateController extends ChangeNotifier {
       update = await findUpdate();
       _downloadedFile = null;
       _downloadedUpdate = null;
+      final next = update;
+      if (next != null && _isAndroid) {
+        final cached = await _cacheLookup(next);
+        if (cached != null) {
+          _downloadedFile = cached;
+          _downloadedUpdate = next;
+          progress = 1;
+          await seen;
+          _set(UpdateStatus.readyToInstall);
+          return;
+        }
+      }
       await seen;
-      _set(update == null ? UpdateStatus.current : UpdateStatus.available);
+      _set(next == null ? UpdateStatus.current : UpdateStatus.available);
     } catch (_) {
       if (quiet) {
         _set(UpdateStatus.idle);
@@ -142,7 +154,7 @@ class UpdateController extends ChangeNotifier {
           started ? UpdateStatus.readyToInstall : UpdateStatus.permissionRequired,
           started
               ? 'Follow Android’s installation prompts. Play Protect may scan the app first.'
-              : 'Enable Allow from this source, return here, then tap Install update.',
+              : 'Enable Allow from this source and return. Installation will continue if Android allows it.',
         );
       } else {
         await installOnWindows(file);
@@ -152,16 +164,21 @@ class UpdateController extends ChangeNotifier {
     }
   }
 
-  /// Reports the system installer result without downloading the APK again.
+  /// Handles the native permission handoff and any reported installer status.
   void onInstallerStatus(String event) {
     if (!_isAndroid || !hasDownloadedUpdate ||
         (status != UpdateStatus.installing &&
-         status != UpdateStatus.readyToInstall)) return;
+         status != UpdateStatus.readyToInstall &&
+         status != UpdateStatus.permissionRequired)) return;
     switch (event) {
       case 'pending':
         _installerEventVersion++;
         _set(UpdateStatus.readyToInstall,
             'Follow Android’s installation prompts. Play Protect may scan the app first.');
+      case 'permissionDenied':
+        _installerEventVersion++;
+        _set(UpdateStatus.permissionRequired,
+            'Installation permission is required. Tap Install update to try again.');
       case 'cancelled':
         _installerEventVersion++;
         _set(UpdateStatus.readyToInstall,
