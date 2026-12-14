@@ -35,12 +35,16 @@ class SettingSwitch extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: theme.textTheme.bodyLarge),
+                    Text(
+                      title,
+                      style: theme.textTheme.bodyLarge?.copyWith(height: 1.3),
+                    ),
                     if (description != null) ...[
                       const SizedBox(height: 4),
                       Text(
                         description,
                         style: theme.textTheme.bodyMedium?.copyWith(
+                          height: 1.4,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),

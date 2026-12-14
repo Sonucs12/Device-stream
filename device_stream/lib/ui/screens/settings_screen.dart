@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../controllers/settings_controller.dart';
 import '../../controllers/update_controller.dart';
 import '../../models/app_settings.dart';
+import '../../services/android_bridge.dart';
 import '../../services/network_service.dart';
 import '../widgets/action_buttons.dart';
 import '../widgets/app_text_field.dart';
@@ -68,6 +71,25 @@ class SettingsScreen extends StatelessWidget {
     );
     if (limit != null) {
       settings.update(settings.value.copyWith(maxDevices: limit));
+    }
+  }
+
+  Future<void> _getTailscale(BuildContext context) async {
+    var opened = false;
+    try {
+      if (Platform.isAndroid) {
+        opened = await AndroidBridge.openTailscale();
+      } else if (Platform.isWindows) {
+        final result = await Process.run('cmd', [
+          '/c', 'start', '', 'https://tailscale.com/download',
+        ]);
+        opened = result.exitCode == 0;
+      }
+    } catch (_) {
+      // Report the fallback below if the browser could not be opened.
+    }
+    if (!opened && context.mounted) {
+      showMessage(context, 'Open tailscale.com/download in your browser.', error: true);
     }
   }
 
@@ -149,19 +171,15 @@ class SettingsScreen extends StatelessWidget {
               title: 'Data use',
               children: [
                 SettingSwitch(
-                  title: 'Use mobile data for file downloads',
-                  description:
-                      'Off: file downloads over a VPN wait for Wi-Fi. '
-                      'Local transfers never use mobile data.',
+                  title: 'Mobile data for downloads',
+                  description: 'Allow file downloads over VPN.',
                   value: value.mobileData,
                   onChanged: (on) =>
                       settings.update(value.copyWith(mobileData: on)),
                 ),
                 SettingSwitch(
-                  title: 'Use mobile data for app updates',
-                  description:
-                      'Off: ask before downloading an update over mobile data '
-                      'or a metered connection.',
+                  title: 'Mobile data for updates',
+                  description: 'Download app updates without asking.',
                   value: value.mobileDataForUpdates,
                   onChanged: (on) => settings.update(
                     settings.value.copyWith(mobileDataForUpdates: on),
@@ -175,26 +193,44 @@ class SettingsScreen extends StatelessWidget {
               children: [
                 SettingSwitch(
                   title: 'Allow VPN connections',
-                  description:
-                      'For use away from home with a VPN such as Tailscale.',
+                  description: 'Connect from different networks.',
                   value: value.allowVpn,
                   onChanged: (on) =>
                       settings.update(value.copyWith(allowVpn: on)),
                 ),
-                const Text(
-                  '1. Install Tailscale on both devices and sign in to the '
-                  'same account.\n'
-                  '2. Turn this on and start sharing.\n'
-                  '3. Send the pairing link to the other device and paste it '
-                  'in Connect.\n'
-                  'This uses internet data, including mobile data.',
-                ),
-                FutureBuilder<List<String>>(
-                  future: localAddresses(allowVpn: value.allowVpn),
-                  builder: (_, snapshot) => Text(
-                    'Your addresses: ${snapshot.data?.join(', ') ?? '…'}',
+                if (value.allowVpn) ...[
+                  const Divider(),
+                  Text(
+                    'How to connect',
+                    style: Theme.of(context).textTheme.titleSmall,
                   ),
-                ),
+                  const Text(
+                    '1. Install Tailscale on both devices.\n'
+                    '2. Sign in with the same account and connect Tailscale.\n'
+                    '3. Enable VPN connections and start or restart sharing.\n'
+                    '4. Paste the pairing link on the other device in Connect.',
+                  ),
+                  Text(
+                    'Uses internet data, including mobile data.',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  ActionButtons(
+                    children: [
+                      OutlinedButton(
+                        onPressed: () => _getTailscale(context),
+                        child: const Text('Get Tailscale'),
+                      ),
+                    ],
+                  ),
+                  FutureBuilder<List<String>>(
+                    future: localAddresses(allowVpn: value.allowVpn),
+                    builder: (_, snapshot) => Text(
+                      'Your addresses: ${snapshot.data?.join(', ') ?? '…'}',
+                    ),
+                  ),
+                ],
               ],
             ),
             SectionCard(

@@ -63,6 +63,7 @@ class MainActivity : FlutterActivity() {
                     preferWifi(call.arguments as? Boolean ?: true)
                     result.success(null)
                 }
+                "openTailscale" -> result.success(openTailscale())
                 "openSettings" -> {
                     openSettings(call.arguments as String)
                     result.success(null)
@@ -294,6 +295,15 @@ class MainActivity : FlutterActivity() {
         val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         if (manager.activeNetwork == null) return false
         return onMobileData() || manager.isActiveNetworkMetered
+    }
+
+    private fun openTailscale(): Boolean {
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://tailscale.com/download")))
+            true
+        } catch (e: ActivityNotFoundException) {
+            false
+        }
     }
 
     private fun openSettings(page: String) {

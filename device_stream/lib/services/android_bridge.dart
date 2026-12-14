@@ -105,6 +105,10 @@ class AndroidBridge {
   static Future<void> cancelUpdateDownload(int id) =>
       _invoke('cancelUpdateDownload', id);
 
+  /// Opens the official Tailscale downloads page in the system browser.
+  static Future<bool> openTailscale() async =>
+      await _query<bool>('openTailscale') ?? false;
+
   /// [page] is "bluetooth" or "tether".
   static Future<void> openSettings(String page) =>
       _invoke('openSettings', page);

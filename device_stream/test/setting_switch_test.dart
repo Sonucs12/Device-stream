@@ -23,6 +23,8 @@ void main() {
     final toggle = tester.getRect(find.byType(Switch));
     expect(description.top - title.bottom, 4);
     expect(description.left, title.left);
+    expect(tester.widget<Text>(find.text('Bluetooth mode')).style?.height, 1.3);
+    expect(tester.widget<Text>(find.text('Turn on when there is no Wi-Fi.')).style?.height, 1.4);
     expect(toggle.center.dy, closeTo((title.top + description.bottom) / 2, 0.01));
   });
 
