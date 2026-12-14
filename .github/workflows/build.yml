@@ -109,6 +109,9 @@ jobs:
       run:
         working-directory: .
     steps:
+      # The release runner is separate from the build runners and needs the
+      # packaging scripts from this exact commit.
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: DeviceStream-Android
