@@ -162,6 +162,20 @@ if (!$TestOnly -and $env:LOCALAPPDATA) {
 }
 $plan = Get-Content -LiteralPath $planPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $applied = @()
+# Use .NET directly so verification does not depend on PowerShell module loading.
+function Get-Sha256([string]$path) {
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  try {
+    $stream = [System.IO.File]::OpenRead($path)
+    try {
+      return [System.BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant()
+    } finally {
+      $stream.Dispose()
+    }
+  } finally {
+    $sha.Dispose()
+  }
+}
 function Write-Log([string]$message) {
   Add-Content -LiteralPath $log -Value $message
   if ($TestOnly) { Write-Host $message }
@@ -196,7 +210,7 @@ try {
     }
   }
   foreach ($entry in $plan.hashes.PSObject.Properties) {
-    $actual = (Get-FileHash -LiteralPath (Join-Path $plan.target $entry.Name) -Algorithm SHA256).Hash
+    $actual = Get-Sha256 (Join-Path $plan.target $entry.Name)
     if ($actual -ne $entry.Value) { throw "Verification failed: $($entry.Name)" }
   }
   Write-Log 'Update verified.'
