@@ -225,7 +225,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
       title: 'Receive files',
       children: [
         Text(
-          _status ?? 'Connect to a device to receive files.',
+          _status ?? 'Find the device sending files, or show your receiver QR for the sender to scan.',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
             height: 1.4,
@@ -233,34 +233,27 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         ),
         if (_verificationCode != null)
           VerificationCodePanel(code: _verificationCode!),
-        if (Platform.isAndroid)
-          BusyButton(
-            label: 'Show QR code',
-            icon: LucideIcons.qrCode,
-            onPressed: _busy ? null : _showCode,
-          ),
         TransferActionGrid(
-          minColumnWidth: Platform.isAndroid ? 116 : 176,
+          minColumnWidth: 156,
           children: [
-            if (Platform.isAndroid)
-              TransferOutlineButton(
-                label: 'Scan QR',
-                icon: LucideIcons.scanLine,
-                onPressed: _busy ? null : _scan,
-              )
-            else
-              BusyButton(
-                label: 'Show QR code',
-                icon: LucideIcons.qrCode,
-                onPressed: _busy ? null : _showCode,
-              ),
-            TransferOutlineButton(
-              label: 'Nearby',
+            BusyButton(
+              label: 'Find sender nearby',
               icon: LucideIcons.radar,
               onPressed: _busy ? null : _nearby,
             ),
+            TransferOutlineButton(
+              label: 'Show receiver QR',
+              icon: LucideIcons.qrCode,
+              onPressed: _busy ? null : _showCode,
+            ),
           ],
         ),
+        if (Platform.isAndroid)
+          TransferOutlineButton(
+            label: 'Scan sender QR',
+            icon: LucideIcons.scanLine,
+            onPressed: _busy ? null : _scan,
+          ),
       ],
     );
   }

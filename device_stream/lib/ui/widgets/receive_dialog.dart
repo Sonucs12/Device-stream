@@ -145,7 +145,7 @@ class _ReceiveDialogState extends State<ReceiveDialog>
         title: _noNetwork
             ? 'No network connection'
             : widget.forFiles
-                ? 'Receive files'
+                ? 'Receive files · Receiver QR'
                 : 'Pair with a code',
       ),
       content: SizedBox(
@@ -161,8 +161,10 @@ class _ReceiveDialogState extends State<ReceiveDialog>
               const Text('Preparing QR code…', textAlign: TextAlign.start),
               const Center(child: CircularProgressIndicator()),
             ] else ...[
-              const Text(
-                'Ask the other device to scan this QR code.',
+              Text(
+                widget.forFiles
+                    ? 'On the sending phone, select files in Transfers and choose Scan receiver QR. You will be asked to review the incoming files.'
+                    : 'Ask the other device to scan this QR code.',
                 textAlign: TextAlign.start,
               ),
               Center(

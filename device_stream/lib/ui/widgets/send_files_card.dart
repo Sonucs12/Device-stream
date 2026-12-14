@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../controllers/host_controller.dart';
@@ -26,7 +28,7 @@ class SendFilesCard extends StatelessWidget {
 
   final HostController host;
 
-  /// Opens the page with the QR code and pairing link.
+  /// Opens Share to manage the connected devices and their permissions.
   final VoidCallback onShowCode;
 
   static const _kinds = [
@@ -59,6 +61,48 @@ class SendFilesCard extends StatelessWidget {
     }
   }
 
+  Future<void> _showSendCode(BuildContext context) => showDialog<void>(
+    context: context,
+    builder: (context) => ListenableBuilder(
+      listenable: host,
+      builder: (context, _) {
+        final pairing = host.isSending ? host.pairing : null;
+        return AlertDialog(
+          scrollable: true,
+          title: const Text('Send files · Sender QR'),
+          content: SizedBox(
+            width: 280,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 12,
+              children: [
+                if (pairing == null)
+                  const Text('Sending has stopped.')
+                else ...[
+                  const Text('On the receiving phone, open Transfers → Receive files → Scan sender QR.', textAlign: TextAlign.center),
+                  QrImageView(data: pairing.encode(), size: 220, backgroundColor: Colors.white),
+                  const Text('On Windows, use Nearby on the receiving device instead.', textAlign: TextAlign.center),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            if (pairing != null)
+              TextButton.icon(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: pairing.encode()));
+                  if (context.mounted) showMessage(context, 'Sender link copied.');
+                },
+                icon: const Icon(Icons.copy),
+                label: const Text('Copy link'),
+              ),
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+          ],
+        );
+      },
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -71,11 +115,13 @@ class SendFilesCard extends StatelessWidget {
           children: [
             if (pairing != null)
               Text(
-                'Ready: ${host.folder}. Open Receive files on the other device.',
+                'Ready to send: ${host.folder}.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
-              ),
+              )
+            else
+              const Text('Choose the files you want to send.'),
             TransferActionGrid(
               children: [
                 for (final (label, icon, type) in _kinds)
@@ -86,23 +132,36 @@ class SendFilesCard extends StatelessWidget {
                   ),
               ],
             ),
-            if (pairing != null) ShareDownloadSwitch(host: host),
-            if (pairing != null)
-              ActionButtons(
+            if (pairing != null) ...[
+              const Divider(),
+              const Text('Connect the receiver', style: TextStyle(fontWeight: FontWeight.w600)),
+              const Text('Let the receiving device find you in Nearby or scan your sender QR.'),
+              TransferActionGrid(
+                minColumnWidth: 172,
                 children: [
                   BusyButton(
-                    label: 'Show QR code',
+                    label: 'Show sender QR',
                     icon: Icons.qr_code,
-                    onPressed: onShowCode,
+                    onPressed: () => _showSendCode(context),
                   ),
                   if (Platform.isAndroid)
                     BusyButton(
                       kind: ButtonKind.tonal,
-                      label: 'Scan receiver QR code',
+                      label: 'Scan receiver QR',
                       busyLabel: 'Connecting…',
                       icon: Icons.qr_code_scanner,
                       onPressed: () => scanAndSend(context, host),
                     ),
+                ],
+              ),
+              ShareDownloadSwitch(host: host),
+              ActionButtons(children: [
+                  BusyButton(
+                    kind: ButtonKind.outlined,
+                    label: 'Manage devices',
+                    icon: Icons.devices_other,
+                    onPressed: onShowCode,
+                  ),
                   BusyButton(
                     kind: ButtonKind.outlined,
                     label: 'Stop sending',
@@ -112,6 +171,7 @@ class SendFilesCard extends StatelessWidget {
                   ),
                 ],
               ),
+            ],
           ],
         );
       },
