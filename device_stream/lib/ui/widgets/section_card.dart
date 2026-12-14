@@ -30,7 +30,6 @@ class SectionCard extends StatelessWidget {
                   child: Text(
                     title,
                     style: theme.textTheme.titleMedium?.copyWith(
-                      fontSize: 18,
                       fontWeight: FontWeight.w700,
                       height: 1.3,
                     ),

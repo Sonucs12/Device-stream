@@ -32,7 +32,6 @@ class TransfersScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final heading = theme.textTheme.titleMedium?.copyWith(
-      fontSize: 18,
       fontWeight: FontWeight.w700,
     );
     return ListenableBuilder(
