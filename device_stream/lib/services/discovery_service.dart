@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../models/nearby_device.dart';
+import 'identity_store.dart';
 import 'network_service.dart';
 
 /// Finds sharing devices with UDP broadcast. It works on any local network or
@@ -192,7 +193,8 @@ class DeviceFinder {
         name: data['name'] as String,
         fingerprint: data['fp'] as String,
       );
-      if (_own.contains(device.address) || !_seen.add(device)) return;
+      if (IdentityStore.instance.isOwnFingerprint(device.fingerprint) ||
+          _own.contains(device.address) || !_seen.add(device)) return;
       final devices = _seen.toList()..sort((a, b) => a.address.compareTo(b.address));
       onChanged(devices);
     } catch (_) {

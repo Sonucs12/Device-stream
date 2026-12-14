@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
+
 
 import '../core/media_types.dart';
 import '../core/random_token.dart';
@@ -8,6 +10,7 @@ import '../core/download_permission.dart';
 import '../core/network_rules.dart';
 import '../core/tls_identity.dart';
 import '../models/remote_entry.dart';
+import '../services/network_service.dart';
 import 'byte_range.dart';
 import 'failure_limiter.dart';
 import 'path_guard.dart';
@@ -27,6 +30,7 @@ class HostServer {
     this.registry,
     this._approve,
     this._allowVpn,
+    this._rejectSelfConnections,
   ) {
     _server.listen(_handle);
   }
@@ -36,6 +40,7 @@ class HostServer {
   final SessionRegistry registry;
   final Approve? _approve;
   final bool _allowVpn;
+  final bool _rejectSelfConnections;
   final _limiter = FailureLimiter();
   bool _asking = false;
 
@@ -50,6 +55,7 @@ class HostServer {
     bool allowVpn = false,
     int Function()? maxDevices,
     List<String> files = const [],
+    bool rejectSelfConnections = false,
   }) async {
     // Chosen files replace the folder.
     final guard = files.isEmpty
@@ -67,6 +73,7 @@ class HostServer {
       SessionRegistry(onDevicesChanged ?? () {}, limit: maxDevices),
       approve,
       allowVpn,
+      rejectSelfConnections,
     );
   }
 
@@ -121,6 +128,13 @@ class HostServer {
 
     final path = request.uri.path;
     final auth = request.headers.value(HttpHeaders.authorizationHeader) ?? '';
+
+    if (_rejectSelfConnections && request.method == 'POST' &&
+        (path == '/join' || path == '/pair') &&
+        await isOwnNetworkAddress(address)) {
+      response.statusCode = HttpStatus.forbidden;
+      return;
+    }
 
     if (request.method == 'POST' && path == '/join') {
       if (registry.isInvite(auth.replaceFirst('Invite ', ''))) {
@@ -316,7 +330,17 @@ class HostServer {
     response.contentLength = range?.length ?? length;
 
     if (request.method != 'GET' || length == 0) return;
+    // Keep media preview traffic and actual file transfers separate.
+    final outgoing = preview ? null : OutgoingTransfer(
+      name: p.basename(real), total: length, sent: range?.start ?? 0,
+    );
     session.streams++;
+    if (outgoing == null) {
+      session.previews++;
+    } else {
+      session.outgoing.add(outgoing);
+      registry.onChanged();
+    }
     try {
       await response.addStream(
         file
@@ -328,11 +352,18 @@ class HostServer {
           // Revoking access or saving permission stops further download chunks.
           if (!permitted()) throw const HttpException('Permission changed');
           session.lastSeen = DateTime.now();
+          if (outgoing != null) outgoing.sent += chunk.length;
           return chunk;
         }),
       );
     } finally {
       session.streams--;
+      if (outgoing == null) {
+        session.previews--;
+      } else {
+        session.outgoing.remove(outgoing);
+        registry.onChanged();
+      }
     }
   }
 }

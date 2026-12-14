@@ -38,7 +38,21 @@ class SendFilesCard extends StatelessWidget {
 
   Future<void> _send(BuildContext context, FileType type) async {
     if (!await ensurePairingNetwork(context, allowVpn: host.settings.value.allowVpn) || !context.mounted) return;
-    await host.startFiles(() => pickFilesToSend(type));
+    if (host.isSharing) {
+      final replace = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Replace the current share?'),
+          content: const Text('Choosing new files ends the current share and disconnects its viewers. Existing downloads from other devices are unaffected.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Continue')),
+          ],
+        ),
+      );
+      if (replace != true || !context.mounted) return;
+    }
+    await host.startFiles(() => pickFilesToSend(type), forTransfer: true);
     final error = host.error;
     if (context.mounted && error != null) {
       showMessage(context, error, error: true);
@@ -50,7 +64,7 @@ class SendFilesCard extends StatelessWidget {
     return ListenableBuilder(
       listenable: host,
       builder: (context, _) {
-        final pairing = host.pairing;
+        final pairing = host.isSending ? host.pairing : null;
         return SectionCard(
           icon: LucideIcons.send,
           title: 'Send files',

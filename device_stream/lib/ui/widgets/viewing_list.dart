@@ -38,8 +38,8 @@ class ViewingList extends StatelessWidget {
                   label: !item.online
                       ? 'Not reachable'
                       : item.watching == null
-                          ? 'Connected · Browsing'
-                          : 'Watching ${item.watching}',
+                          ? 'Connected'
+                          : 'Viewing ${item.watching}',
                 ),
                 trailing: IconButton(
                   onPressed: () => connections.disconnect(item.client),

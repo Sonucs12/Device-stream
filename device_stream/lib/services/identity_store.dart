@@ -14,8 +14,15 @@ class IdentityStore {
   static final instance = IdentityStore._();
 
   Future<TlsIdentity>? _identity;
+  String? _fingerprint;
 
-  Future<TlsIdentity> load() => _identity ??= _loadOrCreate();
+  /// Available as soon as this installation has started sharing or receiving.
+  bool isOwnFingerprint(String candidate) => _fingerprint == candidate;
+
+  Future<TlsIdentity> load() => _identity ??= _loadOrCreate().then((identity) {
+    _fingerprint = identity.fingerprint;
+    return identity;
+  });
 
   Future<TlsIdentity> _loadOrCreate() async {
     final directory = await getApplicationSupportDirectory();

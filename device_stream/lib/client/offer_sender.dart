@@ -8,6 +8,9 @@ import 'remote_client.dart';
 
 /// Sends this device's share to a device whose receive code was scanned.
 Future<void> sendOffer(ReceiveInfo target, PairingInfo share) async {
+  if (target.fingerprint == share.fingerprint) {
+    throw const RemoteException('You cannot send files to this device itself.');
+  }
   final body = utf8.encode(share.encode());
   for (final host in target.hosts) {
     final client = newPinnedClient(target.fingerprint);

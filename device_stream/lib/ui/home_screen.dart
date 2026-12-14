@@ -84,6 +84,7 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
       settings: widget.settings,
       connections: widget.connections,
       onShowCode: () => _select(1),
+      onWatch: () => _select(2),
     ),
     SettingsScreen(settings: widget.settings, updates: widget.updates),
   ];

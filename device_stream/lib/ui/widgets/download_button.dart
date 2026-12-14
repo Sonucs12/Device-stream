@@ -6,8 +6,8 @@ import '../../models/remote_entry.dart';
 import 'busy_button.dart';
 import 'messages.dart';
 
-/// The download button of one remote file. While downloading it shows the
-/// progress and pauses on tap; afterwards it opens the file.
+/// Starts a download from Watch; progress and pause/resume controls live in
+/// Transfers, except in its download-only file picker.
 class DownloadButton extends StatelessWidget {
   const DownloadButton({
     super.key,
@@ -15,12 +15,14 @@ class DownloadButton extends StatelessWidget {
     required this.client,
     required this.entry,
     this.color,
+    this.showProgress = false,
   });
 
   final TransferController transfers;
   final RemoteClient client;
   final RemoteEntry entry;
   final Color? color;
+  final bool showProgress;
 
   Future<void> _download(BuildContext context) async {
     final message = await transfers.add(client, entry);
@@ -35,6 +37,12 @@ class DownloadButton extends StatelessWidget {
         final transfer = transfers.find(client, entry.path);
         if (!client.downloadsAllowed.value) return const SizedBox.shrink();
         if (transfer != null) {
+          if (!showProgress) {
+            return Tooltip(
+              message: 'Manage this download in Transfers',
+              child: Icon(Icons.download_outlined, color: color),
+            );
+          }
           return ListenableBuilder(
             listenable: transfer,
             builder: (context, _) => _progress(context, transfer),

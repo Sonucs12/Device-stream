@@ -44,6 +44,7 @@ class ConnectionsController extends ChangeNotifier {
 
   void add(RemoteClient client) {
     final old = find(client.fingerprint);
+    if (old?.client == client) return;
     // No goodbye here: the host sees the same device connecting again.
     if (old != null) _drop(old);
     _items.add(Connection(client));

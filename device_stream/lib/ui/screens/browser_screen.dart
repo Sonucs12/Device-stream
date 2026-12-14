@@ -23,11 +23,13 @@ class BrowserScreen extends StatefulWidget {
     required this.client,
     required this.transfers,
     required this.connections,
+    this.downloadOnly = false,
   });
 
   final RemoteClient client;
   final TransferController transfers;
   final ConnectionsController connections;
+  final bool downloadOnly;
 
   @override
   State<BrowserScreen> createState() => _BrowserScreenState();
@@ -109,6 +111,14 @@ class _BrowserScreenState extends State<BrowserScreen> {
       _browser.open(entry);
       return;
     }
+    if (widget.downloadOnly) {
+      if (widget.client.downloadsAllowed.value) {
+        _toggle(entry);
+      } else {
+        showMessage(context, 'Downloads are disabled by the sharing device.', error: true);
+      }
+      return;
+    }
     switch (entry.kind) {
       case MediaKind.other:
         _openFile(entry);
@@ -120,6 +130,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
             images: images,
             initialIndex: images.indexOf(entry),
             transfers: widget.transfers,
+            onViewing: (name) => widget.connections.setWatching(widget.client, name),
           ),
         );
       case MediaKind.video || MediaKind.audio:
@@ -193,7 +204,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
               children: [
                 Text(_browser.title),
                 Text(
-                  _browser.isRoot ? 'Shared files' : '/${_browser.displayPath}',
+                  _browser.isRoot ? (widget.downloadOnly ? 'Select files to receive' : 'Shared files') : '/${_browser.displayPath}',
                   style: theme.textTheme.bodySmall,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -310,8 +321,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
           transfers: widget.transfers,
           client: widget.client,
           entry: entry,
+          showProgress: widget.downloadOnly,
         ),
-        preview: !entry.isDirectory && entry.kind == MediaKind.image
+        preview: !widget.downloadOnly && !entry.isDirectory && entry.kind == MediaKind.image
             ? (icon) => RemoteThumbnail(
                   client: widget.client,
                   entry: entry,

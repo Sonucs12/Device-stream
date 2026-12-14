@@ -10,6 +10,7 @@ import 'busy_button.dart';
 import 'messages.dart';
 import 'section_card.dart';
 import 'dialog_details.dart';
+import 'transfer_actions.dart';
 
 /// The devices that can read your share, with a way to remove each one.
 class ConnectedDevices extends StatefulWidget {
@@ -60,11 +61,13 @@ class _ConnectedDevicesState extends State<ConnectedDevices> {
       _showDownloadSettings(context, widget.host, device: device);
 
   Widget _tile(ClientSession device) {
+    final activities = [
+      if (device.previews > 0) 'Viewing media',
+      if (device.outgoing.isNotEmpty) 'Receiving files',
+    ];
     final state = !device.isActive
         ? 'Disconnected'
-        : device.streams > 0
-            ? 'Streaming now'
-            : 'Connected';
+        : activities.isEmpty ? 'Connected' : activities.join(' · ');
     return ListTile(
       key: ValueKey(device.token),
       mouseCursor: SystemMouseCursors.click,
@@ -72,8 +75,17 @@ class _ConnectedDevicesState extends State<ConnectedDevices> {
         backgroundColor: device.isActive ? Colors.green : Colors.grey,
         child: const Icon(Icons.devices_other),
       ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       title: Text(device.name),
-      subtitle: Text(state),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
+        children: [
+          Text(state),
+          Text('Shared: ${widget.host.deviceSharedItems(device).join(', ')}', maxLines: 2, overflow: TextOverflow.ellipsis),
+        ],
+      ),
       onTap: () => _permissions(device),
       trailing: TextButton(
         onPressed: () => widget.host.remove(device),
@@ -101,10 +113,11 @@ Future<void> _showDownloadSettings(BuildContext context, HostController host,
   context: context,
   showDragHandle: true,
   useSafeArea: true,
-  constraints: const BoxConstraints(maxWidth: 480),
+  constraints: const BoxConstraints(maxWidth: 640),
+  isScrollControlled: true,
   builder: (context) => SafeArea(
     top: false,
-    child: Padding(
+    child: SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: ListenableBuilder(
         listenable: host,
@@ -118,7 +131,8 @@ Future<void> _showDownloadSettings(BuildContext context, HostController host,
               title: device?.name ?? 'Download settings',
             ),
             SwitchListTile(
-              contentPadding: EdgeInsets.zero,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               title: const Text('Allow downloads'),
               subtitle: Text(device == null
                   ? 'When off, devices can only view supported media.'
@@ -137,9 +151,16 @@ Future<void> _showDownloadSettings(BuildContext context, HostController host,
                     },
             ),
             if (device != null) ...[
+              if (!host.allowDownloads)
+                OutlinedButton(onPressed: () => host.setAllowDownloads(true), child: const Text('Enable downloads for the share')),
               const Divider(),
               Text('Shared files', style: Theme.of(context).textTheme.titleMedium),
-              Text(host.deviceShareLabel(device)),
+              for (final item in host.deviceSharedItems(device))
+                Row(spacing: 8, children: [
+                  const Icon(Icons.insert_drive_file_outlined, size: 18),
+                  Expanded(child: Text(item)),
+                ]),
+              TransferActionGrid(minColumnWidth: 220, children: [
               BusyButton(
                 kind: ButtonKind.outlined,
                 label: 'Choose another folder',
@@ -158,6 +179,7 @@ Future<void> _showDownloadSettings(BuildContext context, HostController host,
                   if (context.mounted && message != null) showMessage(context, message);
                 },
               ),
+              ]),
             ],
           ],
         ),

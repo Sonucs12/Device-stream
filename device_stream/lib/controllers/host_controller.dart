@@ -57,6 +57,9 @@ class HostController extends ChangeNotifier {
   final devices = ValueNotifier<List<ClientSession>>(const []);
 
   String? folder;
+  List<String> _sharedItems = const [];
+  List<String> get sharedItems => _sharedItems;
+  List<String> deviceSharedItems(ClientSession device) => device.sharedItems ?? _sharedItems;
   String? error;
   bool busy = false;
 
@@ -67,6 +70,8 @@ class HostController extends ChangeNotifier {
   bool _startingResponder = false;
 
   bool get isSharing => _server != null;
+  bool _sending = false;
+  bool get isSending => isSharing && _sending;
 
   bool get allowDownloads => _server?.registry.allowDownloads ?? true;
   bool canDownload(ClientSession session) => _server?.registry.canDownload(session) ?? false;
@@ -92,6 +97,8 @@ class HostController extends ChangeNotifier {
       if (_server != server || device.revoked) return null;
       final label = selectedFolder ?? (files.length == 1 ? p.basename(files.single) : '${files.length} selected files');
       await server.replaceDeviceShare(device, folder: selectedFolder ?? '', files: files, label: label);
+      device.sharedItems = List.unmodifiable(files.isEmpty ? [selectedFolder!] : files.map(p.basename));
+      _onDevicesChanged();
       return 'Shared files updated for ${device.name}.';
     } catch (_) {
       return 'Could not change the shared files.';
@@ -126,7 +133,7 @@ class HostController extends ChangeNotifier {
       });
 
   /// Shares only the chosen files.
-  Future<void> startFiles(Future<List<String>> Function() pickFiles) =>
+  Future<void> startFiles(Future<List<String>> Function() pickFiles, {bool forTransfer = false}) =>
       _start(() async {
         final files = await pickFiles();
         if (files.isEmpty) return null;
@@ -134,9 +141,9 @@ class HostController extends ChangeNotifier {
             ? p.basename(files.single)
             : '${files.length} selected files';
         return (label: label, folder: '', files: files);
-      });
+      }, forTransfer: forTransfer);
 
-  Future<void> _start(Future<_Selection?> Function() pick) async {
+  Future<void> _start(Future<_Selection?> Function() pick, {bool forTransfer = false}) async {
     if (busy) return;
     busy = true;
     error = null;
@@ -168,15 +175,18 @@ class HostController extends ChangeNotifier {
         port: options.port,
         allowVpn: options.allowVpn,
         maxDevices: () => settings.value.maxDevices,
+        rejectSelfConnections: true,
       );
       if (_disposed) {
         await server.stop();
         return;
       }
       _server = server;
+      _sending = forTransfer;
       _addresses = addresses;
       _name = options.deviceName;
       folder = picked.label;
+      _sharedItems = List.unmodifiable(picked.files.isEmpty ? [picked.folder] : picked.files.map(p.basename));
       await AndroidBridge.requestNotifications();
       _addressTimer = Timer.periodic(const Duration(seconds: 5), (_) {
         _reportViewers();
@@ -267,7 +277,9 @@ class HostController extends ChangeNotifier {
     _responder = null;
     await _server?.stop();
     _server = null;
+    _sending = false;
     folder = null;
+    _sharedItems = const [];
     _active.clear();
     _offline = false;
     if (!_disposed) devices.value = const [];

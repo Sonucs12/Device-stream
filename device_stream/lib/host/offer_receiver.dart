@@ -53,6 +53,7 @@ class OfferReceiver {
           request.contentLength < 4096) {
         share = PairingInfo.tryParse(await utf8.decoder.bind(request).join());
       }
+      if (share?.fingerprint == _fingerprint) share = null;
       if (share == null) request.response.statusCode = HttpStatus.forbidden;
       await request.response.close();
       if (share != null && !_offer.isCompleted) _offer.complete(share);

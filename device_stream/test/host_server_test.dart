@@ -81,6 +81,58 @@ void main() {
     expect(await status(client.secureDownloadUri(entries.single.path), client.headers), 200);
   });
 
+  test('production host rejects local join and pair before granting access', () async {
+    var asked = false;
+    final guarded = await HostServer.start(
+      shared.path, identity: identity, rejectSelfConnections: true,
+      approve: (_, _) async { asked = true; return true; },
+    );
+    addTearDown(guarded.stop);
+    final invite = PairingInfo(hosts: const ['127.0.0.1'], port: guarded.port,
+        code: guarded.registry.inviteCode, name: 'self', fingerprint: identity.fingerprint);
+    await expectLater(RemoteClient.join(invite, 'self'), throwsA(isA<RemoteException>()));
+    await expectLater(RemoteClient.request(NearbyDevice(address: '127.0.0.1',
+        port: guarded.port, name: 'self', fingerprint: identity.fingerprint), 'self'),
+        throwsA(isA<RemoteException>()));
+    expect(guarded.registry.sessions, isEmpty);
+    expect(asked, isFalse);
+  });
+
+  test('download activity is tracked separately from preview traffic', () async {
+    final observed = <String>[];
+    late HostServer activityHost;
+    activityHost = await HostServer.start(shared.path, identity: identity,
+      onDevicesChanged: () {
+        for (final session in activityHost.registry.sessions) {
+          for (final transfer in session.outgoing) {
+            observed.add(transfer.name);
+          }
+        }
+      },
+    );
+    addTearDown(activityHost.stop);
+    final viewer = await RemoteClient.join(
+      PairingInfo(hosts: const ['127.0.0.1'], port: activityHost.port,
+          code: activityHost.registry.inviteCode, name: 'test', fingerprint: identity.fingerprint),
+      'viewer',
+    );
+    addTearDown(viewer.close);
+    expect(await status(viewer.secureFileUri('a.mp4'), viewer.previewHeaders), 200);
+    expect(observed, isEmpty);
+    expect(await status(viewer.secureDownloadUri('a.mp4'), viewer.headers), 200);
+    expect(observed, ['a.mp4']);
+    expect(activityHost.registry.sessions.single.outgoing, isEmpty);
+  });
+
+  test('sending to the same certificate is rejected before networking', () async {
+    final receiver = await OfferReceiver.start(identity);
+    addTearDown(receiver.stop);
+    final share = PairingInfo(hosts: const ['127.0.0.1'], port: server.port,
+        code: server.registry.inviteCode, name: 'self', fingerprint: identity.fingerprint);
+    await expectLater(sendOffer(receiver.info(const ['127.0.0.1']), share),
+        throwsA(isA<RemoteException>()));
+  });
+
   test('lists shared files', () async {
     final entries = await client.list('');
     expect(entries.map((e) => e.name), ['a.mp4']);

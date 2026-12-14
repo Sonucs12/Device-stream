@@ -9,6 +9,7 @@ import '../models/nearby_device.dart';
 import '../models/pairing_info.dart';
 import '../models/remote_entry.dart';
 import '../services/discovery_service.dart';
+import '../services/identity_store.dart';
 import '../services/network_service.dart';
 import 'local_proxy.dart';
 
@@ -85,6 +86,9 @@ class RemoteClient {
 
   /// Uses a scanned or pasted invitation, trying each address in turn.
   static Future<RemoteClient> join(PairingInfo invite, String myName) async {
+    if (IdentityStore.instance.isOwnFingerprint(invite.fingerprint)) {
+      throw const RemoteException('You cannot connect to this device itself.');
+    }
     var refused = false;
     var full = false;
     for (final host in invite.hosts) {
@@ -133,6 +137,9 @@ class RemoteClient {
     NearbyDevice device,
     String myName,
   ) async {
+    if (IdentityStore.instance.isOwnFingerprint(device.fingerprint)) {
+      throw const RemoteException('You cannot connect to this device itself.');
+    }
     try {
       final grant = await _post(
         Uri(

@@ -14,12 +14,14 @@ class ImageScreen extends StatefulWidget {
     required this.images,
     required this.initialIndex,
     required this.transfers,
+    this.onViewing,
   });
 
   final RemoteClient client;
   final List<RemoteEntry> images;
   final int initialIndex;
   final TransferController transfers;
+  final ValueChanged<String?>? onViewing;
 
   @override
   State<ImageScreen> createState() => _ImageScreenState();
@@ -31,7 +33,14 @@ class _ImageScreenState extends State<ImageScreen> {
   late final _index = ValueNotifier(widget.initialIndex);
 
   @override
+  void initState() {
+    super.initState();
+    widget.onViewing?.call(widget.images[widget.initialIndex].name);
+  }
+
+  @override
   void dispose() {
+    widget.onViewing?.call(null);
     _pages.dispose();
     _index.dispose();
     super.dispose();
@@ -66,7 +75,10 @@ class _ImageScreenState extends State<ImageScreen> {
       body: PageView.builder(
         controller: _pages,
         itemCount: widget.images.length,
-        onPageChanged: (i) => _index.value = i,
+        onPageChanged: (i) {
+          _index.value = i;
+          widget.onViewing?.call(widget.images[i].name);
+        },
         itemBuilder: (_, i) => InteractiveViewer(
           child: Center(
             child: Image(

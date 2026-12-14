@@ -14,6 +14,7 @@ import '../../models/nearby_device.dart';
 import '../../models/pairing_info.dart';
 import '../../models/receive_info.dart';
 import '../../services/android_bridge.dart';
+import '../../services/identity_store.dart';
 import '../browse.dart';
 import '../widgets/action_buttons.dart';
 import '../widgets/dialog_details.dart';
@@ -25,6 +26,7 @@ import '../widgets/options_sheet.dart';
 import '../widgets/page_body.dart';
 import '../widgets/receive_dialog.dart';
 import '../widgets/section_card.dart';
+import '../widgets/viewing_list.dart';
 import 'scan_screen.dart';
 
 class ConnectScreen extends StatefulWidget {
@@ -51,7 +53,7 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
   late final _receiveRoute = RestorableRouteFuture<PairingInfo>(
     onPresent: (navigator, arguments) => navigator.restorablePush(ReceiveDialog.route, arguments: arguments),
     onComplete: (invite) {
-      if (invite != null && mounted) unawaited(_open('receive', () => RemoteClient.join(invite, _myName)));
+      if (invite != null && mounted) unawaited(_open('receive', () => _joinInvite(invite)));
     },
   );
 
@@ -107,6 +109,10 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
 
   Future<void> _sendMyFiles(ReceiveInfo receiver) async {
     final host = widget.host;
+    if (IdentityStore.instance.isOwnFingerprint(receiver.fingerprint)) {
+      if (mounted) showMessage(context, 'You cannot send files to this device itself.', error: true);
+      return;
+    }
     if (!host.isSharing) {
       final everything = await showOptions<bool>(
         context,
@@ -139,13 +145,24 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
       showMessage(context, 'That is not a valid pairing link.', error: true);
       return;
     }
-    await _open(key, () => RemoteClient.join(invite, _myName));
+    await _open(key, () => _joinInvite(invite));
+  }
+
+  Future<RemoteClient> _joinInvite(PairingInfo invite) async {
+    final existing = widget.connections.find(invite.fingerprint);
+    if (existing != null && existing.online) {
+      try {
+        await existing.client.ping().timeout(const Duration(seconds: 4));
+        return existing.client;
+      } catch (_) {}
+    }
+    return RemoteClient.join(invite, _myName);
   }
 
   Future<void> _openNearby(NearbyDevice device) async {
     // Already connected devices open straight into their files.
     final existing = widget.connections.find(device.fingerprint);
-    if (existing != null) return _browse(existing.client);
+    if (existing != null && existing.online) return _browse(existing.client);
     await _open(
       device.fingerprint,
       () => RemoteClient.request(device, _myName),
@@ -179,7 +196,7 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
     try {
       final client = await connect();
       if (!mounted) {
-        client.close();
+        if (!widget.connections.contains(client)) client.close();
         return;
       }
       setState(() => _connecting = null);
@@ -197,8 +214,9 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
   Widget build(BuildContext context) {
     return PageBody(
       title: 'Watch',
-      subtitle: 'Watch files from another device.',
+      subtitle: 'View photos, play videos and listen to music from another device.',
       children: [
+        ViewingList(connections: widget.connections, transfers: widget.transfers),
         if (_busy && _code == null)
           const Text('Connecting…')
         else if (_busy && _code != null)

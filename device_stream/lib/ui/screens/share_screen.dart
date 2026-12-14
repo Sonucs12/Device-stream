@@ -67,8 +67,12 @@ class ShareScreen extends StatelessWidget {
                 icon: Icons.folder_shared,
                 title: 'Sharing now',
                 children: [
-                  Text(host.folder ?? ''),
-                  ShareDownloadSwitch(host: host),
+                  Text('Default share', style: Theme.of(context).textTheme.labelLarge),
+                  for (final item in host.sharedItems)
+                    Row(spacing: 8, children: [
+                      const Icon(Icons.folder_shared_outlined, size: 18),
+                      Expanded(child: Text(item)),
+                    ]),
                   ActionButtons(
                     children: [
                       BusyButton(

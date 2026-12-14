@@ -11,6 +11,7 @@ Future<void> openBrowser(
   required RemoteClient client,
   required TransferController transfers,
   required ConnectionsController connections,
+  bool downloadOnly = false,
 }) =>
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -18,6 +19,7 @@ Future<void> openBrowser(
           client: client,
           transfers: transfers,
           connections: connections,
+          downloadOnly: downloadOnly,
         ),
       ),
     );

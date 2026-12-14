@@ -24,7 +24,7 @@ import 'receive_dialog.dart';
 import 'section_card.dart';
 import 'transfer_actions.dart';
 
-enum _ReceiveChoice { download, browse }
+enum _ReceiveChoice { download, browse, watch }
 
 typedef _ReceiveDecision = ({_ReceiveChoice choice, List<RemoteEntry> files});
 
@@ -35,11 +35,13 @@ class ReceiveFilesCard extends StatefulWidget {
     required this.transfers,
     required this.settings,
     required this.connections,
+    this.onWatch,
   });
 
   final TransferController transfers;
   final SettingsController settings;
   final ConnectionsController connections;
+  final VoidCallback? onWatch;
 
   @override
   State<ReceiveFilesCard> createState() => _ReceiveFilesCardState();
@@ -143,6 +145,19 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
 
   Future<void> _receiveInvite(PairingInfo invite) async {
     setState(() => _status = 'Connecting…');
+    final existing = widget.connections.find(invite.fingerprint);
+    if (existing != null && existing.online) {
+      var reachable = false;
+      try {
+        await existing.client.ping().timeout(const Duration(seconds: 4));
+        reachable = true;
+      } catch (_) {}
+      if (!mounted) return;
+      if (reachable) {
+        await _review(existing.client, owned: false);
+        return;
+      }
+    }
     final client = await RemoteClient.join(invite, _myName);
     await _review(client);
   }
@@ -177,12 +192,15 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         widget.connections.add(client);
         retained = true;
       }
-      if (choice.choice == _ReceiveChoice.browse) {
+      if (choice.choice != _ReceiveChoice.download) {
+        final watch = choice.choice == _ReceiveChoice.watch;
+        if (watch) widget.onWatch?.call();
         await openBrowser(
           context,
           client: client,
           transfers: widget.transfers,
           connections: widget.connections,
+          downloadOnly: !watch,
         );
       } else {
         final message = await widget.transfers.addAll(client, choice.files);
@@ -310,7 +328,7 @@ class _IncomingFilesDialogState extends State<_IncomingFilesDialog> {
                 ],
               ),
               if (!allowDownloads)
-                const Text('Downloads are disabled by the sharing device.'),
+                const Text('Downloads are disabled by the sharing device. You can still view supported media in Watch.'),
               const Divider(height: 24),
               Flexible(
                 child: ListView(
@@ -338,8 +356,8 @@ class _IncomingFilesDialogState extends State<_IncomingFilesDialog> {
                         ) : null,
                         onTap: allowDownloads ? () => _setSelected(file, !_selected.contains(file.path)) : null,
                       ),
-                    if (widget.hasFolders)
-                      const Text('Shared folders are available under Browse files.'),
+                    if (widget.hasFolders && allowDownloads)
+                      const Text('Open folders to select files for download.'),
                   ],
                 ),
               ),
@@ -351,10 +369,15 @@ class _IncomingFilesDialogState extends State<_IncomingFilesDialog> {
             onPressed: () => Navigator.pop(context),
             child: const Text('Decline'),
           ),
-          if (widget.hasFolders || !allowDownloads)
+          if (!allowDownloads)
+            OutlinedButton(
+              onPressed: () => Navigator.pop(context, (choice: _ReceiveChoice.watch, files: <RemoteEntry>[])),
+              child: const Text('Open in Watch'),
+            ),
+          if (widget.hasFolders && allowDownloads)
             OutlinedButton(
               onPressed: () => Navigator.pop(context, (choice: _ReceiveChoice.browse, files: <RemoteEntry>[])),
-              child: const Text('Browse files'),
+              child: const Text('Select from folders'),
             ),
           if (files.isNotEmpty && allowDownloads)
             FilledButton(

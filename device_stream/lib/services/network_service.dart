@@ -2,6 +2,23 @@ import 'dart:io';
 
 import '../core/network_rules.dart';
 
+/// Includes every local interface, even ones not advertised for discovery.
+/// Used only when pairing, to reject a connection back to this machine.
+Future<bool> isOwnNetworkAddress(String value) async {
+  final address = InternetAddress.tryParse(value);
+  if (address == null) return false;
+  if (address.isLoopback) return true;
+  try {
+    final interfaces = await NetworkInterface.list(
+      type: address.type, includeLoopback: true, includeLinkLocal: true,
+    );
+    return interfaces.any((i) => i.addresses.any((a) => a.address == value));
+  } catch (_) {
+    // The certificate check on the client still prevents self-pairing.
+    return false;
+  }
+}
+
 /// IPv4 addresses on which other devices may reach this one.
 Future<List<String>> localAddresses({bool allowVpn = false}) async {
   final interfaces = await NetworkInterface.list(

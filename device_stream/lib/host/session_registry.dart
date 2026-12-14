@@ -1,6 +1,16 @@
 import '../core/random_token.dart';
 import 'path_guard.dart';
 
+/// Bytes supplied by the host for one actual file transfer, not media preview.
+class OutgoingTransfer {
+  OutgoingTransfer({required this.name, required this.total, required this.sent});
+
+  final String name;
+  final int total;
+  int sent;
+  double get progress => total == 0 ? 1.0 : (sent / total).clamp(0.0, 1.0).toDouble();
+}
+
 /// One device that was given access.
 class ClientSession {
   ClientSession._(this.name, this.address) : token = randomToken();
@@ -10,11 +20,14 @@ class ClientSession {
   final String token;
   DateTime lastSeen = DateTime.now();
   int streams = 0;
+  int previews = 0;
+  final outgoing = <OutgoingTransfer>[];
   bool revoked = false;
   bool _allowDownloads = true;
   bool get allowDownloads => _allowDownloads;
   PathGuard? shareGuard;
   String? shareLabel;
+  List<String>? sharedItems;
   String shareRevision = '';
 
   /// Viewers ping every 10 seconds while they are connected.
