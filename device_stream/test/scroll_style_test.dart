@@ -24,6 +24,63 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('short shared pages fill a loose viewport and bounce from empty space', (tester) async {
+    const bodyKey = ValueKey('body');
+    const contentKey = ValueKey('short-card');
+    await tester.pumpWidget(MaterialApp(
+      scrollBehavior: const AppScrollBehavior(),
+      home: Scaffold(
+        body: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            key: bodyKey,
+            width: 360,
+            height: 440,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: PageBody(
+                title: 'Watch',
+                children: [SizedBox(key: contentKey, height: 60, child: Text('Nearby devices'))],
+              ),
+            ),
+          ),
+        ),
+        bottomNavigationBar: const SizedBox(height: 56, child: Text('Navigation')),
+      ),
+    ));
+    final viewport = find.byType(SingleChildScrollView);
+    expect(tester.getRect(viewport), tester.getRect(find.byKey(bodyKey)));
+    final original = tester.getTopLeft(find.byKey(contentKey));
+    final nav = tester.getTopLeft(find.text('Navigation'));
+    final bounds = tester.getRect(viewport);
+    final gesture = await tester.startGesture(Offset(bounds.center.dx, bounds.bottom - 40));
+    await gesture.moveBy(const Offset(0, 80));
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, 70));
+    await tester.pump();
+    expect(tester.getTopLeft(find.byKey(contentKey)).dy, greaterThan(original.dy));
+    expect(tester.getTopLeft(find.text('Navigation')), nav);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byKey(contentKey)).dy, closeTo(original.dy, 0.1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tall pages retain normal scrolling', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      scrollBehavior: AppScrollBehavior(),
+      home: Scaffold(body: SizedBox(height: 400, child: PageBody(
+        title: 'Settings', children: [SizedBox(height: 1000, child: Text('Settings content'))],
+      ))),
+    ));
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+    expect(scroll.position.maxScrollExtent, greaterThan(0));
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -150));
+    await tester.pumpAndSettle();
+    expect(scroll.position.pixels, greaterThan(0));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('short pages also move when swiped', (tester) async {
     await tester.pumpWidget(MaterialApp(
       scrollBehavior: const AppScrollBehavior(),

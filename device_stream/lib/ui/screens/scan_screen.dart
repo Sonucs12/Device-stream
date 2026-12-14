@@ -43,52 +43,60 @@ class _ScanScreenState extends State<ScanScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Scan QR code')),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            spacing: 20,
-            children: [
-              Text(
-                'Place the code inside the box',
-                style: theme.textTheme.titleMedium,
+      body: LayoutBuilder(
+        builder: (context, constraints) => SizedBox.expand(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: (constraints.maxHeight - 48).clamp(0.0, double.infinity).toDouble(),
               ),
-              Container(
-                width: 260,
-                height: 260,
-                clipBehavior: Clip.antiAlias,
-                foregroundDecoration: BoxDecoration(
-                  border: Border.all(
-                    color: theme.colorScheme.primary,
-                    width: 4,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: 20,
+                children: [
+                  Text(
+                    'Place the code inside the box',
+                    style: theme.textTheme.titleMedium,
                   ),
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.black,
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: MobileScanner(
-                  controller: _camera,
-                  onDetect: _onDetect,
-                  fit: BoxFit.cover,
-                ),
+                  Container(
+                    width: 260,
+                    height: 260,
+                    clipBehavior: Clip.antiAlias,
+                    foregroundDecoration: BoxDecoration(
+                      border: Border.all(
+                        color: theme.colorScheme.primary,
+                        width: 4,
+                      ),
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black,
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: MobileScanner(
+                      controller: _camera,
+                      onDetect: _onDetect,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  ValueListenableBuilder(
+                    valueListenable: _wrongCode,
+                    builder: (_, wrong, _) => Text(
+                      wrong
+                          ? 'This is not the right DeviceStream code.'
+                          : 'Scanning…',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  IconButton.filledTonal(
+                    onPressed: _camera.toggleTorch,
+                    icon: const Icon(Icons.flashlight_on),
+                    tooltip: 'Torch',
+                  ),
+                ],
               ),
-              ValueListenableBuilder(
-                valueListenable: _wrongCode,
-                builder: (_, wrong, _) => Text(
-                  wrong
-                      ? 'This is not the right DeviceStream code.'
-                      : 'Scanning…',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              IconButton.filledTonal(
-                onPressed: _camera.toggleTorch,
-                icon: const Icon(Icons.flashlight_on),
-                tooltip: 'Torch',
-              ),
-            ],
+            ),
           ),
         ),
       ),

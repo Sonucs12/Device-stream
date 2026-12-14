@@ -206,7 +206,12 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final wide = width >= 720;
-    final pages = IndexedStack(key: _stack, index: _index, children: _pages);
+    final pages = IndexedStack(
+      key: _stack,
+      index: _index,
+      sizing: StackFit.expand,
+      children: _pages,
+    );
     return Scaffold(
       body: SafeArea(
         child: wide
