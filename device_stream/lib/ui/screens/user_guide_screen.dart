@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../widgets/page_body.dart';
+import '../widgets/guide_preview.dart';
 import '../widgets/section_card.dart';
 
 class _GuideTopic {
@@ -97,6 +98,7 @@ const _topics = <_GuideTopic>[
   _GuideTopic(Icons.help_outline, 'Fix common problems', 'Connection errors, buffering and update issues.', [
     ('No network or nearby devices', [
       'Connect both devices to the same Wi-Fi or hotspot. Start sharing first, enable Show in Nearby devices and retry.',
+      'Nearby search stops after three attempts. Tap Search again after connecting or starting sharing.',
       'Check Windows private-network firewall access. Guest networks may isolate devices; try a hotspot. If only discovery fails, try a QR or pairing link.',
     ]),
     ('Pairing failed or access removed', [
@@ -162,6 +164,8 @@ class _GuideTopicScreen extends StatelessWidget {
             icon: topic.icon,
             title: title,
             children: [
+              if (title == 'Start sharing' || title == 'On the receiver' || title == 'Secure connections')
+                GuidePreview(section: title),
               for (var i = 0; i < paragraphs.length; i++)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,

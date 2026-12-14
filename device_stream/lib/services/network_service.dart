@@ -19,3 +19,24 @@ Future<List<String>> localAddresses({bool allowVpn = false}) async {
             address.address,
   ];
 }
+
+/// Nearby discovery needs an actual local IPv4 interface, not just a radio
+/// being enabled. Android mobile-data and VPN interfaces are not scanned.
+/// Tethering interfaces may exist even without internet connectivity.
+Future<List<String>> discoveryAddresses() async {
+  final interfaces = await NetworkInterface.list(type: InternetAddressType.IPv4);
+  return [
+    for (final interface in interfaces)
+      if (!Platform.isAndroid || isAndroidLocalInterface(interface.name))
+        for (final address in interface.addresses)
+          if (!address.isLoopback && !address.isLinkLocal &&
+              isAllowedAddress(address.address, allowVpn: false))
+            address.address,
+  ];
+}
+
+bool isAndroidLocalInterface(String name) {
+  final value = name.toLowerCase();
+  return const ['wlan', 'swlan', 'wifi', 'ap', 'softap', 'p2p', 'bt-pan',
+    'btpan', 'bnep', 'pan', 'eth', 'usb', 'rndis'].any(value.startsWith);
+}

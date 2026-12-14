@@ -6,6 +6,7 @@ import '../models/nearby_device.dart';
 import '../models/pairing_info.dart';
 import '../models/remote_entry.dart';
 import '../services/discovery_service.dart';
+import '../services/network_service.dart';
 import 'local_proxy.dart';
 
 class RemoteException implements Exception {
@@ -38,6 +39,8 @@ class RemoteClient {
   late final HttpClient _client = newClient();
   late final LocalProxy _proxy;
   String _host;
+  String? _searchedNetwork;
+  Future<bool>? _reconnecting;
   final List<String> _knownHosts;
   final int _port;
   final String _token;
@@ -173,7 +176,10 @@ class RemoteClient {
   /// The encrypted address on the host itself.
   Uri secureFileUri(String path) => _uri('/file', path);
 
-  Future<void> ping() => _get(_uri('/ping'));
+  Future<void> ping() async {
+    await _get(_uri('/ping'));
+    _searchedNetwork = null;
+  }
 
   Future<List<RemoteEntry>> list(String path) async {
     final body = await _get(_uri('/list', path));
@@ -184,10 +190,27 @@ class RemoteClient {
   }
 
   /// Finds the device again after a network change, even at a new address.
-  Future<bool> reconnect() async {
+  Future<bool> reconnect({bool discover = true}) =>
+      _reconnecting ??= _reconnect(discover: discover).whenComplete(() => _reconnecting = null);
+
+  Future<bool> _reconnect({required bool discover}) async {
     for (final host in {_host, ..._knownHosts}) {
       if (await _answers(host)) return true;
     }
+    if (!discover) return false;
+    List<String> addresses;
+    try {
+      addresses = await discoveryAddresses();
+    } catch (_) {
+      return false;
+    }
+    if (addresses.isEmpty) {
+      _searchedNetwork = null;
+      return false;
+    }
+    final network = (addresses.toSet().toList()..sort()).join(',');
+    if (_searchedNetwork == network) return false;
+    _searchedNetwork = network;
     final found = <String>{};
     final finder = DeviceFinder((devices) {
       found.addAll([
@@ -197,7 +220,6 @@ class RemoteClient {
     });
     try {
       await finder.start();
-      await Future<void>.delayed(const Duration(seconds: 3));
     } catch (_) {
       return false;
     } finally {

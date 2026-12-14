@@ -34,12 +34,14 @@ class ConnectScreen extends StatefulWidget {
     required this.settings,
     required this.host,
     required this.connections,
+    this.activeTab,
   });
 
   final TransferController transfers;
   final SettingsController settings;
   final HostController host;
   final ConnectionsController connections;
+  final ValueNotifier<bool>? activeTab;
 
   @override
   State<ConnectScreen> createState() => _ConnectScreenState();
@@ -203,6 +205,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
           children: [
             NearbyList(
               connections: widget.connections,
+              activeTab: widget.activeTab,
               connecting: _connecting,
               onSelected: _openNearby,
             ),

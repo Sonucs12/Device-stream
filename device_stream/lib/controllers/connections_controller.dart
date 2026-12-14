@@ -100,7 +100,8 @@ class ConnectionsController extends ChangeNotifier {
       if (!_still(item)) return;
       // Say so at once, then look for the device again.
       _setOnline(item, false);
-      final found = await item.client.reconnect();
+      // Check known addresses only; background health checks do not broadcast.
+      final found = await item.client.reconnect(discover: false);
       if (found && _still(item)) _setOnline(item, true);
       return;
     }

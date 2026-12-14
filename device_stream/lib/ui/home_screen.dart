@@ -46,6 +46,7 @@ const List<Destination> _destinations = [
 
 class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
+  final _watchActive = ValueNotifier(false);
 
   // Keeps page state when the window is resized between the two layouts.
   final _stack = GlobalKey();
@@ -65,6 +66,7 @@ class _HomeScreenState extends State<HomeScreen> {
       settings: widget.settings,
       host: widget.host,
       connections: widget.connections,
+      activeTab: _watchActive,
     ),
     TransfersScreen(
       transfers: widget.transfers,
@@ -76,7 +78,10 @@ class _HomeScreenState extends State<HomeScreen> {
     SettingsScreen(settings: widget.settings, updates: widget.updates),
   ];
 
-  void _select(int index) => setState(() => _index = index);
+  void _select(int index) {
+    _watchActive.value = index == 2;
+    setState(() => _index = index);
+  }
 
   @override
   void initState() {
@@ -117,6 +122,7 @@ class _HomeScreenState extends State<HomeScreen> {
     widget.connections.onEvent = null;
     widget.host.onEvent = null;
     widget.transfers.onEvent = null;
+    _watchActive.dispose();
     super.dispose();
   }
 

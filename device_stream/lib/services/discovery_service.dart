@@ -49,67 +49,96 @@ class DiscoveryResponder {
   void stop() => _socket.close();
 }
 
-/// Viewer side: asks repeatedly and reports the devices that answer.
+enum DiscoveryState { checking, searching, noNetwork, complete, failed }
+
+/// Runs a finite sequence of probes, checking the local interface before each.
+/// The wait after the final probe lets its replies arrive before closing.
+Future<DiscoveryState> runDiscoveryRounds({
+  required Future<List<String>> Function() addresses,
+  required Future<void> Function(List<String>) probe,
+  required bool Function() active,
+  Duration interval = const Duration(seconds: 2),
+}) async {
+  for (var attempt = 0; attempt < 3 && active(); attempt++) {
+    final own = await addresses();
+    if (!active()) break;
+    if (own.isEmpty) return DiscoveryState.noNetwork;
+    await probe(own);
+    if (!active()) break;
+    await Future<void>.delayed(interval);
+  }
+  return DiscoveryState.complete;
+}
+
+/// One cancellable scan session, at most three broadcast rounds.
 class DeviceFinder {
-  DeviceFinder(this.onChanged);
+  DeviceFinder(this.onChanged, {this.onState, this.addressLookup = discoveryAddresses});
 
-  final void Function(List<NearbyDevice> devices) onChanged;
-
-  final _seen = <NearbyDevice, DateTime>{};
-  List<NearbyDevice> _last = const [];
+  final void Function(List<NearbyDevice>) onChanged;
+  final void Function(DiscoveryState)? onState;
+  final Future<List<String>> Function() addressLookup;
+  final _seen = <NearbyDevice>{};
+  List<String> _own = const [];
   RawDatagramSocket? _socket;
-  Timer? _timer;
   bool _stopped = false;
+  bool _started = false;
 
   Future<void> start() async {
-    final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
-    if (_stopped) {
-      socket.close();
-      return;
+    if (_started || _stopped) return;
+    _started = true;
+    onState?.call(DiscoveryState.checking);
+    try {
+      final state = await runDiscoveryRounds(
+        addresses: addressLookup,
+        active: () => !_stopped,
+        probe: _ask,
+      );
+      if (!_stopped) onState?.call(state);
+    } catch (_) {
+      if (!_stopped) onState?.call(DiscoveryState.failed);
+    } finally {
+      _socket?.close();
+      _socket = null;
+      _stopped = true;
     }
-    _socket = socket..broadcastEnabled = true;
-    socket.listen(
-      (event) {
-        if (event == RawSocketEvent.read) _read(socket);
-      },
-      onError: (Object _) {},
-    );
-    _timer = Timer.periodic(const Duration(seconds: 2), (_) => _ask());
-    await _ask();
   }
 
   void stop() {
     _stopped = true;
-    _timer?.cancel();
     _socket?.close();
+    _socket = null;
   }
 
-  Future<void> _ask() async {
-    final oldest = DateTime.now().subtract(const Duration(seconds: 7));
-    _seen.removeWhere((_, time) => time.isBefore(oldest));
-    _report();
-
-    final own = await localAddresses();
-    // A hotspot often ignores the global address, so each subnet is asked too.
+  Future<void> _ask(List<String> own) async {
+    _own = own;
+    if (_socket == null) {
+      final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+      if (_stopped) {
+        socket.close();
+        return;
+      }
+      _socket = socket..broadcastEnabled = true;
+      socket.listen((event) {
+        if (event == RawSocketEvent.read) _read(socket);
+      }, onError: (Object _) {});
+      onState?.call(DiscoveryState.searching);
+    }
+    if (_stopped) return;
     final targets = {
       '255.255.255.255',
       for (final a in own) '${a.substring(0, a.lastIndexOf('.'))}.255',
     };
     for (final target in targets) {
-      if (_stopped) return;
       try {
-        _socket?.send(
-          utf8.encode(_query),
-          InternetAddress(target),
-          discoveryPort,
-        );
+        _socket?.send(utf8.encode(_query), InternetAddress(target), discoveryPort);
       } on SocketException {
-        // That network does not allow broadcast.
+        // This network may not allow broadcast.
       }
     }
   }
 
-  Future<void> _read(RawDatagramSocket socket) async {
+  void _read(RawDatagramSocket socket) {
+    if (_stopped) return;
     final packet = socket.receive();
     if (packet == null) return;
     try {
@@ -121,25 +150,11 @@ class DeviceFinder {
         name: data['name'] as String,
         fingerprint: data['fp'] as String,
       );
-      if ((await localAddresses()).contains(device.address)) return;
-      if (_stopped) return;
-      _seen[device] = DateTime.now();
-      _report();
+      if (_own.contains(device.address) || !_seen.add(device)) return;
+      final devices = _seen.toList()..sort((a, b) => a.address.compareTo(b.address));
+      onChanged(devices);
     } catch (_) {
       // Not one of our replies.
     }
-  }
-
-  void _report() {
-    if (_stopped) return;
-    final devices = _seen.keys.toList()
-      ..sort((a, b) => a.address.compareTo(b.address));
-    var same = devices.length == _last.length;
-    for (var i = 0; same && i < devices.length; i++) {
-      same = devices[i] == _last[i];
-    }
-    if (same) return;
-    _last = devices;
-    onChanged(devices);
   }
 }
