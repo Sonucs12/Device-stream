@@ -92,8 +92,35 @@ jobs:
       - run: flutter create --platforms=windows --project-name device_stream .
       - run: python tool/configure_windows.py
       - run: flutter pub get
-      - run: flutter test test/windows_update_test.dart
+      - run: flutter test test/windows_update_test.dart test/velopack_update_test.dart
       - run: flutter build windows --release --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Fetch pinned Velopack SDK and CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet tool install --global vpk --version 1.2.161
+          if ($LASTEXITCODE -ne 0) { throw 'Velopack CLI installation failed' }
+          gh release download 1.2.161 --repo velopack/velopack --pattern 'velopack_libc_*.zip' --dir velopack-sdk
+          if ($LASTEXITCODE -ne 0) { throw 'Velopack native SDK download failed' }
+          python tool/prepare_velopack.py velopack-sdk build/windows/x64/runner/Release
+          if ($LASTEXITCODE -ne 0) { throw 'Velopack native SDK validation failed' }
+      - name: Test Velopack install, cache and restart
+        run: ./tool/test_velopack.ps1
+      - name: Package Windows Setup and differential updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tool/package_velopack.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeviceStream-Windows-Setup
+          path: device_stream/velopack-publish
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: DeviceStream-Windows
@@ -121,6 +148,10 @@ jobs:
         with:
           name: DeviceStream-Windows
           path: windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: DeviceStream-Windows-Setup
+          path: velopack
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -139,6 +170,11 @@ jobs:
           python3 -m unittest discover -s device_stream/tool -p test_pack_windows.py
           python3 device_stream/tool/pack_windows.py --source windows --output . --build ${{ github.run_number }} "${previous_args[@]}"
           files=(DeviceStream-Windows.zip DeviceStream-Windows-manifest.json)
+          test -f velopack/DeviceStream-Setup.exe
+          test -f velopack/releases.win.json
+          for asset in velopack/*; do
+            if [ -f "$asset" ]; then files+=("$asset"); fi
+          done
           for patch in DeviceStream-Windows-from-*.zip; do
             if [ -f "$patch" ]; then files+=("$patch"); fi
           done

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../controllers/update_controller.dart';
 import '../../core/formatters.dart';
 import '../../services/update_service.dart';
+import '../../services/velopack_update.dart';
 import 'action_buttons.dart';
 import 'busy_button.dart';
 import 'section_card.dart';
@@ -81,8 +82,10 @@ class UpdateCard extends StatelessWidget {
                   : next == null
                       ? 'Installed: build $appBuild'
                       : 'Build ${next.build} is ready '
-                          '(${formatBytes(next.size)}). You have $appBuild.',
+                          '(${formatBytes(next.size)}${next.isVelopack ? ' full package' : ''}). You have $appBuild.',
             ),
+            if (isVelopackInstallation)
+              const Text('Windows installer updates · Only changed files when available.'),
             if (updates.status == UpdateStatus.current)
               const Text('You have the latest version.'),
             if (downloaded && !downloading)
@@ -90,7 +93,9 @@ class UpdateCard extends StatelessWidget {
             if (updates.message != null) Text(updates.message!),
             if (downloading) ...[
               LinearProgressIndicator(value: updates.progress),
-              Text(
+              if (next?.isVelopack == true)
+                Text('${(updates.progress * 100).floor()}%')
+              else Text(
                 '${formatBytes((updates.progress * (next?.size ?? 0)).round())}'
                 ' of ${formatBytes(next?.size ?? 0)} · '
                 '${(updates.progress * 100).floor()}%',
@@ -100,7 +105,7 @@ class UpdateCard extends StatelessWidget {
               children: [
                 if (next != null)
                   BusyButton(
-                    label: downloaded ? 'Install update' : 'Update now',
+                    label: downloaded && next.isVelopack ? 'Install and restart' : downloaded ? 'Install update' : 'Update now',
                     busyLabel: installing
                         ? 'Preparing installation…'
                         : downloading

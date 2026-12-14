@@ -16,7 +16,7 @@ const _latest =
     'https://api.github.com/repos/Sonucs12/Device-stream/releases/latest';
 
 class UpdateInfo {
-  const UpdateInfo(this.build, this.url, this.size, this.digest, {this.isWindowsPatch = false});
+  const UpdateInfo(this.build, this.url, this.size, this.digest, {this.isWindowsPatch = false, this.isVelopack = false});
 
   final int build;
   final Uri url;
@@ -27,6 +27,7 @@ class UpdateInfo {
   /// "sha256:..." as published by GitHub, when available.
   final String? digest;
   final bool isWindowsPatch;
+  final bool isVelopack;
 }
 
 /// Each processor type has its own APK, so nothing unneeded is downloaded.

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../services/android_bridge.dart';
 import '../services/update_service.dart';
 import '../services/windows_update.dart';
+import '../services/velopack_update.dart';
 import 'settings_controller.dart';
 
 enum UpdateStatus {
@@ -44,7 +45,10 @@ class UpdateController extends ChangeNotifier {
   File? _downloadedFile;
   UpdateInfo? _downloadedUpdate;
 
+  bool _velopackReady = false;
+  bool get _managedWindows => !_isAndroid && isVelopackInstallation;
   bool get hasDownloadedUpdate =>
+      update?.isVelopack == true ? _velopackReady :
       _downloadedFile != null && identical(_downloadedUpdate, update);
   UpdateStatus status = UpdateStatus.idle;
   UpdateInfo? update;
@@ -66,6 +70,18 @@ class UpdateController extends ChangeNotifier {
       final seen = Future<void>.delayed(
         Duration(milliseconds: quiet ? 0 : 800),
       );
+      if (_managedWindows) {
+        final next = await checkVelopackUpdate();
+        _velopackReady = next?.ready ?? false;
+        update = next == null ? null : UpdateInfo(next.build,
+          Uri.parse('https://github.com/Sonucs12/Device-stream/releases'),
+          next.size, null, isVelopack: true);
+        progress = _velopackReady ? 1 : 0;
+        await seen;
+        _set(next == null ? UpdateStatus.current : _velopackReady
+            ? UpdateStatus.readyToInstall : UpdateStatus.available);
+        return;
+      }
       update = await findUpdate();
       _downloadedFile = null;
       _downloadedUpdate = null;
@@ -98,6 +114,10 @@ class UpdateController extends ChangeNotifier {
     final next = update;
     if (next == null || busy) return;
     _set(UpdateStatus.preparing);
+    if (_managedWindows) {
+      await _installVelopack(next);
+      return;
+    }
     try {
       // An APK already downloaded in this session must not require new data
       // consent or a fake second download. When GitHub provides a checksum,
@@ -179,6 +199,29 @@ class UpdateController extends ChangeNotifier {
       _set(UpdateStatus.failed, !_isAndroid && hasDownloadedUpdate
           ? 'Installation failed: $e\nThe downloaded update is kept. Tap Install update to retry.'
           : 'Update failed: $e');
+    }
+  }
+
+  Future<void> _installVelopack(UpdateInfo next) async {
+    try {
+      if (!next.isVelopack) throw StateError('Check for updates again.');
+      if (!_velopackReady) {
+        progress = 0;
+        _set(UpdateStatus.downloading);
+        await downloadVelopackUpdate(next.build, (value) {
+          progress = value;
+          notifyListeners();
+        });
+        _velopackReady = true;
+      }
+      progress = 1;
+      _set(UpdateStatus.installing);
+      await applyVelopackUpdate(next.build);
+      exit(0);
+    } catch (e) {
+      _set(UpdateStatus.failed, _velopackReady
+        ? 'Installation failed: $e. The cached update can be retried.'
+        : 'Update failed: $e. Check for updates and try again.');
     }
   }
 

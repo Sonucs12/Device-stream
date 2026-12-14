@@ -1,0 +1,244 @@
+import 'dart:ffi';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:ffi/ffi.dart';
+import 'package:path/path.dart' as p;
+
+const _repository = 'https://github.com/Sonucs12/Device-stream';
+const _packageId = 'Sonucs12.DeviceStream';
+
+bool get isVelopackInstallation {
+  if (!Platform.isWindows) return false;
+  final current = File(Platform.resolvedExecutable).parent;
+  return File(p.join(current.path, 'sq.version')).existsSync() &&
+      File(p.join(current.parent.path, 'Update.exe')).existsSync();
+}
+
+String get _libraryPath => p.join(
+  File(Platform.resolvedExecutable).parent.path, 'devicestream_velopack.dll',
+);
+DynamicLibrary _library() => DynamicLibrary.open(_libraryPath);
+
+/// Run lifecycle hooks before Flutter; keep update application explicit.
+void initializeVelopackApp() {
+  if (!Platform.isWindows) return;
+  if (!isVelopackInstallation && !File(_libraryPath).existsSync()) return;
+  final lib = _library();
+  lib.lookupFunction<Void Function(Bool), void Function(bool)>(
+    'vpkc_app_set_auto_apply_on_startup',
+  )(false);
+  lib.lookupFunction<Void Function(Pointer<Void>), void Function(Pointer<Void>)>(
+    'vpkc_app_run',
+  )(nullptr);
+}
+
+int? velopackBuildNumber(String version) {
+  final match = RegExp(r'^0\.1\.([1-9][0-9]*)$').firstMatch(version);
+  return match == null ? null : int.tryParse(match.group(1)!);
+}
+
+typedef VelopackUpdate = ({int build, int size, bool ready});
+typedef _Progress = Void Function(Pointer<Void>, Size);
+
+// Upstream 1.2.161 C ABI.
+final class _Asset extends Struct {
+  external Pointer<Utf8> packageId;
+  external Pointer<Utf8> version;
+  external Pointer<Utf8> type;
+  external Pointer<Utf8> fileName;
+  external Pointer<Utf8> sha1;
+  external Pointer<Utf8> sha256;
+  @Uint64()
+  external int size;
+  external Pointer<Utf8> notesMarkdown;
+  external Pointer<Utf8> notesHtml;
+}
+
+final class _Info extends Struct {
+  external Pointer<_Asset> targetFullRelease;
+  external Pointer<_Asset> baseRelease;
+  external Pointer<Pointer<_Asset>> deltasToTarget;
+  @Size()
+  external int deltasToTargetCount;
+  @Bool()
+  external bool isDowngrade;
+}
+
+class _Api {
+  _Api(this.localFeed);
+  final String? localFeed;
+  final lib = _library();
+  late final newFileSource = lib.lookupFunction<
+    Pointer<Void> Function(Pointer<Utf8>), Pointer<Void> Function(Pointer<Utf8>)
+  >('vpkc_new_source_file');
+
+  late final newSource = lib.lookupFunction<
+    Pointer<Void> Function(Pointer<Utf8>, Pointer<Utf8>, Bool),
+    Pointer<Void> Function(Pointer<Utf8>, Pointer<Utf8>, bool)
+  >('vpkc_new_source_github');
+  late final freeSource = lib.lookupFunction<
+    Void Function(Pointer<Void>), void Function(Pointer<Void>)
+  >('vpkc_free_source');
+  late final newManager = lib.lookupFunction<
+    Bool Function(Pointer<Void>, Pointer<Void>, Pointer<Void>, Pointer<Pointer<Void>>),
+    bool Function(Pointer<Void>, Pointer<Void>, Pointer<Void>, Pointer<Pointer<Void>>)
+  >('vpkc_new_update_manager_with_source');
+  late final freeManager = lib.lookupFunction<
+    Void Function(Pointer<Void>), void Function(Pointer<Void>)
+  >('vpkc_free_update_manager');
+  late final pending = lib.lookupFunction<
+    Bool Function(Pointer<Void>, Pointer<Pointer<_Asset>>),
+    bool Function(Pointer<Void>, Pointer<Pointer<_Asset>>)
+  >('vpkc_update_pending_restart');
+  late final check = lib.lookupFunction<
+    Int8 Function(Pointer<Void>, Pointer<Pointer<_Info>>),
+    int Function(Pointer<Void>, Pointer<Pointer<_Info>>)
+  >('vpkc_check_for_updates');
+  late final download = lib.lookupFunction<
+    Bool Function(Pointer<Void>, Pointer<_Info>, Pointer<NativeFunction<_Progress>>, Pointer<Void>),
+    bool Function(Pointer<Void>, Pointer<_Info>, Pointer<NativeFunction<_Progress>>, Pointer<Void>)
+  >('vpkc_download_updates');
+  late final apply = lib.lookupFunction<
+    Bool Function(Pointer<Void>, Pointer<_Asset>, Bool, Bool, Pointer<Pointer<Utf8>>, Size),
+    bool Function(Pointer<Void>, Pointer<_Asset>, bool, bool, Pointer<Pointer<Utf8>>, int)
+  >('vpkc_wait_exit_then_apply_updates');
+  late final freeAsset = lib.lookupFunction<
+    Void Function(Pointer<_Asset>), void Function(Pointer<_Asset>)
+  >('vpkc_free_asset');
+  late final freeInfo = lib.lookupFunction<
+    Void Function(Pointer<_Info>), void Function(Pointer<_Info>)
+  >('vpkc_free_update_info');
+  late final lastError = lib.lookupFunction<
+    Size Function(Pointer<Utf8>, Size), int Function(Pointer<Utf8>, int)
+  >('vpkc_get_last_error');
+
+  Never fail(String operation) {
+    final buffer = calloc<Uint8>(8192).cast<Utf8>();
+    try {
+      final size = lastError(buffer, 8192);
+      final message = size > 0 && size <= 8192 ? buffer.toDartString() : '';
+      throw StateError(message.isEmpty ? operation : '$operation: $message');
+    } finally {
+      calloc.free(buffer);
+    }
+  }
+
+  T withManager<T>(T Function(Pointer<Void>) action) {
+    final url = (localFeed ?? _repository).toNativeUtf8();
+    final result = calloc<Pointer<Void>>();
+    Pointer<Void> source = nullptr;
+    try {
+      source = localFeed == null ? newSource(url, nullptr, false) : newFileSource(url);
+      if (source == nullptr) fail('Could not initialize update source');
+      if (!newManager(source, nullptr, nullptr, result)) {
+        fail('Could not initialize Windows updater');
+      }
+      return action(result.value);
+    } finally {
+      if (result.value != nullptr) freeManager(result.value);
+      if (source != nullptr) freeSource(source);
+      calloc.free(result);
+      calloc.free(url);
+    }
+  }
+
+  VelopackUpdate describe(Pointer<_Asset> asset, {required bool ready}) {
+    if (asset == nullptr || asset.ref.packageId.toDartString() != _packageId) {
+      throw StateError('Unexpected Windows update package.');
+    }
+    final build = velopackBuildNumber(asset.ref.version.toDartString());
+    if (build == null) throw StateError('Unexpected Windows update version.');
+    return (build: build, size: asset.ref.size, ready: ready);
+  }
+
+  T withPending<T>(Pointer<Void> manager, T Function(Pointer<_Asset>) action) {
+    final result = calloc<Pointer<_Asset>>();
+    try {
+      final found = pending(manager, result);
+      return action(found ? result.value : nullptr);
+    } finally {
+      if (result.value != nullptr) freeAsset(result.value);
+      calloc.free(result);
+    }
+  }
+
+  T withUpdate<T>(Pointer<Void> manager, T Function(Pointer<_Info>) action) {
+    final result = calloc<Pointer<_Info>>();
+    try {
+      final code = check(manager, result);
+      if (code == -1) fail('Could not check for updates');
+      if (code == 1 || code == 2) return action(nullptr);
+      if (code != 0 || result.value == nullptr) {
+        throw StateError('Unexpected update check response.');
+      }
+      return action(result.value);
+    } finally {
+      if (result.value != nullptr) freeInfo(result.value);
+      calloc.free(result);
+    }
+  }
+}
+
+/// Native network work must not block the UI isolate. Check the pending
+/// package first, allowing an already downloaded update to install offline.
+Future<VelopackUpdate?> checkVelopackUpdate({String? localFeed}) => Isolate.run(() {
+  final api = _Api(localFeed);
+  return api.withManager<VelopackUpdate?>((manager) {
+    final cached = api.withPending(manager, (asset) =>
+      asset == nullptr ? null : api.describe(asset, ready: true));
+    if (cached != null) return cached;
+    return api.withUpdate(manager, (info) =>
+      info == nullptr ? null : api.describe(info.ref.targetFullRelease, ready: false));
+  });
+});
+
+void _download(int build, int callbackAddress, String? localFeed) {
+  final api = _Api(localFeed);
+  api.withManager<void>((manager) {
+    final cached = api.withPending(manager, (asset) =>
+      asset != nullptr && api.describe(asset, ready: true).build == build);
+    if (cached) return;
+    api.withUpdate<void>(manager, (info) {
+      if (info == nullptr ||
+          api.describe(info.ref.targetFullRelease, ready: false).build != build) {
+        throw StateError('The available update changed. Check for updates again.');
+      }
+      final callback = Pointer<NativeFunction<_Progress>>.fromAddress(callbackAddress);
+      if (!api.download(manager, info, callback, nullptr)) {
+        api.fail('Could not download Windows update');
+      }
+    });
+  });
+}
+
+Future<void> downloadVelopackUpdate(int build, void Function(double) onProgress, {String? localFeed}) async {
+  final callback = NativeCallable<_Progress>.listener((_, percent) {
+    onProgress((percent / 100).clamp(0.0, 1.0).toDouble());
+  });
+  final address = callback.nativeFunction.address;
+  try {
+    await _runDownload(build, address, localFeed);
+    onProgress(1);
+  } finally {
+    callback.close();
+  }
+}
+
+// The worker captures only primitive arguments, not Flutter or FFI handles.
+Future<void> _runDownload(int build, int address, String? localFeed) =>
+    Isolate.run(() => _download(build, address, localFeed));
+
+Future<void> applyVelopackUpdate(int build, {String? localFeed}) => Isolate.run(() {
+  final api = _Api(localFeed);
+  api.withManager<void>((manager) {
+    api.withPending<void>(manager, (asset) {
+      if (asset == nullptr || api.describe(asset, ready: true).build != build) {
+        throw StateError('The cached update is missing. Check for updates again.');
+      }
+      if (!api.apply(manager, asset, false, true, nullptr, 0)) {
+        api.fail('Could not start Windows updater');
+      }
+    });
+  });
+});
