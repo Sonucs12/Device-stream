@@ -106,7 +106,6 @@ class HostController extends ChangeNotifier {
       if (_server != server || device.revoked) return null;
       final label = selectedFolder ?? (files.length == 1 ? p.basename(files.single) : '${files.length} selected files');
       await server.replaceDeviceShare(device, folder: selectedFolder ?? '', files: files, label: label);
-      device.sharedItems = List.unmodifiable(files.isEmpty ? [selectedFolder!] : files.map(p.basename));
       _onDevicesChanged();
       return 'Shared files updated for ${device.name}.';
     } catch (_) {

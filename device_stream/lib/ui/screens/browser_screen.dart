@@ -192,6 +192,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
   Widget build(BuildContext context) {
     final grid = _grid ?? MediaQuery.sizeOf(context).width >= 720;
     final theme = Theme.of(context);
+    final mobile = Platform.isAndroid || MediaQuery.sizeOf(context).width < 600;
     return ListenableBuilder(
       listenable: Listenable.merge([_browser, widget.client.downloadsAllowed]),
       builder: (context, _) => PopScope(
@@ -222,7 +223,43 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 ),
               ],
             ),
-            actions: _selecting ? [
+            actions: mobile ? null : _toolbar(grid),
+
+          ),
+          body: SafeArea(
+            child: Column(
+                children: [
+                  if (mobile)
+                    _centered(Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 2),
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: _toolbar(grid),
+                      ),
+                    )),
+                  _centered(Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    child: SearchField(
+                      key: ValueKey(_browser.path),
+                      hint: 'Search this folder',
+                      onChanged: (query) {
+                        if (_selecting) setState(_selected.clear);
+                        _browser.search(query);
+                      },
+                    ),
+                  )),
+                  Expanded(child: _content(grid)),
+                ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _toolbar(bool grid) {
+    return _selecting ? [
               IconButton(
                 icon: const Icon(Icons.select_all),
                 tooltip: 'Select all visible files',
@@ -274,29 +311,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 tooltip: 'Disconnect',
               ),
               const SizedBox(width: 8),
-            ],
-          ),
-          body: SafeArea(
-            child: Column(
-                children: [
-                  _centered(Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                    child: SearchField(
-                      key: ValueKey(_browser.path),
-                      hint: 'Search this folder',
-                      onChanged: (query) {
-                        if (_selecting) setState(_selected.clear);
-                        _browser.search(query);
-                      },
-                    ),
-                  )),
-                  Expanded(child: _content(grid)),
-                ],
-            ),
-          ),
-        ),
-      ),
-    );
+            ];
   }
 
   Widget _content(bool grid) {

@@ -85,6 +85,7 @@ class HostServer {
     if (session.revoked || !registry.sessions.contains(session)) throw StateError('Device removed');
     session.shareGuard = guard;
     session.shareLabel = label;
+    session.sharedItems = List.unmodifiable(files.isEmpty ? [folder] : files.map(p.basename));
     session.shareRevision = randomToken().replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '');
     registry.onChanged();
   }
@@ -99,6 +100,7 @@ class HostServer {
     session.transferGuard = guard;
     session.transferRevision = randomToken().replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '');
     session.transferLabel = label;
+    session.transferItems = List.unmodifiable(files.map(p.basename));
     registry.onChanged();
   }
 
@@ -107,6 +109,7 @@ class HostServer {
       session.transferGuard = null;
       session.transferRevision = '';
       session.transferLabel = null;
+      session.transferItems = const [];
     }
     registry.onChanged();
   }
@@ -400,6 +403,7 @@ class HostServer {
       session.outgoing.add(outgoing);
       registry.onChanged();
     }
+    var supplied = false;
     try {
       await response.addStream(
         file
@@ -416,13 +420,14 @@ class HostServer {
           return chunk;
         }),
       );
+      supplied = true;
     } finally {
       session.streams--;
       if (outgoing == null) {
         session.previews--;
       } else {
-        session.outgoing.remove(outgoing);
-        registry.onChanged();
+        registry.finishOutgoing(session, outgoing, sentFully: supplied &&
+          outgoing.sent >= outgoing.total);
       }
     }
   }

@@ -155,6 +155,7 @@ Future<void> _showDownloadSettings(BuildContext context, HostController host,
               Text('Shared files', style: Theme.of(context).textTheme.titleMedium),
               for (final item in host.deviceSharedItems(device))
                 Text(item),
+              const SizedBox(height: 6),
               TransferActionGrid(minColumnWidth: 220, children: [
               BusyButton(
                 kind: ButtonKind.outlined,

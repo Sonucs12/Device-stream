@@ -12,6 +12,7 @@ import '../widgets/action_buttons.dart';
 import '../widgets/busy_button.dart';
 import '../widgets/connected_devices.dart';
 import '../widgets/messages.dart';
+import '../widgets/outgoing_transfers.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
 import '../widgets/transfer_actions.dart';
@@ -67,9 +68,52 @@ class ShareScreen extends StatelessWidget {
                 icon: Icons.folder_shared,
                 title: 'Sharing now',
                 children: [
-                  Text('Default share', style: Theme.of(context).textTheme.labelLarge),
-                  for (final item in host.sharedItems)
-                    Text(item),
+                  ValueListenableBuilder(
+                    valueListenable: host.devices,
+                    builder: (context, devices, _) {
+                      final active = devices.where((d) => d.isActive && !d.revoked).toList();
+                      final custom = active.where((d) => d.sharedItems != null);
+                      final showDefault = active.isEmpty || active.any((d) => d.sharedItems == null);
+                      final label = Theme.of(context).textTheme.labelLarge;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 12,
+                        children: [
+                          if (showDefault)
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: 6,
+                              children: [
+                                Text('Default share', style: label),
+                                for (final item in host.sharedItems) Text(item),
+                              ],
+                            ),
+                          for (final device in custom)
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: 6,
+                              children: [
+                                Text(device.name, style: label),
+                                for (final item in host.deviceSharedItems(device)) Text(item),
+                              ],
+                            ),
+                          for (final device in active.where((d) => d.transferItems.isNotEmpty))
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: 6,
+                              children: [
+                                Text('Sending to ${device.name}', style: label),
+                                for (final item in device.transferItems) Text(item),
+                              ],
+                            ),
+                          if (!showDefault)
+                            Text('New devices still receive the default share.',
+                              style: Theme.of(context).textTheme.bodySmall),
+                        ],
+                      );
+                    },
+                  ),
+                  OutgoingTransfers(host: host, embedded: true),
                   ActionButtons(
                     children: [
                       BusyButton(

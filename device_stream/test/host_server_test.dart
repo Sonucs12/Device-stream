@@ -71,6 +71,8 @@ void main() {
     final session = server.registry.sessions.first;
     server.registry.setDeviceDownloads(session, false);
     await server.replaceDeviceShare(session, folder: '', files: [chosen.path], label: 'new.pdf');
+    expect(session.sharedItems, ['new.pdf']);
+    expect(server.registry.sessions.last.sharedItems, isNull);
     await client.ping();
     expect(client.shareRevision.value, isNot('original'));
     expect(client.downloadsAllowed.value, isFalse);
@@ -123,7 +125,13 @@ void main() {
     expect(observed, isEmpty);
     expect(await status(viewer.secureDownloadUri('a.mp4'), viewer.headers), 200);
     expect(observed, ['a.mp4']);
-    expect(activityHost.registry.sessions.single.outgoing, isEmpty);
+    final session = activityHost.registry.sessions.single;
+    expect(session.outgoing, isEmpty);
+    expect(session.recentOutgoing, hasLength(1));
+    expect(session.recentOutgoing.single.name, 'a.mp4');
+    expect(session.recentOutgoing.single.sent, 10);
+    expect(session.recentOutgoing.single.finished, isTrue);
+    expect(session.recentOutgoing.single.sentFully, isTrue);
   });
 
   test('sending to the same certificate is rejected before networking', () async {
@@ -178,7 +186,10 @@ void main() {
       directory: Directory(p.join(temp.path, 'cancelled')), newClient: viewer.newClient);
     await expectLater(download.run((_) {}).timeout(const Duration(seconds: 5)), throwsA(anything));
     expect(cancelled, isTrue);
-    expect(activityHost.registry.sessions.single.revoked, isFalse);
+    final session = activityHost.registry.sessions.single;
+    expect(session.revoked, isFalse);
+    expect(session.recentOutgoing.single.cancelled, isTrue);
+    expect(session.recentOutgoing.single.sentFully, isFalse);
     expect(await status(viewer.secureFileUri('a.mp4'), viewer.previewHeaders), 200);
     expect(await status(viewer.secureDownloadUri('a.mp4'), viewer.headers), 200);
   });
@@ -194,6 +205,8 @@ void main() {
     final originalToken = session.token;
     final selected = await File(p.join(temp.path, 'offered.mp3')).writeAsString('music');
     await server.offerFiles(session, [selected.path], 'one track');
+    expect(session.transferItems, ['offered.mp3']);
+    expect(server.registry.sessions.last.transferItems, isEmpty);
     await client.ping();
     expect(client.transferOffer, isNotEmpty);
     expect((await client.list('')).single.name, 'a.mp4');
@@ -208,6 +221,7 @@ void main() {
     expect(await status(client.secureDownloadUri(entry.path, offer: true), client.headers), 403);
     server.registry.setDeviceDownloads(session, true);
     server.clearOffers();
+    expect(session.transferItems, isEmpty);
     expect(session.token, originalToken);
     expect(await client.listTransferFiles(), isEmpty);
     expect(await status(client.secureDownloadUri(entry.path, offer: true), client.headers), 404);

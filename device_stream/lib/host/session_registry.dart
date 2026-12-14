@@ -9,6 +9,8 @@ class OutgoingTransfer {
   final int total;
   int sent;
   bool cancelled = false;
+  bool finished = false;
+  bool sentFully = false;
   double get progress => total == 0 ? 1.0 : (sent / total).clamp(0.0, 1.0).toDouble();
 }
 
@@ -23,6 +25,7 @@ class ClientSession {
   int streams = 0;
   int previews = 0;
   final outgoing = <OutgoingTransfer>[];
+  final recentOutgoing = <OutgoingTransfer>[];
   bool revoked = false;
   bool _allowDownloads = true;
   bool get allowDownloads => _allowDownloads;
@@ -35,6 +38,7 @@ class ClientSession {
   PathGuard? transferGuard;
   String transferRevision = '';
   String? transferLabel;
+  List<String> transferItems = const [];
 
   /// Viewers ping every 10 seconds while they are connected.
   bool get isActive {
@@ -137,6 +141,19 @@ class SessionRegistry {
     session.revoked = true;
     _sessions.remove(session);
     inviteCode = randomToken();
+    onChanged();
+  }
+
+  /// Keep a bounded record of sent, cancelled and interrupted responses.
+  /// "Sent" means the host finished supplying bytes, not a remote disk receipt.
+  void finishOutgoing(ClientSession session, OutgoingTransfer transfer, {required bool sentFully}) {
+    if (!session.outgoing.remove(transfer)) return;
+    transfer.finished = true;
+    transfer.sentFully = sentFully && !transfer.cancelled;
+    if (!session.revoked && _sessions.contains(session)) {
+      session.recentOutgoing.insert(0, transfer);
+      if (session.recentOutgoing.length > 20) session.recentOutgoing.removeLast();
+    }
     onChanged();
   }
 
