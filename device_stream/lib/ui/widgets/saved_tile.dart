@@ -28,11 +28,13 @@ class SavedTile extends StatelessWidget {
     final actions = [
       ('Open', onOpen),
       if (onShare != null) ('Share', onShare!),
-      if (onShowInFolder != null) ('Show in folder', onShowInFolder!),
+      if (onShowInFolder != null) ('Locate file', onShowInFolder!),
       ('Delete', onDelete),
     ];
     return ListTile(
       mouseCursor: SystemMouseCursors.click,
+      contentPadding: const EdgeInsets.only(left: 8, right: 4),
+      horizontalTitleGap: 12,
       leading: SizedBox.square(
         dimension: 48,
         child: mediaKindFor(saved.name) == MediaKind.image
@@ -52,10 +54,18 @@ class SavedTile extends StatelessWidget {
       subtitle: Text(formatBytes(saved.size)),
       trailing: PopupMenuButton<VoidCallback>(
         tooltip: 'File actions',
+        padding: EdgeInsets.zero,
+        iconSize: 22,
+        constraints: const BoxConstraints(minWidth: 112, maxWidth: 160),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         onSelected: (action) => action(),
         itemBuilder: (_) => [
           for (final (label, action) in actions)
-            PopupMenuItem(value: action, child: Text(label)),
+            PopupMenuItem(
+              value: action,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Center(child: Text(label, textAlign: TextAlign.center)),
+            ),
         ],
       ),
       onTap: onOpen,

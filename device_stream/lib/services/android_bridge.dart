@@ -133,6 +133,9 @@ class AndroidBridge {
   static Future<bool> shareFile(String path) async =>
       await _query<bool>('shareFile', path) ?? false;
 
+  static Future<bool> showInFolder(String path) async =>
+      await _query<bool>('showInFolder', path) ?? false;
+
   /// Completes when the user returns from the system connection controls.
   static Future<bool> openConnectionSettings(String page) async =>
       await _query<bool>('openConnectionSettings', page) ?? false;

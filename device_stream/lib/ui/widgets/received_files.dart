@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../controllers/transfer_controller.dart';
@@ -38,6 +39,43 @@ class _ReceivedFilesState extends State<ReceivedFiles> {
     if (yes) await transfers.delete(file);
   }
 
+  Future<void> _locate(SavedFile file) async {
+    final problem = await showDownloadInFolder(file.file.path);
+    if (problem == null || !mounted) return;
+    // Some Android file managers do not support opening a document folder
+    // directly. Give the user the real path instead of guessing a location.
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        title: const Text('File location'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
+          children: [
+            Text(problem),
+            SelectableText(file.file.parent.path),
+            SelectableText(file.name),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: file.file.path));
+              if (dialogContext.mounted) Navigator.pop(dialogContext);
+            },
+            child: const Text('Copy path'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: widget.transfers,
@@ -63,9 +101,7 @@ class _ReceivedFilesState extends State<ReceivedFiles> {
                   onShare: Platform.isAndroid
                       ? () => transfers.share(file.file.path)
                       : null,
-                  onShowInFolder: Platform.isWindows
-                      ? () => transfers.showInFolder(file.file.path)
-                      : null,
+                  onShowInFolder: () => _locate(file),
                 ),
               if (!_showAll && saved.length > _preview)
                 TextButton(

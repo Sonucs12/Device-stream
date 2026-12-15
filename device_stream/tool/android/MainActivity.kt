@@ -112,6 +112,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "openFile" -> result.success(openFile(call.arguments as String))
                 "shareFile" -> result.success(shareFile(call.arguments as String))
+                "showInFolder" -> result.success(showInFolder(call.arguments as String))
                 "onMobileData" -> result.success(onMobileData())
                 "playbackCacheCap" -> result.success(playbackCacheCap())
                 "isUpdateNetworkMetered" -> result.success(isUpdateNetworkMetered())
@@ -273,6 +274,27 @@ class MainActivity : FlutterActivity() {
         if (own >= 0) return own.toDouble()
         val system = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
         return (system / 255.0).coerceIn(0.0, 1.0)
+    }
+
+    private fun showInFolder(path: String): Boolean {
+        return try {
+            val root = Environment.getExternalStorageDirectory().canonicalFile
+            val directory = File(path).canonicalFile.parentFile ?: return false
+            if (!directory.isDirectory || !directory.path.startsWith(root.path + File.separator)) {
+                return false
+            }
+            val relative = directory.path.removePrefix(root.path + File.separator)
+            val uri = DocumentsContract.buildDocumentUri(
+                "com.android.externalstorage.documents", "primary:$relative"
+            )
+            val intent = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(intent)
+            true
+        } catch (e: Exception) {
+            false
+        }
     }
 
     private fun shareFile(path: String): Boolean {

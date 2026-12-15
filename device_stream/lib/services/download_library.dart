@@ -66,12 +66,18 @@ Future<String?> openDownload(String path) async {
 Future<String?> shareDownload(String path) async =>
     await AndroidBridge.shareFile(path) ? null : 'Could not share this file.';
 
-/// Windows: opens the folder with the file selected.
+/// Windows selects the file in Explorer. Android opens its containing folder
+/// when the installed file manager supports directory document URIs.
 Future<String?> showDownloadInFolder(String path) async {
+  if (Platform.isAndroid) {
+    return await AndroidBridge.showInFolder(path)
+        ? null : 'Your file manager cannot open this folder directly.';
+  }
+  if (!Platform.isWindows) return 'Open this folder in your file manager.';
   try {
     await Process.start(
       'explorer.exe',
-      ['/select,', path],
+      ['/select,$path'],
       mode: ProcessStartMode.detached,
     );
     return null;
