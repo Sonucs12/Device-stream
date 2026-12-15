@@ -18,7 +18,7 @@ class OutgoingTransfers extends StatefulWidget {
 }
 
 String _progressText(OutgoingTransfer transfer) {
-  final text = '${formatProgress(transfer.sent, transfer.total)}'
+  final text = '${formatProgress(transfer.sent, transfer.total, finished: transfer.finished)}'
       ' · ${(transfer.progress * 100).floor()}%';
   if (transfer.finished) return text;
   final speed = transfer.speed.read(transfer.sent);
@@ -69,7 +69,17 @@ class _OutgoingTransfersState extends State<OutgoingTransfers> {
               color: widget.embedded ? Theme.of(context).colorScheme.surfaceContainerHighest : null,
               child: ListTile(
                 leading: Icon(transfer.finished && transfer.sentFully ? Icons.check_circle_outline : Icons.upload),
-                title: Text(transfer.name),
+                title: Text(
+                  transfer.name,
+                  maxLines: transfer.finished &&
+                          Theme.of(context).platform == TargetPlatform.android
+                      ? 1
+                      : null,
+                  overflow: transfer.finished &&
+                          Theme.of(context).platform == TargetPlatform.android
+                      ? TextOverflow.ellipsis
+                      : null,
+                ),
                 trailing: transfer.finished ? null : IconButton(
                   onPressed: transfer.cancelled ? null : () async {
                     final yes = await confirmDialog(

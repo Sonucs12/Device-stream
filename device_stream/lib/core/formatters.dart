@@ -1,4 +1,7 @@
-String formatBytes(int bytes) {
+/// Standard file sizes use two decimals for GB/TB.
+String formatBytes(int bytes) => _formatBytes(bytes, largeDecimals: 2);
+
+String _formatBytes(int bytes, {required int largeDecimals}) {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   var value = bytes.toDouble();
   var unit = 0;
@@ -6,13 +9,12 @@ String formatBytes(int bytes) {
     value /= 1024;
     unit++;
   }
-  // Gigabytes get three decimals so a fast transfer visibly moves.
-  final decimals = unit == 0 ? 0 : unit >= 3 ? 3 : 1;
+  final decimals = unit == 0 ? 0 : unit >= 3 ? largeDecimals : 1;
   return '${value.toStringAsFixed(decimals)} ${units[unit]}';
 }
 
 String formatSpeed(double bytesPerSecond) =>
-    '${formatBytes(bytesPerSecond.round())}/s';
+    '${_formatBytes(bytesPerSecond.round(), largeDecimals: 1)}/s';
 
 String formatDuration(Duration d) {
   String two(int n) => n.toString().padLeft(2, '0');
@@ -20,17 +22,9 @@ String formatDuration(Duration d) {
   return d.inHours > 0 ? '${d.inHours}:$time' : time;
 }
 
-/// "0.412 GB of 1.501 GB": both numbers use the unit of the total, so the
-/// first one keeps counting up instead of switching between MB and GB.
-String formatProgress(int done, int total) {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  var unit = 0;
-  var scale = 1.0;
-  while (total / scale >= 1024 && unit < units.length - 1) {
-    scale *= 1024;
-    unit++;
-  }
-  final decimals = unit == 0 ? 0 : unit >= 3 ? 3 : 1;
-  String show(int bytes) => (bytes / scale).toStringAsFixed(decimals);
-  return '${show(done)} of ${show(total)} ${units[unit]}';
+/// Live progress chooses a unit for each amount independently.
+String formatProgress(int done, int total, {bool finished = false}) {
+  final decimals = finished ? 2 : 3;
+  return '${_formatBytes(done, largeDecimals: decimals)} of '
+      '${_formatBytes(total, largeDecimals: decimals)}';
 }
