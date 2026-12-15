@@ -165,10 +165,6 @@ class _AppHeader extends StatelessWidget {
           child: Image.asset('assets/logo.png', width: 88, height: 88),
         ),
         Text(
-          'DeviceStream',
-          style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
-        ),
-        Text(
           'Stream files between your own devices.\nPrivate, offline, no account.',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
