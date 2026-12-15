@@ -338,14 +338,32 @@ class MainActivity : FlutterActivity() {
     private fun downloads() = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
 
     private fun startUpdateDownload(url: String, name: String, mobileData: Boolean): Long {
-        // Drop earlier attempts. An app only sees its own downloads.
+        // Keep this update's download if the system is still working on it or
+        // has finished it, so closing the app never restarts it. Drop the rest.
+        var existing = -1L
         downloads().query(DownloadManager.Query()).use { cursor ->
-            val column = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
-            while (cursor.moveToNext()) downloads().remove(cursor.getLong(column))
+            fun text(column: String) = cursor.getString(cursor.getColumnIndexOrThrow(column))
+            fun number(column: String) = cursor.getLong(cursor.getColumnIndexOrThrow(column))
+            while (cursor.moveToNext()) {
+                val id = number(DownloadManager.COLUMN_ID)
+                val status = number(DownloadManager.COLUMN_STATUS).toInt()
+                val usable = status != DownloadManager.STATUS_FAILED &&
+                    (status != DownloadManager.STATUS_SUCCESSFUL ||
+                        File(getExternalFilesDir(null), name).exists())
+                if (existing < 0 && usable && text(DownloadManager.COLUMN_URI) == url) {
+                    existing = id
+                } else {
+                    downloads().remove(id)
+                }
+            }
         }
+        if (existing >= 0) return existing
         File(getExternalFilesDir(null), name).delete()
         val request = DownloadManager.Request(Uri.parse(url))
             .setTitle("DeviceStream update")
+            .setDescription("Downloading the new version")
+            // Progress while it runs, and a notice when it is done.
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(this, null, name)
         if (!mobileData) {
             request.setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)

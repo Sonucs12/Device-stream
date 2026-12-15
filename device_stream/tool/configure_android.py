@@ -53,6 +53,19 @@ if 'DeviceStreamUpdateProvider' not in text:
         1,
     )
     manifest.write_text(text, encoding='utf-8')
+# Tells the user when an update finishes downloading while the app is closed.
+text = manifest.read_text(encoding='utf-8')
+if 'UpdateDownloadReceiver' not in text:
+    text = text.replace(
+        '</application>',
+        '    <receiver android:name=".UpdateDownloadReceiver" android:exported="true">\n'
+        '        <intent-filter>\n'
+        '            <action android:name="android.intent.action.DOWNLOAD_COMPLETE"/>\n'
+        '        </intent-filter>\n'
+        '    </receiver>\n    </application>',
+        1,
+    )
+    manifest.write_text(text, encoding='utf-8')
 update_xml = pathlib.Path('android/app/src/main/res/xml')
 update_xml.mkdir(parents=True, exist_ok=True)
 (update_xml / 'update_paths.xml').write_text(
