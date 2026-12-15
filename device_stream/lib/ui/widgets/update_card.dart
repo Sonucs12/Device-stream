@@ -104,6 +104,11 @@ class UpdateCard extends StatelessWidget {
               children: [
                 if (next != null)
                   BusyButton(
+                    // Android can suspend Flutter immediately when its installer
+                    // opens. Do not leave the button midway through a color
+                    // transition between enabled and disabled states.
+                    // All colors still come from the native Material theme.
+                    style: const ButtonStyle(animationDuration: Duration.zero),
                     label: downloaded && next.isVelopack ? 'Install and restart' : downloaded ? 'Install update' : 'Update now',
                     busyLabel: installing
                         ? 'Preparing installation…'
