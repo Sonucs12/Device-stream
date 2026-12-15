@@ -90,19 +90,9 @@ class _ConnectedDevicesState extends State<ConnectedDevices> {
       title: Text(device.name),
       subtitle: Text(state),
       onTap: () => _permissions(device),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            tooltip: 'Downloads and shared files',
-            onPressed: () => _permissions(device),
-            icon: const Icon(Icons.settings_outlined),
-          ),
-          TextButton(
-            onPressed: () => _remove(device),
-            child: const Text('Remove'),
-          ),
-        ],
+      trailing: TextButton(
+        onPressed: () => _remove(device),
+        child: const Text('Remove'),
       ),
     );
   }

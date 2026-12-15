@@ -17,6 +17,14 @@ class OutgoingTransfers extends StatefulWidget {
   State<OutgoingTransfers> createState() => _OutgoingTransfersState();
 }
 
+String _progressText(OutgoingTransfer transfer) {
+  final text = '${formatBytes(transfer.sent)} of ${formatBytes(transfer.total)}'
+      ' · ${(transfer.progress * 100).floor()}%';
+  if (transfer.finished) return text;
+  final speed = transfer.speed.read(transfer.sent);
+  return speed > 0 ? '$text · ${formatSpeed(speed)}' : text;
+}
+
 class _OutgoingTransfersState extends State<OutgoingTransfers> {
   late final Timer _refresh;
 
@@ -87,7 +95,7 @@ class _OutgoingTransfersState extends State<OutgoingTransfers> {
                         : transfer.cancelled ? 'Cancelling…' : 'To ${device.name}'),
                     if (!transfer.finished)
                       LinearProgressIndicator(value: transfer.progress),
-                    Text('${formatBytes(transfer.sent)} of ${formatBytes(transfer.total)} · ${(transfer.progress * 100).floor()}%'),
+                    Text(_progressText(transfer)),
                   ],
                 ),
               ),

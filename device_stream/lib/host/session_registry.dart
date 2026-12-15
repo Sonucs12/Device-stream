@@ -1,4 +1,5 @@
 import '../core/random_token.dart';
+import '../core/transfer_speed.dart';
 import 'path_guard.dart';
 
 /// Bytes supplied by the host for one actual file transfer, not media preview.
@@ -8,6 +9,7 @@ class OutgoingTransfer {
   final String name;
   final int total;
   int sent;
+  final speed = TransferSpeed();
   bool cancelled = false;
   bool finished = false;
   bool sentFully = false;

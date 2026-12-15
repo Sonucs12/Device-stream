@@ -6,8 +6,13 @@ String formatBytes(int bytes) {
     value /= 1024;
     unit++;
   }
-  return '${value.toStringAsFixed(unit == 0 ? 0 : 1)} ${units[unit]}';
+  // Gigabytes get three decimals so a fast transfer visibly moves.
+  final decimals = unit == 0 ? 0 : unit >= 3 ? 3 : 1;
+  return '${value.toStringAsFixed(decimals)} ${units[unit]}';
 }
+
+String formatSpeed(double bytesPerSecond) =>
+    '${formatBytes(bytesPerSecond.round())}/s';
 
 String formatDuration(Duration d) {
   String two(int n) => n.toString().padLeft(2, '0');

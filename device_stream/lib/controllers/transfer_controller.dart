@@ -10,6 +10,7 @@ import '../core/media_types.dart';
 import '../core/download_permission.dart';
 import '../core/network_rules.dart';
 import '../core/safe_name.dart';
+import '../core/transfer_speed.dart';
 import '../models/remote_entry.dart';
 import '../services/android_bridge.dart';
 import '../services/download_library.dart';
@@ -38,6 +39,7 @@ class Transfer extends ChangeNotifier {
 
   TransferStatus status = TransferStatus.paused;
   int received = 0;
+  final speed = TransferSpeed();
   String? message;
   bool openWhenDone = false;
 
