@@ -52,21 +52,42 @@ class SavedTile extends StatelessWidget {
       ),
       title: Text(saved.name),
       subtitle: Text(formatBytes(saved.size)),
-      trailing: PopupMenuButton<VoidCallback>(
-        tooltip: 'File actions',
-        padding: EdgeInsets.zero,
-        iconSize: 22,
-        constraints: const BoxConstraints(minWidth: 112, maxWidth: 160),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        onSelected: (action) => action(),
-        itemBuilder: (_) => [
+      // Native anchored menus dismiss on outside taps and ancestor scrolling.
+      trailing: MenuAnchor(
+        style: MenuStyle(
+          alignment: AlignmentDirectional.bottomEnd,
+          minimumSize: const WidgetStatePropertyAll(Size(112, 0)),
+          maximumSize: const WidgetStatePropertyAll(Size(160, double.infinity)),
+          padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 4)),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+        menuChildren: [
           for (final (label, action) in actions)
-            PopupMenuItem(
-              value: action,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Center(child: Text(label, textAlign: TextAlign.center)),
+            MenuItemButton(
+              style: const ButtonStyle(
+                alignment: AlignmentDirectional.centerStart,
+                padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 16)),
+                minimumSize: WidgetStatePropertyAll(Size(0, 44)),
+              ),
+              onPressed: action,
+              child: Text(label, textAlign: TextAlign.start),
             ),
         ],
+        builder: (context, controller, child) => IconButton(
+          tooltip: 'File actions',
+          padding: EdgeInsets.zero,
+          iconSize: 22,
+          icon: const Icon(Icons.more_vert),
+          onPressed: () {
+            if (controller.isOpen) {
+              controller.close();
+            } else {
+              controller.open();
+            }
+          },
+        ),
       ),
       onTap: onOpen,
     );

@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('received file menu is centered and can locate the saved file',
+  testWidgets('received file menu is start-aligned and can locate the saved file',
       (tester) async {
     var located = false;
     await tester.pumpWidget(MaterialApp(
@@ -25,11 +25,51 @@ void main() {
     await tester.tap(find.byTooltip('File actions'));
     await tester.pumpAndSettle();
     for (final label in ['Open', 'Share', 'Locate file', 'Delete']) {
-      expect(tester.widget<Text>(find.text(label)).textAlign, TextAlign.center);
+      expect(tester.widget<Text>(find.text(label)).textAlign, TextAlign.start);
     }
     await tester.tap(find.text('Locate file'));
     await tester.pumpAndSettle();
     expect(located, isTrue);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('native file menu dismisses on outside tap and ancestor scroll',
+      (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          controller: controller,
+          child: Column(
+            children: [
+              const SizedBox(height: 100, child: Text('Outside')),
+              SavedTile(
+                saved: SavedFile(File('example.txt'), 128, DateTime(2026)),
+                onOpen: () {},
+                onDelete: () {},
+                onShowInFolder: () {},
+              ),
+              const SizedBox(height: 1500),
+            ],
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.byTooltip('File actions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Locate file'), findsOneWidget);
+    await tester.tap(find.text('Outside'));
+    await tester.pumpAndSettle();
+    expect(find.text('Locate file'), findsNothing);
+
+    await tester.tap(find.byTooltip('File actions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Locate file'), findsOneWidget);
+    controller.jumpTo(60);
+    await tester.pumpAndSettle();
+    expect(find.text('Locate file'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
