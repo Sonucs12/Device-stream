@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 const _seed = Color(0xFF00897B);
@@ -10,6 +11,8 @@ final _pointer = WidgetStateProperty.resolveWith<MouseCursor?>(
 );
 
 ThemeData appTheme(Brightness brightness) {
+  final mobile = defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
   final colors = ColorScheme.fromSeed(
     seedColor: _seed,
     brightness: brightness,
@@ -22,6 +25,14 @@ ThemeData appTheme(Brightness brightness) {
   return ThemeData(
     colorScheme: colors,
     dialogTheme: DialogThemeData(
+      // Give phone dialogs more usable room without changing desktop dialogs.
+      // The viewport still constrains this width on narrow screens.
+      insetPadding: mobile
+          ? const EdgeInsets.symmetric(horizontal: 24, vertical: 24)
+          : null,
+      constraints: mobile
+          ? const BoxConstraints(minWidth: 320, maxWidth: 480)
+          : null,
       titleTextStyle: typography.titleMedium?.copyWith(
         color: colors.onSurface,
         fontWeight: FontWeight.w700,

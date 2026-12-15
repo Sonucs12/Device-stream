@@ -78,7 +78,7 @@ class SettingsScreen extends StatelessWidget {
               children: [
                 _EditRow(
                   title: 'Device name',
-                  subtitle: Text(value.deviceName),
+                  subtitle: value.deviceName,
                   onTap: () => _edit(
                     context,
                     title: 'Device name',
@@ -91,9 +91,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 _EditRow(
                   title: 'Connected devices limit',
-                  subtitle: Text(
-                    'Up to ${value.maxDevices} at the same time',
-                  ),
+                  subtitle: 'Up to ${value.maxDevices} at the same time',
                   onTap: () => _chooseLimit(context),
                 ),
                 SettingSwitch(
@@ -104,9 +102,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 _EditRow(
                   title: 'Port',
-                  subtitle: Text(
-                    value.port == 0 ? 'Automatic' : '${value.port}',
-                  ),
+                  subtitle: value.port == 0 ? 'Automatic' : '${value.port}',
                   onTap: () => _edit(
                     context,
                     title: 'Port (0 = automatic)',

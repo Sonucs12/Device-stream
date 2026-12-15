@@ -1,9 +1,40 @@
+import 'package:device_stream/ui/theme.dart';
 import 'package:device_stream/ui/widgets/dialog_details.dart';
+import 'package:flutter/foundation.dart';
 import 'package:device_stream/ui/widgets/receive_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('mobile dialogs use wider content without changing desktop insets',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    const contentKey = ValueKey('dialog-content');
+    for (final platform in [TargetPlatform.android, TargetPlatform.windows]) {
+      debugDefaultTargetPlatformOverride = platform;
+      final theme = appTheme(Brightness.light);
+      await tester.pumpWidget(MaterialApp(
+        key: ValueKey(platform),
+        theme: theme,
+        home: const Scaffold(
+          body: Dialog(child: SizedBox(key: contentKey, width: 600, height: 80)),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final bounds = tester.getRect(find.byKey(contentKey));
+      expect(bounds.width, platform == TargetPlatform.android ? 312 : 280);
+      expect(bounds.left, platform == TargetPlatform.android ? 24 : 40);
+      expect(tester.takeException(), isNull);
+      // Dispose platform-specific widgets before changing the platform.
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
   testWidgets('missing network shows only relevant instructions', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
