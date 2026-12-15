@@ -2,63 +2,66 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
-/// What a host shares: one folder, or a few chosen files. It maps client paths
-/// to real paths and refuses anything else.
+/// Exposes only selected roots. Mixed selections use a virtual directory.
 class PathGuard {
   PathGuard._(this._root, this._files);
-
-  /// Null when sharing chosen files.
   final String? _root;
-
-  /// The chosen files by the name clients see.
-  final Map<String, String> _files;
+  final Map<String, FileSystemEntity> _files;
 
   static Future<PathGuard> folder(String folder) async =>
       PathGuard._(await Directory(folder).resolveSymbolicLinks(), const {});
 
   static Future<PathGuard> files(List<String> paths) async {
-    final files = <String, String>{};
+    final files = <String, FileSystemEntity>{};
+    final seen = <String>{};
     for (final path in paths) {
-      final base = p.basenameWithoutExtension(path);
-      final extension = p.extension(path);
+      final type = await FileSystemEntity.type(path);
+      if (type != FileSystemEntityType.file && type != FileSystemEntityType.directory) {
+        throw FileSystemException('Selected item does not exist', path);
+      }
+      final directory = type == FileSystemEntityType.directory;
+      final entity = directory ? Directory(path) : File(path);
+      final real = await entity.resolveSymbolicLinks();
+      if (!seen.add(Platform.isWindows ? real.toLowerCase() : real)) continue;
+      final base = directory ? p.basename(path) : p.basenameWithoutExtension(path);
+      final extension = directory ? '' : p.extension(path);
       var name = p.basename(path);
-      for (var i = 2; files.containsKey(name); i++) {
+      for (var i = 2; files.keys.any((key) =>
+          Platform.isWindows ? key.toLowerCase() == name.toLowerCase() : key == name); i++) {
         name = '$base ($i)$extension';
       }
-      files[name] = await File(path).resolveSymbolicLinks();
+      if (name.isEmpty) throw FileSystemException('Select a folder rather than a drive root', path);
+      files[name] = directory ? Directory(real) : File(real);
     }
     return PathGuard._(null, files);
   }
 
-  /// Returns null if [relative] is unsafe or does not exist.
-  Future<String?> resolve(String relative) async {
-    final root = _root;
-    if (root == null) return _files[relative];
+  bool _safe(List<String> parts) => !parts.any((s) =>
+      s == '.' || s == '..' || (Platform.isWindows && (s.contains(r'\\') || s.contains(':'))));
 
-    final parts = relative.split('/').where((s) => s.isNotEmpty).toList();
-    final unsafe = parts.any(
-      (s) =>
-          s == '.' ||
-          s == '..' ||
-          (Platform.isWindows && (s.contains(r'\') || s.contains(':'))),
-    );
-    if (unsafe) return null;
-
-    final candidate = p.joinAll([root, ...parts]);
+  Future<String?> _within(String root, List<String> parts) async {
     try {
-      final real = await File(candidate).resolveSymbolicLinks();
+      final real = await File(p.joinAll([root, ...parts])).resolveSymbolicLinks();
       return real == root || p.isWithin(root, real) ? real : null;
     } on FileSystemException {
       return null;
     }
   }
 
-  /// The visible contents of a folder by name, or null if it does not exist.
+  Future<String?> resolve(String relative) async {
+    final parts = relative.split('/').where((s) => s.isNotEmpty).toList();
+    if (!_safe(parts)) return null;
+    final root = _root;
+    if (root != null) return _within(root, parts);
+    if (parts.isEmpty) return null;
+    final item = _files[parts.first];
+    if (item == null) return null;
+    if (item is Directory) return _within(item.path, parts.skip(1).toList());
+    return parts.length == 1 ? item.path : null;
+  }
+
   Future<Map<String, FileSystemEntity>?> children(String relative) async {
-    if (_root == null) {
-      if (relative.isNotEmpty) return null;
-      return {for (final e in _files.entries) e.key: File(e.value)};
-    }
+    if (_root == null && relative.isEmpty) return Map.of(_files);
     final real = await resolve(relative);
     if (real == null || !await Directory(real).exists()) return null;
     return {

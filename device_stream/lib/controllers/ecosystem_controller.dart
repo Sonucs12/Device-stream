@@ -20,12 +20,13 @@ import '../services/identity_store.dart';
 import '../services/network_service.dart';
 import '../services/android_bridge.dart';
 import '../services/storage_service.dart';
+import '../services/windows_clipboard_image.dart';
 
 enum EcosystemKind { text, link, screenshot }
 
 class EcosystemItem {
   const EcosystemItem(this.id, this.kind, this.value, this.source, this.time,
-      {this.file, this.size = 0});
+      {this.file, this.size = 0, this.sent = false});
   final String id;
   final EcosystemKind kind;
   final String value;
@@ -33,6 +34,7 @@ class EcosystemItem {
   final DateTime time;
   final File? file;
   final int size;
+  final bool sent;
 }
 
 bool isEcosystemLink(String text) {
@@ -390,6 +392,12 @@ class EcosystemController extends ChangeNotifier {
   }
 
   Future<void> setScreenshotSync(bool value) async {
+    if (Platform.isWindows) {
+      screenshots = value && enabled;
+      _configureWindowsClipboard();
+      _changed();
+      return;
+    }
     if (!Platform.isAndroid || (value && (!enabled || screenshotBusy))) return;
     screenshotBusy = true;
     screenshotStatus = null;
@@ -432,25 +440,48 @@ class EcosystemController extends ChangeNotifier {
     _lastClipboard = null;
     if (Platform.isAndroid) {
       await _native.invokeMethod<void>('clipboardEnabled', clipboardSync);
-    } else if (Platform.isWindows && clipboardSync) {
-      _sequence ??= DynamicLibrary.open('user32.dll')
-          .lookupFunction<Uint32 Function(), int Function()>('GetClipboardSequenceNumber');
-      _clipboardSequence = _sequence!();
-      _clipboardTimer = Timer.periodic(const Duration(milliseconds: 750), (_) => unawaited(_pollClipboard()));
+    } else if (Platform.isWindows) {
+      _configureWindowsClipboard();
     }
     _changed();
   }
 
+  void _configureWindowsClipboard() {
+    _clipboardTimer?.cancel();
+    _clipboardTimer = null;
+    if (!Platform.isWindows || !enabled || (!clipboardSync && !screenshots)) return;
+    _sequence ??= DynamicLibrary.open('user32.dll')
+        .lookupFunction<Uint32 Function(), int Function()>('GetClipboardSequenceNumber');
+    _clipboardSequence = _sequence!();
+    _clipboardTimer = Timer.periodic(const Duration(milliseconds: 750), (_) => unawaited(_pollClipboard()));
+  }
+
+  /// Copying an item locally must not send it straight back to its source.
+  void ignoreCurrentClipboard() {
+    if (_sequence != null) _clipboardSequence = _sequence!();
+  }
+
   Future<void> _pollClipboard() async {
-    if (!clipboardSync || _readingClipboard || _sequence == null) return;
+    if ((!clipboardSync && !screenshots) || _readingClipboard || _sequence == null) return;
     final now = _sequence!();
     if (now == _clipboardSequence) return;
     _clipboardSequence = now;
     if (!connected) return;
     _readingClipboard = true;
     try {
-      final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-      if (text != null && text != _lastClipboard && !isSensitiveClipboard(text)) sendText(text);
+      if (clipboardSync) {
+        final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+        if (text != null && text.isNotEmpty) {
+          if (text != _lastClipboard && !isSensitiveClipboard(text)) sendText(text);
+          return;
+        }
+      }
+      if (screenshots) {
+        final bytes = await readWindowsClipboardImage();
+        if (bytes != null && _sequence!() == now && connected && screenshots) {
+          await sendScreenshot('Screenshot_${DateTime.now().millisecondsSinceEpoch}.png', bytes);
+        }
+      }
     } catch (_) {} finally { _readingClipboard = false; }
   }
 
@@ -498,13 +529,13 @@ class EcosystemController extends ChangeNotifier {
     try {
       socket.add(jsonEncode({'kind': kind.name, 'id': id, 'text': text}));
     } catch (_) { return false; }
-    _add(EcosystemItem(id, kind, text, _name(), DateTime.now()));
+    _add(EcosystemItem(id, kind, text, _name(), DateTime.now(), sent: true));
     if (sharedText == text) sharedText = null;
     _changed();
     return true;
   }
 
-  Future<void> sendScreenshot(String name, Uint8List bytes) async {
+  Future<void> sendScreenshot(String name, Uint8List bytes, {bool automatic = true}) async {
     final socket = _socket;
     if (!enabled || socket == null || bytes.isEmpty || bytes.length > _maxImage) return;
     if (_imageExtension(bytes) == null) {
@@ -515,9 +546,9 @@ class EcosystemController extends ChangeNotifier {
     final id = randomToken();
     final message = await Isolate.run(() => jsonEncode({'kind': 'screenshot', 'id': id,
       'name': name, 'data': base64Encode(bytes)}));
-    if (!enabled || _socket != socket || !screenshots) return;
+    if (!enabled || _socket != socket || (automatic && !screenshots)) return;
     try { socket.add(message); } catch (_) { return; }
-    await _storeImage(id, name, bytes, _name());
+    await _storeImage(id, name, bytes, _name(), sent: true);
   }
 
   static String? _imageExtension(Uint8List bytes) {
@@ -565,7 +596,7 @@ class EcosystemController extends ChangeNotifier {
   }
 
   Directory? _cache;
-  Future<void> _storeImage(String id, String name, Uint8List bytes, String source) async {
+  Future<void> _storeImage(String id, String name, Uint8List bytes, String source, {bool sent = false}) async {
     final extension = _imageExtension(bytes);
     if (extension == null || _disposed) return;
     final epoch = _epoch;
@@ -577,7 +608,7 @@ class EcosystemController extends ChangeNotifier {
     final file = File(p.join(folder.path, '$id$extension'));
     await file.writeAsBytes(bytes, flush: true);
     if (_disposed || epoch != _epoch) { await file.delete(); return; }
-    _add(EcosystemItem(id, EcosystemKind.screenshot, label, source, DateTime.now(), file: file, size: bytes.length));
+    _add(EcosystemItem(id, EcosystemKind.screenshot, label, source, DateTime.now(), file: file, size: bytes.length, sent: sent));
   }
 
   void _add(EcosystemItem item) {

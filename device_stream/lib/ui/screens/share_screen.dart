@@ -11,6 +11,7 @@ import '../widgets/action_buttons.dart';
 import '../widgets/busy_button.dart';
 import '../widgets/connected_devices.dart';
 import '../widgets/dialogs.dart';
+import '../widgets/share_drop_zone.dart';
 import '../widgets/messages.dart';
 import '../widgets/outgoing_transfers.dart';
 import '../widgets/page_body.dart';
@@ -171,8 +172,21 @@ class ShareScreen extends StatelessWidget {
         icon: Icons.folder_open,
         title: 'Choose what to share',
         children: [
+          if (Platform.isWindows) ...[
+            ShareDropZone(
+              enabled: !host.busy,
+              onDrop: (paths) => host.startFiles(() async => paths),
+              onFiles: () => host.startFiles(() => pickFilesToSend(FileType.any)),
+              onFolder: () => host.start(FilePicker.getDirectoryPath),
+            ),
+            OutlinedButton.icon(
+              onPressed: host.busy ? null : host.connectFirst,
+              icon: const Icon(Icons.devices),
+              label: const Text('Connect first'),
+            ),
+          ] else
           TransferActionGrid(
-            minColumnWidth: Platform.isWindows ? 190 : 1000,
+            minColumnWidth: 1000,
             children: [
               BusyButton(
                 label: 'Connect first',

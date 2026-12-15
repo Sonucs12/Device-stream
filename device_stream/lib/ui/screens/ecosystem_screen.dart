@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 
 import '../../controllers/ecosystem_controller.dart';
@@ -16,9 +17,51 @@ import '../widgets/setting_switch.dart';
 import '../widgets/settings_sheet.dart';
 import '../widgets/dialogs.dart';
 
-class EcosystemScreen extends StatelessWidget {
+class EcosystemScreen extends StatefulWidget {
   const EcosystemScreen({super.key, required this.controller});
   final EcosystemController controller;
+  @override
+  State<EcosystemScreen> createState() => _EcosystemScreenState();
+}
+
+class _EcosystemScreenState extends State<EcosystemScreen> {
+  EcosystemController get controller => widget.controller;
+  final _sent = <EcosystemKind, bool>{};
+
+  List<EcosystemItem> _entries(EcosystemKind kind) => controller.items
+      .where((item) => item.kind == kind && item.sent == (_sent[kind] ?? false)).toList();
+
+  Widget _direction(EcosystemKind kind) => SegmentedButton<bool>(
+    showSelectedIcon: false,
+    style: ButtonStyle(
+      visualDensity: VisualDensity.compact,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
+      textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 11)),
+    ),
+    segments: const [
+      ButtonSegment(value: true, label: Text('Sent')),
+      ButtonSegment(value: false, label: Text('Received')),
+    ],
+    selected: {_sent[kind] ?? false},
+    onSelectionChanged: (value) => setState(() => _sent[kind] = value.first),
+  );
+
+  Future<void> _sendImage(BuildContext context) async {
+    try {
+      final picked = await FilePicker.pickFiles(type: FileType.image);
+      final path = picked?.files.single.path;
+      if (path == null) return;
+      final file = File(path);
+      if (await file.length() > 8 * 1024 * 1024) {
+        if (context.mounted) showMessage(context, 'Images must be 8 MB or smaller.', error: true);
+        return;
+      }
+      await controller.sendScreenshot(picked!.files.single.name, await file.readAsBytes(), automatic: false);
+    } catch (_) {
+      if (context.mounted) showMessage(context, 'Could not send image.', error: true);
+    }
+  }
 
   Future<void> _paste(BuildContext context) async {
     final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
@@ -31,6 +74,7 @@ class EcosystemScreen extends StatelessWidget {
   Future<void> _copyImage(BuildContext context, EcosystemItem item) async {
     try {
       await copyImageToWindowsClipboard(item.file!);
+      controller.ignoreCurrentClipboard();
       if (context.mounted) showMessage(context, 'Image copied to clipboard.');
     } catch (_) {
       if (context.mounted) showMessage(context, 'Could not copy image.', error: true);
@@ -73,17 +117,17 @@ class EcosystemScreen extends StatelessWidget {
   }
 
   Widget _textList(BuildContext context, EcosystemKind kind) {
-    final entries = controller.items.where((x) => x.kind == kind).toList();
+    final entries = _entries(kind);
     final links = kind == EcosystemKind.link;
     return SectionCard(
       title: '${links ? 'Shared links' : 'Copied text'} (${entries.length})',
       icon: links ? Icons.link : Icons.content_paste,
-      trailing: !links && controller.connected
-          ? IconButton(tooltip: 'Send clipboard', icon: const Icon(Icons.content_paste),
-              onPressed: () => _paste(context))
-          : null,
+      trailing: _direction(kind),
       children: [
         if (!links) ...[
+          if (controller.connected)
+            Align(alignment: AlignmentDirectional.centerEnd, child: TextButton.icon(
+              onPressed: () => _paste(context), icon: const Icon(Icons.content_paste), label: const Text('Send clipboard'))),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Auto-sync copied text'),
@@ -117,14 +161,18 @@ class EcosystemScreen extends StatelessWidget {
   }
 
   Widget _screenshots(BuildContext context) {
-    final entries = controller.items.where((x) => x.kind == EcosystemKind.screenshot).toList();
-    return SectionCard(title: 'Screenshots (${entries.length})', icon: Icons.image_outlined, children: [
-      if (Platform.isAndroid) ...[
+    final entries = _entries(EcosystemKind.screenshot);
+    return SectionCard(title: 'Screenshots (${entries.length})', icon: Icons.image_outlined,
+      trailing: _direction(EcosystemKind.screenshot), children: [
+      if (controller.connected)
+        Align(alignment: AlignmentDirectional.centerEnd, child: TextButton.icon(
+          onPressed: () => _sendImage(context), icon: const Icon(Icons.add_photo_alternate_outlined), label: const Text('Send image'))),
+      if (Platform.isAndroid || Platform.isWindows) ...[
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Auto-sync screenshots'),
           subtitle: Text(controller.screenshotBusy ? 'Checking photo permission…'
-              : 'Send new screenshots while connected.'),
+              : Platform.isWindows ? 'Sync images copied to the Windows clipboard.' : 'Send new screenshots while connected.'),
           value: controller.screenshots,
           onChanged: controller.enabled && !controller.screenshotBusy
               ? controller.setScreenshotSync : null,
@@ -174,7 +222,7 @@ class EcosystemScreen extends StatelessWidget {
       title: 'Ecosystem settings',
       listenable: controller,
       children: (context) => [
-        if (Platform.isAndroid)
+        if (Platform.isAndroid || Platform.isWindows)
           SettingSwitch(
             title: 'Auto-sync screenshots',
             value: controller.screenshots,
