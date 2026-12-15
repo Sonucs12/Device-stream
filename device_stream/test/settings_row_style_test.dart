@@ -12,6 +12,7 @@ void main() {
       var changed = false;
       await tester.pumpWidget(MaterialApp(
         theme: theme,
+        themeAnimationDuration: Duration.zero,
         home: Scaffold(body: Builder(builder: (context) => Column(
           children: [
             ListTile(
@@ -30,16 +31,21 @@ void main() {
           ],
         ))),
       ));
+      await tester.pumpAndSettle();
       Text text(String value) => tester.widget<Text>(find.byWidgetPredicate(
         (widget) => widget is Text && widget.data == value,
       ));
       final title = text('Device name').style;
       expect(title?.fontWeight, FontWeight.w500);
-      expect(title?.fontSize, theme.textTheme.bodyLarge?.fontSize);
+      expect(title?.fontSize, 16);
+      expect(title?.height, 1.3);
       expect(title?.color, theme.colorScheme.onSurface);
       expect(text('Bluetooth mode').style, title);
       expect(text('Stream without Wi-Fi.').style, text('Android phone').style);
       expect(text('Android phone').style?.color, theme.colorScheme.onSurfaceVariant);
+      expect(text('Android phone').style?.fontSize, 14);
+      expect(text('Android phone').style?.height, 1.4);
+      expect(text('Android phone').style?.fontWeight, FontWeight.w400);
       await tester.tap(find.text('Bluetooth mode'));
       await tester.pumpAndSettle();
       expect(changed, isTrue);
