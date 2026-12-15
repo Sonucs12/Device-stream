@@ -14,6 +14,7 @@ class SavedTile extends StatefulWidget {
     required this.onOpen,
     required this.onDelete,
     this.onShare,
+    this.onCopyImage,
     this.onShowInFolder,
   });
 
@@ -21,6 +22,7 @@ class SavedTile extends StatefulWidget {
   final VoidCallback onOpen;
   final VoidCallback onDelete;
   final VoidCallback? onShare;
+  final VoidCallback? onCopyImage;
   final VoidCallback? onShowInFolder;
 
   @override
@@ -64,6 +66,7 @@ class _SavedTileState extends State<SavedTile> {
     final icon = Icon(fileIcon(saved.name), size: 28);
     final actions = [
       ('Open', onOpen),
+      if (widget.onCopyImage != null) ('Copy image', widget.onCopyImage!),
       if (onShare != null) ('Share', onShare!),
       if (onShowInFolder != null) ('Locate file', onShowInFolder!),
       ('Delete', onDelete),

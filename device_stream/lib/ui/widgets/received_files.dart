@@ -5,10 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../controllers/transfer_controller.dart';
+import '../../core/media_types.dart';
+import '../../services/image_clipboard.dart';
 import '../../services/download_library.dart';
 import 'busy_button.dart';
 import 'dialogs.dart';
 import 'muted_text.dart';
+import 'messages.dart';
 import 'saved_tile.dart';
 import 'section_card.dart';
 
@@ -27,6 +30,18 @@ class _ReceivedFilesState extends State<ReceivedFiles> {
   static const _preview = 30;
 
   bool _showAll = false;
+
+  Future<void> _copyImage(SavedFile file) async {
+    try {
+      await copyImageToWindowsClipboard(file.file);
+      if (mounted) showMessage(context, 'Image copied to clipboard.');
+    } catch (_) {
+      if (mounted) {
+        showMessage(context, 'Could not copy image. Try again with the app open.',
+            error: true);
+      }
+    }
+  }
 
   Future<void> _delete(SavedFile file) async {
     final transfers = widget.transfers;
@@ -104,6 +119,10 @@ class _ReceivedFilesState extends State<ReceivedFiles> {
                       ? () => transfers.share(file.file.path)
                       : null,
                   onShowInFolder: () => _locate(file),
+                  onCopyImage: Platform.isWindows &&
+                          mediaKindFor(file.name) == MediaKind.image
+                      ? () => _copyImage(file)
+                      : null,
                 ),
               if (!_showAll && saved.length > _preview)
                 TextButton(
