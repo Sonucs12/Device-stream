@@ -85,9 +85,11 @@ class _ReceivedFilesState extends State<ReceivedFiles> {
           return SectionCard(
             icon: LucideIcons.folderOpen,
             title: 'Received files (${saved.length})',
+            compactTrailing: true,
             trailing: BusyIconButton(
               onPressed: transfers.refresh,
               icon: LucideIcons.refreshCw,
+              size: 23,
               tooltip: 'Refresh',
             ),
             children: [

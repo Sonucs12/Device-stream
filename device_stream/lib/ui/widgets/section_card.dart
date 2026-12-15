@@ -8,6 +8,7 @@ class SectionCard extends StatelessWidget {
     required this.children,
     this.subtitle,
     this.trailing,
+    this.compactTrailing = false,
     this.spacing = 12,
   });
 
@@ -16,13 +17,15 @@ class SectionCard extends StatelessWidget {
   final List<Widget> children;
   final Widget? subtitle;
   final Widget? trailing;
+  /// Keeps a 48px header action target without increasing the title row height.
+  final bool compactTrailing;
   final double spacing;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      child: Padding(
+    final overlayAction = compactTrailing && trailing != null;
+    final content = Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -45,7 +48,9 @@ class SectionCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (trailing != null) trailing!,
+                    if (overlayAction)
+                      const SizedBox(width: 32)
+                    else if (trailing != null) trailing!,
                   ],
                 ),
                 if (subtitle != null) subtitle!,
@@ -54,7 +59,24 @@ class SectionCard extends StatelessWidget {
             ...children,
           ],
         ),
-      ),
+    );
+    return Card(
+      child: overlayAction
+          ? Stack(
+              children: [
+                content,
+                // The action uses the card padding for its touch target.
+                // Its 23px icon lines up with the normal header icon.
+                PositionedDirectional(
+                  end: 4,
+                  top: 4,
+                  width: 48,
+                  height: 48,
+                  child: trailing!,
+                ),
+              ],
+            )
+          : content,
     );
   }
 }
