@@ -21,10 +21,11 @@ I built this project for my own everyday use and am sharing it for others who ha
 - **Share:** expose a selected folder or chosen files to your trusted devices. Android can also share accessible phone storage with explicit confirmation.
 - **Watch:** browse shared folders, search, view photos and stream video or music without first saving the entire file.
 - **Play media:** seek, change playback speed, use subtitles, resume playback, and use hardware-accelerated decoding where supported. HD and 4K playback depend on the source format, device decoder and network speed; no artificial quality upgrade is promised.
-- **Transfer files:** select photos, videos, music or other files and receive them after reviewing the incoming list. Download files individually or in a batch, and pause or retry interrupted downloads.
-- **Manage connections:** see connected devices, remove access and stop sharing. Saved downloads remain on the receiving device.
+- **Transfer files:** select photos, videos, music or other files. Send to an already connected device without pairing again, or connect a new device. Review and select incoming files before accepting them; pause, resume or cancel downloads.
+- **Manage connections:** see connected devices and their activity, change the shared files or folders and download permission for an individual device, remove access or stop sharing. Saved downloads remain on the receiving device.
+- **Received files:** open a saved file or use its three-dot menu to locate it, share it on Android or delete the local copy.
 - **Connect locally:** use a shared Wi-Fi network or phone hotspot, or Bluetooth tethering for lighter files. An optional VPN mode supports remote networks.
-- **Update:** check for new builds inside Settings. Android downloads the compatible APK and uses the system installer; Windows updates use the packaged release.
+- **Update:** check for new builds in Settings. Android uses the compatible APK and system installer. Windows Setup installations use Velopack with differential updates when available.
 
 Local file traffic uses the local network, not the internet. Streaming still transfers bytes over Wi-Fi as you watch and buffers some data; it does not require a complete second copy. VPN connections, GitHub downloads and update checks can use internet or mobile data.
 
@@ -39,7 +40,24 @@ Open [Releases](https://github.com/Sonucs12/Device-stream/releases/latest).
 | Windows x64 (recommended, small updates) | `DeviceStream-Setup.exe` |
 | Windows x64 (portable) | `DeviceStream-Windows.zip` |
 
-On Android, open the APK and follow the system installation prompts. If asked, grant installation permission only to a trusted source and keep Play Protect enabled. On Windows, run `DeviceStream-Setup.exe`, or for the portable version extract the complete ZIP into a writable folder, then launch the DeviceStream executable. The app creates a desktop shortcut if one does not exist. Allow Windows Firewall access on private networks if prompted. Keep the extracted files together. In-app updates download only changed files when a compatible patch is available; otherwise the complete ZIP is used. Updates are staged and checked before the application closes, then installed into the same folder.
+### Android
+
+**Download** the APK for your phone's architecture, **open** it and follow the Android installation prompts. If asked, allow installation from your trusted download source. Keep Play Protect enabled.
+
+### Windows (recommended)
+
+1. **Download** `DeviceStream-Setup.exe` from the official [latest release](https://github.com/Sonucs12/Device-stream/releases/latest).
+2. **Run** the installer and follow its prompts. It installs the app and includes the required Visual C++ runtime setup. If Windows shows a security warning, verify the download and publisher information before proceeding; do not disable security protections.
+3. **Open** DeviceStream from Start or its shortcut. If prompted, allow Windows Firewall access on **private networks**.
+4. For future updates, open **Settings > App update > Check for updates**, choose **Update now**, and then **Install and restart** when ready. Velopack uses a compatible delta package when available and a full package otherwise. You do not need to download Setup.exe for every release.
+
+If you previously used the ZIP version, close it before installing Setup.exe. Launch the installed version afterwards rather than the old extracted executable. Keep any personal files you stored inside the old application folder.
+
+### Windows (portable ZIP)
+
+**Extract all** files in `DeviceStream-Windows.zip` to a writable folder, then **open** `device_stream.exe`. Do not run the executable inside the ZIP or separate it from its DLLs and data folder. Portable builds use the legacy ZIP/patch updater rather than Velopack. Use Setup.exe if you want the recommended managed installation and update experience.
+
+The `.nupkg` packages, release feed and manifests are update assets, not installers for manual use.
 
 ## Quick start: watch a video from your phone on your laptop
 
@@ -55,8 +73,14 @@ Alternatively, on the laptop choose **Watch > Show QR for a phone to scan**. On 
 1. On the sender, open **Transfers > Send files** and select Photos, Videos, Music or Any files.
 2. On the receiver, open **Transfers > Receive files > Nearby**, select the sender and compare the verification code before accepting the connection. Android receivers can also scan the sender's QR code.
 3. For a phone sending to a laptop, the laptop can choose **Receive files > Show QR code**, then the phone can choose **Scan to send** after selecting its files.
-4. Review the incoming filenames and total size. Choose **Accept** to start downloading, or **Decline** to cancel. For shared folders, use **Browse files** to choose their contents.
+4. Review the incoming filenames and selected size. Select individual files or **Select all**, then choose **Accept** to download or **Decline** to cancel. For folders, choose **Select from folders**. If downloads are disabled, choose **Open in Watch** when offered.
 5. Follow progress under Transfers. Finished files appear under **Received files**. On Android they are saved in `Download/DeviceStream`; on Windows, normally in `Downloads/DeviceStream` (or the application documents folder if Downloads is unavailable).
+
+If devices are already connected, select a file type under **Send files**, then choose the connected device or **Send to a new device**. On the receiver, tap the corresponding device under **Receive files > Connected devices** to review its incoming files.
+
+Use the pause/resume or cancel controls on active transfers. In **Received files**, tap a file to open it or use its **three-dot menu > Locate file** to find the saved copy. Android also offers **Share**; **Delete** removes the local copy after confirmation.
+
+In **Share > Connected devices**, tap a device or its settings icon to see its current shared items. Use **Choose another folder** or **Choose other files** to change its share, and **Allow downloads** to control whether it can save files. The default share stays available to other devices; disabling downloads globally overrides individual permissions.
 
 Stop sending or sharing once you are finished. Removing access prevents future requests; it cannot delete copies a receiver has already saved.
 
@@ -95,7 +119,7 @@ Share only what you intend to expose. Prefer a selected folder rather than all a
 | Connection lost | Keep the host sharing and awake, reconnect to the same network and retry. Some phones require unrestricted battery use to keep sharing in the background. |
 | Cannot download | Check available storage, sharing status and permission. For VPN downloads over mobile data, review Settings > Data use. |
 | VPN cannot connect | Verify both devices are connected in Tailscale, enable VPN connections on the host, restart sharing and use a fresh link. |
-| Update fails | Check the network, retry in Settings, grant installation permission if requested and follow Android's security prompts. On Windows use a writable installation folder. |
+| Update fails | Retry in Settings and follow Android's installation prompts. On Windows use Install and restart after download; if needed, close the app and use the latest official Setup.exe. Portable copies must be in a writable folder. |
 
 The same guidance is available offline in **Settings > About & guide > User guide**.
 

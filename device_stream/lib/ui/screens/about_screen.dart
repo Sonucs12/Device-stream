@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../services/link_opener.dart';
 import '../navigation.dart';
 import '../widgets/messages.dart';
+import '../widgets/guide_text.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
 import 'user_guide_screen.dart';
@@ -34,19 +35,19 @@ class AboutScreen extends StatelessWidget {
               spacing: 12,
               children: [
                 Image.asset('assets/logo.png', width: 48, height: 48),
-                const Expanded(child: Text('A personal file-streaming and sharing app for Android and Windows.')),
+                const Expanded(child: GuideText('A personal **file-streaming and sharing app** for Android and Windows.')),
               ],
             ),
-            const Text('Watch videos, listen to music, view photos or download files from another device. A local Wi-Fi or hotspot connection works without internet or cloud uploads.'),
-            const Text('Streaming transfers data as you watch, without first copying the whole file. Remote VPN connections and app updates use internet data.'),
+            const GuideText('**Watch videos**, listen to music, view photos or transfer files from another device. A local **Wi-Fi or hotspot** connection works without internet or cloud uploads.'),
+            const GuideText('**Streaming** transfers data as you watch, without first copying the whole file. Remote VPN connections and app updates use internet data.'),
           ],
         ),
         SectionCard(
           icon: Icons.person_outline,
           title: 'Why I created it',
           children: [
-            const Text('I often had HD videos on my phone that I wanted to watch on my laptop. Connecting a cable, copying the file and waiting for the transfer was inconvenient, especially with large videos.'),
-            const Text('I created DeviceStream to remove those extra steps. Connect both devices, scan a QR code or pair nearby, and watch the video directly from the phone. Download only when you need a copy.'),
+            const GuideText('I often had **HD videos** on my phone that I wanted to watch on my laptop. Connecting a cable, copying the file and waiting for the transfer was inconvenient, especially with large videos.'),
+            const GuideText('I created DeviceStream to remove those extra steps. **Connect** both devices, **scan a QR code** or **pair nearby**, and watch directly from the phone. Download only when you need a copy.'),
             Text('Sonu Kumar', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
             const Text('Creator of DeviceStream'),
             OutlinedButton.icon(
@@ -56,20 +57,38 @@ class AboutScreen extends StatelessWidget {
             ),
           ],
         ),
+        SectionCard(
+          icon: Icons.desktop_windows_outlined,
+          title: 'Install on Windows',
+          children: [
+            const GuideText('**Download DeviceStream-Setup.exe** from Latest releases, run the installer and open the installed app. Use **Settings > App update** for future updates.'),
+            const GuideText('For a portable copy, **extract all** files from DeviceStream-Windows.zip before opening device_stream.exe. Setup.exe is recommended.'),
+            OutlinedButton.icon(
+              onPressed: () => _open(context, ExternalLink.releases),
+              icon: const Icon(Icons.download_outlined),
+              label: const Text('Latest releases'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => pushPage<void>(context, const WindowsInstallGuideScreen()),
+              icon: const Icon(Icons.menu_book_outlined),
+              label: const Text('Windows installation guide'),
+            ),
+          ],
+        ),
         const SectionCard(
           icon: Icons.shield_outlined,
           title: 'Security & privacy',
           children: [
-            Text('Device-to-device connections use TLS encryption and verified certificate fingerprints. Nearby requests show a six-digit code to compare before approval.'),
-            Text('Sharing is read-only. Connected devices can view or download shared files, but cannot change or delete your originals. Remove a device or stop sharing to revoke access.'),
-            Text('Keep QR codes and pairing links private. Share only trusted files and devices. Authorized receivers can keep downloaded copies.'),
+            GuideText('Device-to-device connections use **TLS encryption** and verified certificate fingerprints. Compare both **six-digit codes** before approving nearby requests.'),
+            GuideText('Sharing is **read-only**. Manage shared files and **Allow downloads** for each connected device. Remote devices cannot change or delete your originals. **Remove** a device or **Stop sharing** to revoke access.'),
+            GuideText('Keep **QR codes and pairing links private**. Share only trusted files and devices. Authorized receivers can keep downloaded copies.'),
           ],
         ),
         SectionCard(
           icon: Icons.code,
           title: 'Project & contributions',
           children: [
-            const Text('Free for personal and noncommercial use. You can study the source, submit improvements, report issues and star the project. Selling, monetizing or claiming the original app as your own is prohibited without permission.'),
+            const GuideText('Free for **personal and noncommercial use**. Study the source, submit improvements, report issues or star the project. Selling, monetizing or claiming the original app as your own is prohibited without permission.'),
             OutlinedButton.icon(
               onPressed: () => _open(context, ExternalLink.repository),
               icon: const Icon(Icons.star_border),
