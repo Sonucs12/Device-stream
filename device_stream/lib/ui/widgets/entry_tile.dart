@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/formatters.dart';
 import '../../models/remote_entry.dart';
 import 'file_icon.dart';
+import 'file_name_text.dart';
 
 /// One file or folder, as a list row or a grid card.
 class EntryTile extends StatelessWidget {
@@ -50,7 +51,7 @@ class EntryTile extends StatelessWidget {
       return ListTile(
         mouseCursor: SystemMouseCursors.click,
         leading: SizedBox.square(dimension: 48, child: _preview(28)),
-        title: Text(entry.name),
+        title: FileNameText(entry.name),
         subtitle: entry.isDirectory ? null : Text(formatBytes(entry.size)),
         trailing: entry.isDirectory
             ? const Icon(Icons.chevron_right)

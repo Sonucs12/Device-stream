@@ -4,6 +4,7 @@ import '../../core/formatters.dart';
 import '../../core/media_types.dart';
 import '../../services/download_library.dart';
 import 'file_icon.dart';
+import 'file_name_text.dart';
 
 /// One downloaded file. Tapping opens it; the menu has the other actions.
 class SavedTile extends StatefulWidget {
@@ -86,7 +87,7 @@ class _SavedTileState extends State<SavedTile> {
               )
             : icon,
       ),
-      title: Text(saved.name),
+      title: FileNameText(saved.name),
       subtitle: Text(formatBytes(saved.size)),
       trailing: MenuAnchor(
         controller: _menu,

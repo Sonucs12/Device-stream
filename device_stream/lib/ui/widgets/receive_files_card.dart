@@ -24,6 +24,7 @@ import 'nearby_list.dart';
 import 'receive_dialog.dart';
 import 'section_card.dart';
 import 'transfer_actions.dart';
+import 'file_name_text.dart';
 
 enum _ReceiveChoice { download, browse, watch }
 
@@ -199,10 +200,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
     return SectionCard(
       icon: LucideIcons.download,
       title: 'Receive files',
-      subtitle: MutedText(
-        _status ?? 'Connect to a device to receive files.',
-        height: 1.3,
-      ),
+      subtitle: _status == null ? null : MutedText(_status!, height: 1.3),
       children: [
         if (_verificationCode != null)
           VerificationCodePanel(code: _verificationCode!),
@@ -354,7 +352,7 @@ class _IncomingFilesDialogState extends State<_IncomingFilesDialog> {
                       ListTile(
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(fileIcon(file.name), color: theme.colorScheme.primary),
-                        title: Text(file.name),
+                        title: FileNameText(file.name),
                         subtitle: Text(formatBytes(file.size)),
                         trailing: allowDownloads ? Checkbox(
                           value: _selected.contains(file.path),

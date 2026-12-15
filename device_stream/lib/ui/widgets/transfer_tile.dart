@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/transfer_controller.dart';
 import '../../core/formatters.dart';
+import 'file_name_text.dart';
 
 class TransferTile extends StatelessWidget {
   const TransferTile({super.key, required this.transfer, this.onCancel});
@@ -22,7 +23,7 @@ class TransferTile extends StatelessWidget {
       builder: (context, _) {
         final status = transfer.status;
         return ListTile(
-          title: Text(transfer.entry.name),
+          title: FileNameText(transfer.entry.name),
           subtitle: Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Column(

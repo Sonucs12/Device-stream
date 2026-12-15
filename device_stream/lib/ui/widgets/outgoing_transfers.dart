@@ -6,6 +6,7 @@ import '../../controllers/host_controller.dart';
 import '../../core/formatters.dart';
 import '../../host/session_registry.dart';
 import 'dialogs.dart';
+import 'file_name_text.dart';
 
 /// Only actual outgoing file requests are included. Media previews are never
 /// reported as transfers. Poll byte counters without rebuilding the host UI.
@@ -70,17 +71,7 @@ class _OutgoingTransfersState extends State<OutgoingTransfers> {
               color: widget.embedded ? Theme.of(context).colorScheme.surfaceContainerHighest : null,
               child: ListTile(
                 leading: Icon(transfer.finished && transfer.sentFully ? Icons.check_circle_outline : Icons.upload),
-                title: Text(
-                  transfer.name,
-                  maxLines: transfer.finished &&
-                          Theme.of(context).platform == TargetPlatform.android
-                      ? 1
-                      : null,
-                  overflow: transfer.finished &&
-                          Theme.of(context).platform == TargetPlatform.android
-                      ? TextOverflow.ellipsis
-                      : null,
-                ),
+                title: FileNameText(transfer.name),
                 trailing: transfer.finished ? null : IconButton(
                   onPressed: transfer.cancelled ? null : () async {
                     final yes = await confirmDialog(
