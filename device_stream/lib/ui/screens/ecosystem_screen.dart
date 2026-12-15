@@ -50,14 +50,16 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
   Future<void> _sendImage(BuildContext context) async {
     try {
       final picked = await FilePicker.pickFiles(type: FileType.image);
-      final path = picked?.files.single.path;
+      if (picked.isEmpty) return;
+      final selected = picked.single;
+      final path = selected.path;
       if (path == null) return;
       final file = File(path);
       if (await file.length() > 8 * 1024 * 1024) {
         if (context.mounted) showMessage(context, 'Images must be 8 MB or smaller.', error: true);
         return;
       }
-      await controller.sendScreenshot(picked!.files.single.name, await file.readAsBytes(), automatic: false);
+      await controller.sendScreenshot(selected.name, await file.readAsBytes(), automatic: false);
     } catch (_) {
       if (context.mounted) showMessage(context, 'Could not send image.', error: true);
     }
