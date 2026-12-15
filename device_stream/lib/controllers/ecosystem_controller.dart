@@ -17,6 +17,7 @@ import '../core/tls_identity.dart';
 import '../models/nearby_device.dart';
 import '../services/discovery_service.dart';
 import '../services/identity_store.dart';
+import '../services/network_service.dart';
 import '../services/android_bridge.dart';
 import '../services/storage_service.dart';
 
