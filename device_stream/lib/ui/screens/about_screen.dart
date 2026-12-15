@@ -27,17 +27,12 @@ class AboutScreen extends StatelessWidget {
       title: 'DeviceStream',
       subtitle: 'Watch and share files directly between your devices.',
       children: [
+        const _AppHeader(),
         SectionCard(
           icon: Icons.info_outline,
           title: 'About the app',
           children: [
-            Row(
-              spacing: 12,
-              children: [
-                Image.asset('assets/logo.png', width: 48, height: 48),
-                const Expanded(child: GuideText('A personal **file-streaming and sharing app** for Android and Windows.')),
-              ],
-            ),
+            const GuideText('A personal **file-streaming and sharing app** for Android and Windows.'),
             const GuideText('**Watch videos**, listen to music, view photos or transfer files from another device. A local **Wi-Fi or hotspot** connection works without internet or cloud uploads.'),
             const GuideText('**Streaming** transfers data as you watch, without first copying the whole file. Remote VPN connections and app updates use internet data.'),
           ],
@@ -153,4 +148,32 @@ class _ProjectLicenseScreen extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// The app icon and one-line promise at the top of the page.
+class _AppHeader extends StatelessWidget {
+  const _AppHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      spacing: 8,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: Image.asset('assets/logo.png', width: 88, height: 88),
+        ),
+        Text(
+          'DeviceStream',
+          style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+        ),
+        Text(
+          'Stream files between your own devices.\nPrivate, offline, no account.',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
 }

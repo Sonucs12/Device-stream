@@ -1,4 +1,16 @@
-# DeviceStream
+<p align="center">
+  <img src="device_stream/assets/logo.png" alt="DeviceStream logo" width="96" height="96">
+</p>
+
+<h1 align="center">DeviceStream</h1>
+
+<p align="center"><b>Stream files between your own devices. Private, offline, no account.</b></p>
+
+<p align="center">
+  Android · Windows · Encrypted · Read-only sharing · Works without internet
+</p>
+
+---
 
 **Watch files from your phone on your laptop — without copying the whole video first.**
 
