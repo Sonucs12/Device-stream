@@ -35,8 +35,9 @@ void main() {
       await tester.pump();
       expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
           isNull);
-      expect(labelColor('Preparing installation…'),
-          theme.colorScheme.onSurface.withValues(alpha: .38));
+      // Material rounds opacity to an 8-bit alpha channel (97/255).
+      expect(labelColor('Preparing installation…')?.toARGB32(),
+          theme.colorScheme.onSurface.withValues(alpha: .38).toARGB32());
 
       busy.value = false;
       await tester.pump();

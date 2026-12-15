@@ -6,7 +6,7 @@ import '../../services/download_library.dart';
 import 'file_icon.dart';
 
 /// One downloaded file. Tapping opens it; the menu has the other actions.
-class SavedTile extends StatelessWidget {
+class SavedTile extends StatefulWidget {
   const SavedTile({
     super.key,
     required this.saved,
@@ -23,7 +23,43 @@ class SavedTile extends StatelessWidget {
   final VoidCallback? onShowInFolder;
 
   @override
+  State<SavedTile> createState() => _SavedTileState();
+}
+
+class _SavedTileState extends State<SavedTile> {
+  final _menu = MenuController();
+  ScrollPosition? _scrollPosition;
+
+  // Observe only the open menu's enclosing scrollable. Native MenuAnchor
+  // already handles outside taps and selection.
+  void _watchScroll() {
+    _stopWatchingScroll();
+    _scrollPosition = Scrollable.maybeOf(context)?.position;
+    _scrollPosition?.addListener(_closeOnScroll);
+  }
+
+  void _closeOnScroll() {
+    if (_menu.isOpen) _menu.close();
+  }
+
+  void _stopWatchingScroll() {
+    _scrollPosition?.removeListener(_closeOnScroll);
+    _scrollPosition = null;
+  }
+
+  @override
+  void dispose() {
+    _stopWatchingScroll();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final saved = widget.saved;
+    final onOpen = widget.onOpen;
+    final onDelete = widget.onDelete;
+    final onShare = widget.onShare;
+    final onShowInFolder = widget.onShowInFolder;
     final icon = Icon(fileIcon(saved.name), size: 28);
     final actions = [
       ('Open', onOpen),
@@ -52,8 +88,10 @@ class SavedTile extends StatelessWidget {
       ),
       title: Text(saved.name),
       subtitle: Text(formatBytes(saved.size)),
-      // Native anchored menus dismiss on outside taps and ancestor scrolling.
       trailing: MenuAnchor(
+        controller: _menu,
+        onOpen: _watchScroll,
+        onClose: _stopWatchingScroll,
         style: MenuStyle(
           alignment: AlignmentDirectional.bottomEnd,
           minimumSize: const WidgetStatePropertyAll(Size(112, 0)),
