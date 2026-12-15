@@ -160,10 +160,6 @@ class _LevelBar extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: 12,
           children: [
-            Text(
-              '${(level.value * 100).round()}',
-              style: const TextStyle(color: Colors.white),
-            ),
             RotatedBox(
               quarterTurns: 3,
               child: SizedBox(
