@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 
 import '../../controllers/ecosystem_controller.dart';
 import '../../core/formatters.dart';
+import '../../core/tls_identity.dart';
+import '../widgets/dialog_details.dart';
 import '../../services/image_clipboard.dart';
 import '../widgets/file_name_text.dart';
 import '../widgets/messages.dart';
@@ -74,6 +76,10 @@ class EcosystemScreen extends StatelessWidget {
     return SectionCard(
       title: '${links ? 'Shared links' : 'Copied text'} (${entries.length})',
       icon: links ? Icons.link : Icons.content_paste,
+      trailing: !links && controller.connected
+          ? IconButton(tooltip: 'Send clipboard', icon: const Icon(Icons.content_paste),
+              onPressed: () => _paste(context))
+          : null,
       children: [
         if (entries.isEmpty) Text(links ? 'No shared links' : 'No copied text'),
         for (final item in entries)
@@ -172,15 +178,6 @@ class EcosystemScreen extends StatelessWidget {
               c.paired ? 'Reconnecting · ${c.peer}' : c.enabled ? 'Ready to connect' : 'Not connected')),
           ])),
           if (c.status != null) Text(c.status!, textAlign: TextAlign.center),
-          if (c.pendingCode != null) Center(child: Text(c.pendingCode!,
-            style: theme.textTheme.headlineMedium?.copyWith(letterSpacing: 5))),
-          if (c.pendingPeer != null) ...[
-            Text('${c.pendingPeer} wants to connect. Verify the code on both devices.'),
-            Row(mainAxisAlignment: MainAxisAlignment.end, spacing: 8, children: [
-              TextButton(onPressed: () => c.approve(false), child: const Text('Deny')),
-              FilledButton(onPressed: () => c.approve(true), child: const Text('Allow')),
-            ]),
-          ],
           Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
             if (!c.enabled) FilledButton(onPressed: c.busy ? null : c.enable, child: const Text('Enable Ecosystem'))
             else ...[
@@ -188,23 +185,31 @@ class EcosystemScreen extends StatelessWidget {
               else OutlinedButton.icon(onPressed: c.scanning || c.busy ? null : c.search, icon: const Icon(Icons.radar), label: const Text('Nearby')),
               OutlinedButton(onPressed: c.disable, child: const Text('Pause sync')),
             ],
-            if (c.connected) FilledButton.tonalIcon(onPressed: () => _paste(context), icon: const Icon(Icons.content_paste), label: const Text('Send clipboard')),
           ]),
           if (c.enabled && !c.paired && c.pendingPeer == null) ...[
             if (c.scanning) const LinearProgressIndicator(),
             for (final device in c.nearby)
               ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.devices_other),
                 title: FileNameText(device.name), trailing: FilledButton.tonal(
-                  onPressed: c.busy ? null : () => c.connect(device), child: const Text('Connect'))),
+                  onPressed: c.busy ? null : () => withPairingVerification(
+                    context, deviceName: device.name, code: verificationCode(device.fingerprint),
+                    connect: () => c.connect(device),
+                  ), child: const Text('Connect'))),
             if (!c.scanning && c.nearby.isEmpty) const Text('Enable Ecosystem on the other device, then search Nearby.'),
           ],
           if (c.sharedText != null) ListTile(title: Text(c.sharedText!, maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: const Text('Shared from Android'), trailing: FilledButton.tonal(
               onPressed: c.connected ? () => c.sendText(c.sharedText!) : null, child: const Text('Send'))),
         ]),
-      _textList(context, EcosystemKind.text),
-      _screenshots(context),
-      _textList(context, EcosystemKind.link),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
+        children: [
+          _textList(context, EcosystemKind.text),
+          _screenshots(context),
+          _textList(context, EcosystemKind.link),
+        ],
+      ),
     ]);
   });
 }

@@ -69,3 +69,83 @@ class VerificationCodePanel extends StatelessWidget {
     );
   }
 }
+
+/// Shared by file sharing, Watch, Receive files and Ecosystem.
+class PairingVerificationDialog extends StatelessWidget {
+  const PairingVerificationDialog({
+    super.key,
+    required this.deviceName,
+    required this.code,
+    this.approval = false,
+    this.description,
+  });
+
+  final String deviceName;
+  final String code;
+  final bool approval;
+  final String? description;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    child: AlertDialog(
+      scrollable: true,
+      title: DialogHeading(
+        icon: Icons.verified_user_outlined,
+        title: approval ? 'Allow this device?' : 'Verify connection',
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          Row(spacing: 12, children: [
+            Icon(Icons.devices_outlined, size: 28,
+              color: Theme.of(context).colorScheme.primary),
+            Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(deviceName, style: const TextStyle(fontWeight: FontWeight.w700)),
+                if (description != null) Text(description!),
+              ],
+            )),
+          ]),
+          Text(approval
+            ? 'Verify that both devices display the same code.'
+            : 'Ask the other device to allow access if the code matches.'),
+          VerificationCodePanel(code: code),
+          if (!approval) const Row(spacing: 12, children: [
+            SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+            Expanded(child: Text('Waiting for approval…')),
+          ]),
+        ],
+      ),
+      actions: approval ? [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Deny')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Allow')),
+      ] : null,
+    ),
+  );
+}
+
+/// Keep the PIN visible only during a real new pairing request. Existing
+/// sessions do not need a code. Remove this exact route, not another dialog.
+Future<T> withPairingVerification<T>(
+  BuildContext context, {
+  required String deviceName,
+  required String code,
+  required Future<T> Function() connect,
+}) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final route = DialogRoute<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => PairingVerificationDialog(deviceName: deviceName, code: code),
+  );
+  navigator.push(route);
+  try {
+    return await connect();
+  } finally {
+    if (navigator.mounted && route.isActive) navigator.removeRoute(route);
+  }
+}

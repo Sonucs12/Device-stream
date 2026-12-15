@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../controllers/connections_controller.dart';
 import '../controllers/ecosystem_controller.dart';
@@ -104,6 +103,7 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
   void initState() {
     super.initState();
     widget.host.pairRequest.addListener(_onPairRequest);
+    widget.ecosystem.addListener(_onEcosystemPairRequest);
     widget.host.addListener(_onHostChange);
     widget.connections.onEvent = _toast;
     widget.connections.onPermissionChanged = _onPermissionChanged;
@@ -137,6 +137,7 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
   @override
   void dispose() {
     widget.host.pairRequest.removeListener(_onPairRequest);
+    widget.ecosystem.removeListener(_onEcosystemPairRequest);
     widget.host.removeListener(_onHostChange);
     widget.connections.onEvent = null;
     widget.connections.onPermissionChanged = null;
@@ -154,59 +155,55 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
     final route = DialogRoute<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const DialogHeading(
-          icon: LucideIcons.shieldCheck,
-          title: 'Allow this device?',
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 12,
-          children: [
-            Row(
-              spacing: 12,
-              children: [
-                Icon(
-                  Icons.devices_outlined,
-                  color: Theme.of(context).colorScheme.primary,
-                  size: 28,
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        request.name,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      const Text('Wants to view and download your shared files.'),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const Text('Verify that both devices display the same code.'),
-            VerificationCodePanel(code: widget.host.code),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Deny'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Allow'),
-          ),
-        ],
+      builder: (_) => PairingVerificationDialog(
+        deviceName: request.name,
+        code: widget.host.code,
+        approval: true,
+        description: 'Wants to view and download your shared files.',
       ),
     );
     navigator.push(route).then((allow) => request.reply(allow ?? false));
     // Close the dialog if the request times out first.
     await request.answer;
-    if (route.isActive) navigator.removeRoute(route);
+    if (navigator.mounted && route.isActive) navigator.removeRoute(route);
+  }
+
+  DialogRoute<bool>? _ecosystemPairRoute;
+
+  // Incoming Ecosystem requests appear on any tab, just like file sharing.
+  void _onEcosystemPairRequest() {
+    if (!mounted) return;
+    final c = widget.ecosystem;
+    final name = c.pendingPeer;
+    final code = c.pendingCode;
+    final existing = _ecosystemPairRoute;
+    if (name == null || code == null) {
+      _ecosystemPairRoute = null;
+      if (existing != null && existing.isActive) {
+        existing.navigator?.removeRoute(existing);
+      }
+      return;
+    }
+    if (existing != null) return;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = DialogRoute<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PairingVerificationDialog(
+        deviceName: name,
+        code: code,
+        approval: true,
+        description: 'Wants to connect to Ecosystem.',
+      ),
+    );
+    _ecosystemPairRoute = route;
+    navigator.push(route).then((allowed) {
+      if (_ecosystemPairRoute != route) return;
+      _ecosystemPairRoute = null;
+      if (mounted && c.pendingPeer == name && c.pendingCode == code) {
+        c.approve(allowed ?? false);
+      }
+    });
   }
 
   @override

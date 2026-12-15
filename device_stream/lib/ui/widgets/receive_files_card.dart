@@ -72,14 +72,12 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
   }
   bool _busy = false;
   String? _status;
-  String? _verificationCode;
 
   Future<void> _run(Future<void> Function() action) async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _status = null;
-      _verificationCode = null;
     });
     try {
       await action();
@@ -95,7 +93,6 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         setState(() {
           _busy = false;
           _status = null;
-          _verificationCode = null;
         });
       }
     }
@@ -130,11 +127,10 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         );
         if (device == null || !mounted) return;
         final client = await widget.connections.connect(device.fingerprint, () {
-          if (mounted) setState(() {
-            _status = 'Ask the other device to allow access if the code matches.';
-            _verificationCode = verificationCode(device.fingerprint);
-          });
-          return requestShare(device, _myName);
+          if (!mounted) throw const RemoteException('Connection closed.');
+          return withPairingVerification(context, deviceName: device.name,
+            code: verificationCode(device.fingerprint),
+            connect: () => requestShare(device, _myName));
         }, port: device.port);
         await _review(client);
       });
@@ -157,7 +153,6 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
       if (!mounted) return;
       setState(() {
         _status = 'Reading file list…';
-        _verificationCode = null;
       });
       await client.ping();
       final hasOffer = client.transferOffer.isNotEmpty;
@@ -202,8 +197,6 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
       title: 'Receive files',
       subtitle: _status == null ? null : MutedText(_status!, height: 1.3),
       children: [
-        if (_verificationCode != null)
-          VerificationCodePanel(code: _verificationCode!),
         ListenableBuilder(
           listenable: widget.connections,
           builder: (context, _) {

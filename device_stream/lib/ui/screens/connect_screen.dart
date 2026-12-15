@@ -70,7 +70,6 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
   /// fingerprint. Its button shows the spinner.
   String? _connecting;
   bool get _busy => _connecting != null;
-  String? _code;
 
   @override
   void dispose() {
@@ -150,14 +149,14 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
 
   Future<void> _openNearby(NearbyDevice device) async {
     if (_busy) return;
-    final existing = widget.connections.find(device.fingerprint);
     await _open(
       device.fingerprint,
       () => widget.connections.connect(device.fingerprint, () {
-        if (mounted) setState(() => _code = verificationCode(device.fingerprint));
-        return requestShare(device, _myName);
+        if (!mounted) throw const RemoteException('Connection closed.');
+        return withPairingVerification(context, deviceName: device.name,
+          code: verificationCode(device.fingerprint),
+          connect: () => requestShare(device, _myName));
       }, port: device.port),
-      code: existing == null ? verificationCode(device.fingerprint) : null,
     );
   }
 
@@ -176,12 +175,10 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
 
   Future<void> _open(
     String key,
-    Future<RemoteClient> Function() connect, {
-    String? code,
-  }) async {
+    Future<RemoteClient> Function() connect,
+  ) async {
     if (_busy) return;
     setState(() {
-      _code = code;
       _connecting = key;
     });
     try {
@@ -207,17 +204,7 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
       subtitle: 'View photos, play videos and listen to music from another device.',
       children: [
         ViewingList(connections: widget.connections, transfers: widget.transfers),
-        if (_busy && _code == null)
-          const Text('Connecting…')
-        else if (_busy && _code != null)
-          SectionCard(
-            icon: Icons.verified_user_outlined,
-            title: 'Verify connection',
-            children: [
-              const Text('Ask the other device to allow access if the code matches.'),
-              VerificationCodePanel(code: _code!),
-            ],
-          ),
+        if (_busy) const Text('Connecting…'),
         SectionCard(
           icon: Icons.radar,
           title: 'Nearby devices',

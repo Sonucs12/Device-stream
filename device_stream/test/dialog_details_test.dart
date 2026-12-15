@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:device_stream/ui/theme.dart';
 import 'package:device_stream/ui/widgets/dialog_details.dart';
 import 'package:flutter/foundation.dart';
@@ -66,4 +68,26 @@ void main() {
     expect(pin.style?.fontWeight, FontWeight.w700);
     expect(find.text('Verification code'), findsOneWidget);
   });
+
+  testWidgets('shared verification dialog shows PIN while connecting and closes on completion', (tester) async {
+    final connection = Completer<void>();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(
+        onPressed: () => withPairingVerification(context,
+          deviceName: 'Laptop', code: '482916',
+          connect: () => connection.future),
+        child: const Text('Connect'),
+      ),
+    ))));
+    await tester.tap(find.text('Connect'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(PairingVerificationDialog), findsOneWidget);
+    expect(find.text('482916'), findsOneWidget);
+    expect(find.text('Laptop'), findsOneWidget);
+    connection.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(PairingVerificationDialog), findsNothing);
+  });
+
 }
