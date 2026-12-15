@@ -55,6 +55,11 @@ class MainActivity : FlutterActivity() {
     private var installerChannel: MethodChannel? = null
     private var ecosystemBridge: EcosystemBridge? = null
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) ecosystemBridge?.onWindowFocused()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

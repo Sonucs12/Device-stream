@@ -16,6 +16,7 @@ import 'screens/transfers_screen.dart';
 import 'widgets/messages.dart';
 import 'widgets/dialog_details.dart';
 import 'widgets/side_bar.dart';
+import 'widgets/scrollable_bottom_nav.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -235,13 +236,10 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
       ),
       bottomNavigationBar: wide
           ? null
-          : NavigationBar(
+          : ScrollableBottomNav(
+              destinations: _destinations,
               selectedIndex: _index,
               onDestinationSelected: _select,
-              destinations: [
-                for (final d in _destinations)
-                  NavigationDestination(icon: Icon(d.icon), label: d.label),
-              ],
             ),
     );
   }

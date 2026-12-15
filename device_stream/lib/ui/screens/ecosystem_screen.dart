@@ -81,6 +81,19 @@ class EcosystemScreen extends StatelessWidget {
               onPressed: () => _paste(context))
           : null,
       children: [
+        if (!links) ...[
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Auto-sync copied text'),
+            subtitle: Text(Platform.isAndroid
+                ? 'Sync when DeviceStream is in focus.'
+                : 'Sync new text copied on Windows.'),
+            value: controller.clipboardSync,
+            onChanged: controller.enabled ? controller.setClipboardSync : null,
+          ),
+          if (Platform.isAndroid && controller.clipboardSync)
+            const Text('Text copied in other apps is detected when you return here.'),
+        ],
         if (entries.isEmpty) Text(links ? 'No shared links' : 'No copied text'),
         for (final item in entries)
           ListTile(
@@ -104,6 +117,20 @@ class EcosystemScreen extends StatelessWidget {
   Widget _screenshots(BuildContext context) {
     final entries = controller.items.where((x) => x.kind == EcosystemKind.screenshot).toList();
     return SectionCard(title: 'Screenshots (${entries.length})', icon: Icons.image_outlined, children: [
+      if (Platform.isAndroid) ...[
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Auto-sync screenshots'),
+          subtitle: Text(controller.screenshotBusy ? 'Checking photo permission…'
+              : 'Send new screenshots while connected.'),
+          value: controller.screenshots,
+          onChanged: controller.enabled && !controller.screenshotBusy
+              ? controller.setScreenshotSync : null,
+        ),
+        if (controller.screenshotStatus != null)
+          Text(controller.screenshotStatus!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      ],
       if (entries.isEmpty) const Text('No screenshots yet'),
       if (entries.isNotEmpty) LayoutBuilder(builder: (context, constraints) {
         final columns = constraints.maxWidth >= 640 ? 3 : constraints.maxWidth >= 300 ? 2 : 1;
@@ -147,7 +174,7 @@ class EcosystemScreen extends StatelessWidget {
             subtitle: const Text('Only new screenshots, while a trusted device is connected.'),
             value: controller.screenshots, onChanged: controller.enabled ? controller.setScreenshotSync : null),
           SwitchListTile(title: const Text('Sync copied text'),
-            subtitle: Text(Platform.isAndroid ? 'Only while DeviceStream is focused. Use Share for other apps.' : 'Watch for new clipboard text and links.'),
+            subtitle: Text(Platform.isAndroid ? 'Detect new text when the app regains focus. Use Share for immediate sending from other apps.' : 'Watch for new clipboard text and links.'),
             value: controller.clipboardSync, onChanged: controller.enabled ? controller.setClipboardSync : null),
           SwitchListTile(title: const Text('Automatically reconnect'), value: controller.autoReconnect,
             onChanged: controller.setAutoReconnect),

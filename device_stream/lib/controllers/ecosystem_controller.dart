@@ -88,6 +88,8 @@ class EcosystemController extends ChangeNotifier {
   bool busy = false;
   bool scanning = false;
   bool screenshots = false;
+  bool screenshotBusy = false;
+  String? screenshotStatus;
   bool clipboardSync = false;
   bool autoReconnect = true;
   String? peer;
@@ -292,6 +294,12 @@ class EcosystemController extends ChangeNotifier {
     if (old != null && old != socket) unawaited(old.close());
     socket.pingInterval = const Duration(seconds: 12);
     status = null;
+    if (Platform.isAndroid && clipboardSync) {
+      unawaited(_native.invokeMethod<void>('checkClipboard').catchError((Object _) {}));
+    }
+    if (Platform.isAndroid && screenshots) {
+      unawaited(_native.invokeMethod<void>('refreshScreenshots').catchError((Object _) {}));
+    }
     _retry?.cancel();
     _retry = null;
     socket.listen((message) {
@@ -382,25 +390,39 @@ class EcosystemController extends ChangeNotifier {
   }
 
   Future<void> setScreenshotSync(bool value) async {
-    if (!Platform.isAndroid) return;
-    if (value && !enabled) return;
-    if (value) {
-      var granted = await _native.invokeMethod<bool>('startScreenshots') ?? false;
-      if (!granted) {
-        final photos = await Permission.photos.request();
-        if (!photos.isGranted) await Permission.storage.request();
-        granted = await _native.invokeMethod<bool>('startScreenshots') ?? false;
-      }
-      screenshots = granted && enabled;
-      if (!screenshots) {
-        await _native.invokeMethod<void>('stopScreenshots');
-        if (enabled) status = 'Allow access to all photos to sync new screenshots.';
-      }
-    } else {
-      screenshots = false;
-      await _native.invokeMethod<void>('stopScreenshots');
-    }
+    if (!Platform.isAndroid || (value && (!enabled || screenshotBusy))) return;
+    screenshotBusy = true;
+    screenshotStatus = null;
     _changed();
+    try {
+      if (value) {
+        var granted = await _native.invokeMethod<bool>('startScreenshots') ?? false;
+        if (!granted) {
+          // Newer Android uses Photos, older Android uses Storage.
+          // Recheck native permission after either request.
+          await Permission.photos.request();
+          granted = await _native.invokeMethod<bool>('startScreenshots') ?? false;
+          if (!granted) {
+            await Permission.storage.request();
+            granted = await _native.invokeMethod<bool>('startScreenshots') ?? false;
+          }
+        }
+        screenshots = granted && enabled;
+        if (!screenshots) {
+          await _native.invokeMethod<void>('stopScreenshots');
+          if (enabled) screenshotStatus = 'Allow photo access to sync new screenshots.';
+        }
+      } else {
+        screenshots = false;
+        await _native.invokeMethod<void>('stopScreenshots');
+      }
+    } catch (_) {
+      screenshots = false;
+      if (enabled) screenshotStatus = 'Could not start screenshot sync. Check permissions.';
+    } finally {
+      screenshotBusy = false;
+      _changed();
+    }
   }
 
   Future<void> setClipboardSync(bool value) async {
@@ -450,6 +472,11 @@ class EcosystemController extends ChangeNotifier {
   Future<void> _nativeEvent(MethodCall call) async {
     if (_disposed) return;
     if (call.method == 'sharedText') { await _takeShare(); return; }
+    if (call.method == 'screenshotStatus' && screenshots) {
+      screenshotStatus = call.arguments as String?;
+      _changed();
+      return;
+    }
     if (call.method == 'clipboard' && clipboardSync && connected) {
       final text = call.arguments;
       if (text is String && text != _lastClipboard && !isSensitiveClipboard(text)) sendText(text);
@@ -479,7 +506,12 @@ class EcosystemController extends ChangeNotifier {
 
   Future<void> sendScreenshot(String name, Uint8List bytes) async {
     final socket = _socket;
-    if (!enabled || socket == null || bytes.isEmpty || bytes.length > _maxImage || _imageExtension(bytes) == null) return;
+    if (!enabled || socket == null || bytes.isEmpty || bytes.length > _maxImage) return;
+    if (_imageExtension(bytes) == null) {
+      screenshotStatus = 'Unsupported screenshot image format.';
+      _changed();
+      return;
+    }
     final id = randomToken();
     final message = await Isolate.run(() => jsonEncode({'kind': 'screenshot', 'id': id,
       'name': name, 'data': base64Encode(bytes)}));
@@ -491,6 +523,8 @@ class EcosystemController extends ChangeNotifier {
   static String? _imageExtension(Uint8List bytes) {
     if (bytes.length >= 8 && listEquals(bytes.sublist(0, 8), [137,80,78,71,13,10,26,10])) return '.png';
     if (bytes.length >= 3 && bytes[0] == 255 && bytes[1] == 216 && bytes[2] == 255) return '.jpg';
+    if (bytes.length >= 12 && listEquals(bytes.sublist(0, 4), [82,73,70,70]) &&
+        listEquals(bytes.sublist(8, 12), [87,69,66,80])) return '.webp';
     return null;
   }
 
