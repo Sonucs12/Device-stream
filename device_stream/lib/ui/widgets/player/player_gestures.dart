@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../../controllers/player_controller.dart';
@@ -98,6 +99,26 @@ class _PlayerGesturesState extends State<PlayerGestures> {
     }
   }
 
+  /// Mouse wheel on a computer: up is more, like dragging up.
+  void _wheel(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || Platform.isAndroid) return;
+    final width = context.size?.width ?? 0;
+    final brightness = event.localPosition.dx < width / 2;
+    final step = event.scrollDelta.dy > 0 ? -0.05 : 0.05;
+    final double next;
+    if (brightness) {
+      next = (_dim.value + step).clamp(0.2, 1.0);
+      _dim.value = next;
+    } else {
+      final volume = widget.controller.player.state.volume / 100;
+      next = (volume + step).clamp(0.0, 1.0);
+      widget.controller.player.setVolume(next * 100);
+    }
+    _indicator.value =
+        (kind: brightness ? _Kind.brightness : _Kind.volume, value: next);
+    _end(DragEndDetails());
+  }
+
   void _end(DragEndDetails _) {
     _hide?.cancel();
     _hide = Timer(const Duration(milliseconds: 800), () {
@@ -107,7 +128,9 @@ class _PlayerGesturesState extends State<PlayerGestures> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
+    return Listener(
+      onPointerSignal: _wheel,
+      child: Stack(
       fit: StackFit.expand,
       children: [
         ValueListenableBuilder(
@@ -133,6 +156,7 @@ class _PlayerGesturesState extends State<PlayerGestures> {
               : IgnorePointer(child: _LevelBar(level)),
         ),
       ],
+    ),
     );
   }
 }
