@@ -37,7 +37,7 @@ class PathGuard {
   }
 
   bool _safe(List<String> parts) => !parts.any((s) =>
-      s == '.' || s == '..' || (Platform.isWindows && (s.contains(r'\\') || s.contains(':'))));
+      s == '.' || s == '..' || (Platform.isWindows && (s.contains(r'\') || s.contains(':'))));
 
   Future<String?> _within(String root, List<String> parts) async {
     try {
