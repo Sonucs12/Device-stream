@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/host_controller.dart';
 import '../../core/formatters.dart';
+import '../../host/session_registry.dart';
 import 'dialogs.dart';
 
 /// Only actual outgoing file requests are included. Media previews are never
