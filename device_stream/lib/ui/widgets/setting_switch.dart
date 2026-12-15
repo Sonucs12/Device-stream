@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'settings_row_style.dart';
+
 /// A switch beside a compact title and optional description.
 class SettingSwitch extends StatelessWidget {
   const SettingSwitch({
@@ -17,7 +19,6 @@ class SettingSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final description = this.description;
     return MergeSemantics(
       child: InkWell(
@@ -37,16 +38,13 @@ class SettingSwitch extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: theme.textTheme.bodyLarge?.copyWith(height: 1.3),
+                      style: settingsRowTitleStyle(context),
                     ),
                     if (description != null) ...[
                       const SizedBox(height: 4),
                       Text(
                         description,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          height: 1.4,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+                        style: settingsRowSubtitleStyle(context),
                       ),
                     ],
                   ],

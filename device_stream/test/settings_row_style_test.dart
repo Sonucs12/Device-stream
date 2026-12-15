@@ -1,0 +1,49 @@
+import 'package:device_stream/ui/theme.dart';
+import 'package:device_stream/ui/widgets/setting_switch.dart';
+import 'package:device_stream/ui/widgets/settings_row_style.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('settings switches and edit rows share medium-weight typography',
+      (tester) async {
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      final theme = appTheme(brightness);
+      var changed = false;
+      await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: Scaffold(body: Builder(builder: (context) => Column(
+          children: [
+            ListTile(
+              title: Text('Device name', style: settingsRowTitleStyle(context)),
+              subtitle: Text('Android phone',
+                style: settingsRowSubtitleStyle(context)),
+              trailing: const Icon(Icons.edit),
+              onTap: () {},
+            ),
+            SettingSwitch(
+              title: 'Bluetooth mode',
+              description: 'Stream without Wi-Fi.',
+              value: false,
+              onChanged: (value) => changed = value,
+            ),
+          ],
+        ))),
+      ));
+      Text text(String value) => tester.widget<Text>(find.byWidgetPredicate(
+        (widget) => widget is Text && widget.data == value,
+      ));
+      final title = text('Device name').style;
+      expect(title?.fontWeight, FontWeight.w500);
+      expect(title?.fontSize, theme.textTheme.bodyLarge?.fontSize);
+      expect(title?.color, theme.colorScheme.onSurface);
+      expect(text('Bluetooth mode').style, title);
+      expect(text('Stream without Wi-Fi.').style, text('Android phone').style);
+      expect(text('Android phone').style?.color, theme.colorScheme.onSurfaceVariant);
+      await tester.tap(find.text('Bluetooth mode'));
+      await tester.pumpAndSettle();
+      expect(changed, isTrue);
+      expect(tester.takeException(), isNull);
+    }
+  });
+}

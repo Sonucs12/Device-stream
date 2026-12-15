@@ -15,6 +15,7 @@ import '../widgets/options_sheet.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
 import '../widgets/setting_switch.dart';
+import '../widgets/settings_row_style.dart';
 import '../widgets/update_card.dart';
 import 'about_screen.dart';
 import 'user_guide_screen.dart';
@@ -248,8 +249,8 @@ class _EditRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
-        title: Text(title),
-        subtitle: Text(subtitle),
+        title: Text(title, style: settingsRowTitleStyle(context)),
+        subtitle: Text(subtitle, style: settingsRowSubtitleStyle(context)),
         trailing: const Icon(Icons.edit),
         onTap: onTap,
       );
@@ -274,8 +275,8 @@ class _PageRow extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         contentPadding: const EdgeInsets.symmetric(horizontal: 8),
         leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
-        title: Text(title),
-        subtitle: Text(subtitle),
+        title: Text(title, style: settingsRowTitleStyle(context)),
+        subtitle: Text(subtitle, style: settingsRowSubtitleStyle(context)),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => pushPage<void>(context, page),
       );
