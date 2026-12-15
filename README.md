@@ -36,9 +36,10 @@ Open [Releases](https://github.com/Sonucs12/Device-stream/releases/latest).
 | --- | --- |
 | Android 64-bit ARM | `DeviceStream.apk` |
 | Android 32-bit ARM | `DeviceStream-armv7.apk` |
-| Windows x64 | `DeviceStream-Windows.zip` |
+| Windows x64 (recommended, small updates) | `DeviceStream-Setup.exe` |
+| Windows x64 (portable) | `DeviceStream-Windows.zip` |
 
-On Android, open the APK and follow the system installation prompts. If asked, grant installation permission only to a trusted source and keep Play Protect enabled. On Windows, extract the complete ZIP into a writable folder, then launch the DeviceStream executable. The app creates a desktop shortcut if one does not exist. Allow Windows Firewall access on private networks if prompted. Keep the extracted files together. In-app updates download only changed files when a compatible patch is available; otherwise the complete ZIP is used. Updates are staged and checked before the application closes, then installed into the same folder.
+On Android, open the APK and follow the system installation prompts. If asked, grant installation permission only to a trusted source and keep Play Protect enabled. On Windows, run `DeviceStream-Setup.exe`, or for the portable version extract the complete ZIP into a writable folder, then launch the DeviceStream executable. The app creates a desktop shortcut if one does not exist. Allow Windows Firewall access on private networks if prompted. Keep the extracted files together. In-app updates download only changed files when a compatible patch is available; otherwise the complete ZIP is used. Updates are staged and checked before the application closes, then installed into the same folder.
 
 ## Quick start: watch a video from your phone on your laptop
 
@@ -47,13 +48,13 @@ On Android, open the APK and follow the system installation prompts. If asked, g
 3. On the laptop, open **Watch > Nearby devices**, choose the phone, compare the six-digit verification code and tap **Allow** on the phone.
 4. Open the video from the shared file list. Playback starts as the data arrives. Use the download button only if you want to keep a copy.
 
-Alternatively, on the laptop choose **Watch > Show QR for a phone to scan**. On the sharing phone, use **Share > Scan laptop QR code**. Or copy the sharing device's pairing link and paste it into **Watch > Connect with link**. Android also has a camera scanner for a sharing device's QR code.
+Alternatively, on the laptop choose **Watch > Show QR for a phone to scan**. On the sharing phone, use **Share > Scan to send**. Or copy the sharing device's pairing link and paste it into **Watch > Connect with link**. Android also has a camera scanner for a sharing device's QR code.
 
 ## Send and receive files
 
 1. On the sender, open **Transfers > Send files** and select Photos, Videos, Music or Any files.
 2. On the receiver, open **Transfers > Receive files > Nearby**, select the sender and compare the verification code before accepting the connection. Android receivers can also scan the sender's QR code.
-3. For a phone sending to a laptop, the laptop can choose **Receive files > Show QR code**, then the phone can choose **Scan receiver QR code** after selecting its files.
+3. For a phone sending to a laptop, the laptop can choose **Receive files > Show QR code**, then the phone can choose **Scan to send** after selecting its files.
 4. Review the incoming filenames and total size. Choose **Accept** to start downloading, or **Decline** to cancel. For shared folders, use **Browse files** to choose their contents.
 5. Follow progress under Transfers. Finished files appear under **Received files**. On Android they are saved in `Download/DeviceStream`; on Windows, normally in `Downloads/DeviceStream` (or the application documents folder if Downloads is unavailable).
 

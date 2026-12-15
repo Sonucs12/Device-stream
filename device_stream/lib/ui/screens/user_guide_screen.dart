@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../navigation.dart';
 import '../widgets/page_body.dart';
 import '../widgets/guide_preview.dart';
 import '../widgets/section_card.dart';
@@ -21,7 +22,7 @@ const _topics = <_GuideTopic>[
       'Open a video from the shared file list. It plays as data arrives; download only if you want a saved copy.',
     ]),
     ('Other ways to pair', [
-      'On the laptop, open Watch > Show QR for a phone to scan. On the sharing phone, tap Scan laptop QR code.',
+      'On the laptop, open Watch > Show QR for a phone to scan. On the sharing phone, tap Scan to send.',
       'You can also copy the pairing link from Share and paste it into Watch > Connect with link, or scan a host QR code using Android.',
     ]),
     ('Playback', [
@@ -48,7 +49,7 @@ const _topics = <_GuideTopic>[
     ]),
     ('On the receiver', [
       'Open Transfers > Receive files > Nearby and select the sender. Compare verification codes and approve the connection.',
-      'An Android receiver can scan the sender QR. A laptop can show its receive QR for the sending phone to scan using Scan receiver QR code.',
+      'An Android receiver can scan the sender QR with Scan to receive. A laptop can show its receive QR for the sending phone to scan using Scan to send.',
       'Review the incoming files and size. Tap Accept to download or Decline to cancel. For folders, choose Browse files.',
     ]),
     ('Saved files', [
@@ -138,9 +139,7 @@ class UserGuideScreen extends StatelessWidget {
               title: Text(topic.title),
               subtitle: Text(topic.summary),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => _GuideTopicScreen(topic: topic)),
-              ),
+              onTap: () => pushPage<void>(context, _GuideTopicScreen(topic: topic)),
             ),
           ),
       ],

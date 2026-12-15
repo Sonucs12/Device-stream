@@ -15,7 +15,9 @@ import '../../models/pairing_info.dart';
 import '../../models/receive_info.dart';
 import '../../services/android_bridge.dart';
 import '../../services/identity_store.dart';
-import '../browse.dart';
+import '../navigation.dart';
+import '../../services/pairing_service.dart';
+import '../../services/storage_service.dart';
 import '../widgets/action_buttons.dart';
 import '../widgets/dialog_details.dart';
 import '../widgets/app_text_field.dart';
@@ -27,7 +29,6 @@ import '../widgets/page_body.dart';
 import '../widgets/receive_dialog.dart';
 import '../widgets/section_card.dart';
 import '../widgets/viewing_list.dart';
-import 'scan_screen.dart';
 
 class ConnectScreen extends StatefulWidget {
   const ConnectScreen({
@@ -83,14 +84,10 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
   /// One scanner for both kinds of code: watch another device, or send this
   /// phone's files to a computer that is showing a code.
   Future<void> _scan() async {
-    final value = await Navigator.of(context).push<String>(
-      MaterialPageRoute(
-        builder: (_) => ScanScreen(
-          accepts: (v) =>
-              PairingInfo.tryParse(v) != null ||
-              ReceiveInfo.tryParse(v) != null,
-        ),
-      ),
+    final value = await scanCode(
+      context,
+      (v) =>
+          PairingInfo.tryParse(v) != null || ReceiveInfo.tryParse(v) != null,
     );
     if (value == null || !mounted) return;
     final receiver = ReceiveInfo.tryParse(value);
@@ -129,7 +126,7 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
       if (everything == null) return;
       await host.start(
         everything
-            ? () async => '/storage/emulated/0'
+            ? () async => phoneStorageRoot
             : FilePicker.getDirectoryPath,
       );
     }
@@ -149,7 +146,7 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
   }
 
   Future<RemoteClient> _joinInvite(PairingInfo invite) =>
-      widget.connections.connect(invite.fingerprint, () => RemoteClient.join(invite, _myName), port: invite.port);
+      widget.connections.connect(invite.fingerprint, () => joinShare(invite, _myName), port: invite.port);
 
   Future<void> _openNearby(NearbyDevice device) async {
     if (_busy) return;
@@ -158,7 +155,7 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
       device.fingerprint,
       () => widget.connections.connect(device.fingerprint, () {
         if (mounted) setState(() => _code = verificationCode(device.fingerprint));
-        return RemoteClient.request(device, _myName);
+        return requestShare(device, _myName);
       }, port: device.port),
       code: existing == null ? verificationCode(device.fingerprint) : null,
     );

@@ -16,10 +16,14 @@ class OutgoingTransfer {
 
 /// One device that was given access.
 class ClientSession {
-  ClientSession._(this.name, this.address) : token = randomToken();
+  ClientSession._(this.name, this.address, this.deviceId)
+      : token = randomToken();
 
-  final String name;
-  final String address;
+  String name;
+  String address;
+
+  /// Sent by newer viewers; it stays the same when they are renamed.
+  final String? deviceId;
   final String token;
   DateTime lastSeen = DateTime.now();
   int streams = 0;
@@ -93,21 +97,32 @@ class SessionRegistry {
       (session?.isActive ?? false) || activeCount < _limit();
 
   /// The same check before a device has a token.
-  bool hasRoom(String name, String address) => admits(_known(name, address));
+  bool hasRoom(String name, String address, [String? deviceId]) =>
+      admits(_known(name, address, deviceId));
 
-  ClientSession? _known(String name, String address) {
+  /// A known device keeps its session, and with it any restrictions. Older
+  /// viewers send no id and are matched by name and address.
+  ClientSession? _known(String name, String address, String? deviceId) {
     for (final session in _sessions) {
-      if (session.name == name && session.address == address) return session;
+      final same = deviceId != null
+          ? session.deviceId == deviceId
+          : session.deviceId == null &&
+              session.name == name &&
+              session.address == address;
+      if (same) return session;
     }
     return null;
   }
 
   /// Returns null when the connection limit is reached.
-  ClientSession? add(String name, String address) {
-    final known = _known(name, address);
+  ClientSession? add(String name, String address, [String? deviceId]) {
+    final known = _known(name, address, deviceId);
     if (!admits(known)) return null;
     if (known != null) {
-      known.lastSeen = DateTime.now();
+      known
+        ..name = name
+        ..address = address
+        ..lastSeen = DateTime.now();
       onChanged();
       return known;
     }
@@ -116,7 +131,7 @@ class SessionRegistry {
       if (idle < 0) return null;
       _sessions.removeAt(idle);
     }
-    final session = ClientSession._(name, address);
+    final session = ClientSession._(name, address, deviceId);
     _sessions.add(session);
     onChanged();
     return session;

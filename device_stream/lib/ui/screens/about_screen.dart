@@ -1,35 +1,21 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../services/android_bridge.dart';
+import '../../services/link_opener.dart';
+import '../navigation.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
 import 'user_guide_screen.dart';
 
-const _repository = 'https://github.com/Sonucs12/Device-stream';
-const _profile = 'https://github.com/Sonucs12';
-
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
 
-  Future<void> _open(BuildContext context, String page, String url) async {
-    var opened = false;
-    try {
-      if (Platform.isAndroid) {
-        opened = await AndroidBridge.openProjectLink(page);
-      } else if (Platform.isWindows) {
-        final result = await Process.run('cmd', ['/c', 'start', '', url]);
-        opened = result.exitCode == 0;
-      }
-    } catch (_) {
-      // Copy the official link if the system cannot open it.
-    }
-    if (!opened && context.mounted) {
-      await Clipboard.setData(ClipboardData(text: url));
-      if (context.mounted) showMessage(context, 'Link copied. Open it in your browser.');
+  Future<void> _open(BuildContext context, ExternalLink link) async {
+    if (await openExternal(link)) return;
+    await Clipboard.setData(ClipboardData(text: link.url));
+    if (context.mounted) {
+      showMessage(context, 'Link copied. Open it in your browser.');
     }
   }
 
@@ -64,7 +50,7 @@ class AboutScreen extends StatelessWidget {
             Text('Sonu Kumar', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
             const Text('Creator of DeviceStream'),
             OutlinedButton.icon(
-              onPressed: () => _open(context, 'profile', _profile),
+              onPressed: () => _open(context, ExternalLink.profile),
               icon: const Icon(Icons.open_in_new),
               label: const Text('My GitHub'),
             ),
@@ -85,17 +71,17 @@ class AboutScreen extends StatelessWidget {
           children: [
             const Text('Free for personal and noncommercial use. You can study the source, submit improvements, report issues and star the project. Selling, monetizing or claiming the original app as your own is prohibited without permission.'),
             OutlinedButton.icon(
-              onPressed: () => _open(context, 'repository', _repository),
+              onPressed: () => _open(context, ExternalLink.repository),
               icon: const Icon(Icons.star_border),
               label: const Text('View project / Star on GitHub'),
             ),
             OutlinedButton.icon(
-              onPressed: () => _open(context, 'issues', '$_repository/issues'),
+              onPressed: () => _open(context, ExternalLink.issues),
               icon: const Icon(Icons.bug_report_outlined),
               label: const Text('Report an issue'),
             ),
             OutlinedButton.icon(
-              onPressed: () => _open(context, 'releases', '$_repository/releases/latest'),
+              onPressed: () => _open(context, ExternalLink.releases),
               icon: const Icon(Icons.download_outlined),
               label: const Text('Latest releases'),
             ),
@@ -107,9 +93,7 @@ class AboutScreen extends StatelessWidget {
           children: [
             const Text('DeviceStream Personal and Noncommercial Source License. Copyright © 2026 Sonu Kumar. Third-party components retain their own licenses.'),
             OutlinedButton(
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => const _ProjectLicenseScreen(),
-              )),
+              onPressed: () => pushPage<void>(context, const _ProjectLicenseScreen()),
               child: const Text('Read project license'),
             ),
             OutlinedButton(
@@ -119,9 +103,7 @@ class AboutScreen extends StatelessWidget {
           ],
         ),
         OutlinedButton.icon(
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-            builder: (_) => const UserGuideScreen(),
-          )),
+          onPressed: () => pushPage<void>(context, const UserGuideScreen()),
           icon: const Icon(Icons.menu_book_outlined),
           label: const Text('Open user guide'),
         ),

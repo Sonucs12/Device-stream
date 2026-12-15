@@ -5,16 +5,32 @@ import '../../core/media_types.dart';
 import '../../services/download_library.dart';
 import 'file_icon.dart';
 
-/// One downloaded file. Tapping opens it.
+/// One downloaded file. Tapping opens it; the menu has the other actions.
 class SavedTile extends StatelessWidget {
-  const SavedTile({super.key, required this.saved, required this.onOpen});
+  const SavedTile({
+    super.key,
+    required this.saved,
+    required this.onOpen,
+    required this.onDelete,
+    this.onShare,
+    this.onShowInFolder,
+  });
 
   final SavedFile saved;
   final VoidCallback onOpen;
+  final VoidCallback onDelete;
+  final VoidCallback? onShare;
+  final VoidCallback? onShowInFolder;
 
   @override
   Widget build(BuildContext context) {
     final icon = Icon(fileIcon(saved.name), size: 28);
+    final actions = [
+      ('Open', onOpen),
+      if (onShare != null) ('Share', onShare!),
+      if (onShowInFolder != null) ('Show in folder', onShowInFolder!),
+      ('Delete', onDelete),
+    ];
     return ListTile(
       mouseCursor: SystemMouseCursors.click,
       leading: SizedBox.square(
@@ -34,7 +50,14 @@ class SavedTile extends StatelessWidget {
       ),
       title: Text(saved.name),
       subtitle: Text(formatBytes(saved.size)),
-      trailing: const Icon(Icons.open_in_new),
+      trailing: PopupMenuButton<VoidCallback>(
+        tooltip: 'File actions',
+        onSelected: (action) => action(),
+        itemBuilder: (_) => [
+          for (final (label, action) in actions)
+            PopupMenuItem(value: action, child: Text(label)),
+        ],
+      ),
       onTap: onOpen,
     );
   }

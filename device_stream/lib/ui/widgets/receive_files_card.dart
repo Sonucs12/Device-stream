@@ -13,12 +13,13 @@ import '../../core/tls_identity.dart';
 import '../../models/nearby_device.dart';
 import '../../models/pairing_info.dart';
 import '../../models/remote_entry.dart';
-import '../browse.dart';
-import '../screens/scan_screen.dart';
+import '../navigation.dart';
+import '../../services/pairing_service.dart';
 import 'busy_button.dart';
 import 'dialog_details.dart';
 import 'file_icon.dart';
 import 'messages.dart';
+import 'muted_text.dart';
 import 'nearby_list.dart';
 import 'receive_dialog.dart';
 import 'section_card.dart';
@@ -108,12 +109,9 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
   }
 
   Future<void> _scan() => _run(() async {
-        final value = await Navigator.of(context).push<String>(
-          MaterialPageRoute(
-            builder: (_) => ScanScreen(
-              accepts: (value) => PairingInfo.tryParse(value) != null,
-            ),
-          ),
+        final value = await scanCode(
+          context,
+          (value) => PairingInfo.tryParse(value) != null,
         );
         if (value == null || !mounted) return;
         final invite = PairingInfo.tryParse(value);
@@ -135,14 +133,14 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
             _status = 'Ask the other device to allow access if the code matches.';
             _verificationCode = verificationCode(device.fingerprint);
           });
-          return RemoteClient.request(device, _myName);
+          return requestShare(device, _myName);
         }, port: device.port);
         await _review(client);
       });
 
   Future<void> _receiveInvite(PairingInfo invite) async {
     setState(() => _status = 'Connecting…');
-    final client = await widget.connections.connect(invite.fingerprint, () => RemoteClient.join(invite, _myName), port: invite.port);
+    final client = await widget.connections.connect(invite.fingerprint, () => joinShare(invite, _myName), port: invite.port);
     await _review(client);
   }
 
@@ -198,17 +196,13 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return SectionCard(
       icon: LucideIcons.download,
       title: 'Receive files',
-      subtitle: Text(
-          _status ?? 'Connect to a device to receive files.',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-            height: 1.3,
-          ),
-        ),
+      subtitle: MutedText(
+        _status ?? 'Connect to a device to receive files.',
+        height: 1.3,
+      ),
       children: [
         if (_verificationCode != null)
           VerificationCodePanel(code: _verificationCode!),
@@ -252,7 +246,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
                   children: [
                     if (Platform.isAndroid)
                       TransferOutlineButton(
-                        label: 'Scan QR',
+                        label: 'Scan to receive',
                         icon: LucideIcons.scanLine,
                         onPressed: _busy ? null : _scan,
                       )

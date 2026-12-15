@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/connections_controller.dart';
 import '../../controllers/transfer_controller.dart';
-import '../browse.dart';
+import '../navigation.dart';
 import 'online_dot.dart';
 import 'section_card.dart';
 

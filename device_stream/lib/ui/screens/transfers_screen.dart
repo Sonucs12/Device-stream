@@ -1,16 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../controllers/connections_controller.dart';
 import '../../controllers/host_controller.dart';
 import '../../controllers/settings_controller.dart';
 import '../../controllers/transfer_controller.dart';
-import '../widgets/busy_button.dart';
-import '../widgets/page_body.dart';
+import '../widgets/dialogs.dart';
 import '../widgets/outgoing_transfers.dart';
-import '../widgets/saved_tile.dart';
-import '../widgets/section_card.dart';
+import '../widgets/page_body.dart';
 import '../widgets/receive_files_card.dart';
+import '../widgets/received_files.dart';
 import '../widgets/send_files_card.dart';
 import '../widgets/transfer_tile.dart';
 
@@ -32,45 +30,13 @@ class TransfersScreen extends StatelessWidget {
   final VoidCallback onShowCode;
   final VoidCallback? onWatch;
 
-  Future<void> _confirmCancel(BuildContext context, Transfer item) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cancel download?'),
-        content: Text('Stop ${item.entry.name} and remove its incomplete download?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Cancel transfer')),
-        ],
-      ),
-    );
-    if (yes == true) await transfers.cancel(item);
-  }
-
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final heading = theme.textTheme.titleMedium?.copyWith(
-      fontWeight: FontWeight.w700,
-    );
-    return ListenableBuilder(
-      listenable: transfers,
-      builder: (context, _) => PageBody(
+  Widget build(BuildContext context) => PageBody(
         title: 'Transfers',
         subtitle: 'Send and receive files between devices.',
         children: [
           OutgoingTransfers(host: host),
-          if (transfers.items.isNotEmpty)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 4,
-              children: [
-                Text('Receiving files', style: heading),
-                for (final item in transfers.items)
-                  Card(child: TransferTile(key: ObjectKey(item), transfer: item,
-                    onCancel: () => _confirmCancel(context, item))),
-              ],
-            ),
+          _Downloading(transfers),
           SendFilesCard(host: host, onShowCode: onShowCode),
           ReceiveFilesCard(
             transfers: transfers,
@@ -78,44 +44,53 @@ class TransfersScreen extends StatelessWidget {
             connections: connections,
             onWatch: onWatch,
           ),
-          SectionCard(
-            icon: LucideIcons.folderOpen,
-            title: 'Received files (${transfers.saved.length})',
-            trailing: BusyIconButton(
-              onPressed: transfers.refresh,
-              icon: LucideIcons.refreshCw,
-              tooltip: 'Refresh',
-            ),
-            children: [
-              if (transfers.saved.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Column(
-                    spacing: 8,
-                    children: [
-                      Icon(LucideIcons.folderOpen,
-                        color: theme.colorScheme.onSurfaceVariant, size: 28),
-                      Text(
-                        'No received files yet.',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
-                ),
-              for (final file in transfers.saved)
-                SavedTile(
-                  key: ValueKey(file.file.path),
-                  saved: file,
-                  onOpen: () => transfers.open(file.file.path),
-                ),
-            ],
-          ),
+          ReceivedFiles(transfers: transfers),
         ],
-      ),
-    );
-  }
+      );
 }
 
+class _Downloading extends StatelessWidget {
+  const _Downloading(this.transfers);
+
+  final TransferController transfers;
+
+  Future<void> _confirmCancel(BuildContext context, Transfer item) async {
+    final yes = await confirmDialog(
+      context,
+      title: 'Cancel download?',
+      message: 'Stop ${item.entry.name} and remove its incomplete download?',
+      action: 'Cancel transfer',
+      cancel: 'Keep',
+    );
+    if (yes) await transfers.cancel(item);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: transfers,
+        builder: (context, _) {
+          if (transfers.items.isEmpty) return const SizedBox.shrink();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 4,
+            children: [
+              Text(
+                'Receiving files',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              for (final item in transfers.items)
+                Card(
+                  child: TransferTile(
+                    key: ObjectKey(item),
+                    transfer: item,
+                    onCancel: () => _confirmCancel(context, item),
+                  ),
+                ),
+            ],
+          );
+        },
+      );
+}

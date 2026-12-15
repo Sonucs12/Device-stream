@@ -3,17 +3,18 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../controllers/host_controller.dart';
 import '../../host/session_registry.dart';
 import '../../services/storage_service.dart';
-import '../scan_receiver.dart';
+import '../navigation.dart';
 import 'busy_button.dart';
 import 'connected_devices.dart';
+import 'dialogs.dart';
 import 'messages.dart';
 import 'network_setup.dart';
+import 'qr_code.dart';
 import 'section_card.dart';
 import 'transfer_actions.dart';
 
@@ -41,7 +42,8 @@ class SendFilesCard extends StatelessWidget {
   Future<void> _send(BuildContext context, FileType type) async {
     final connected = host.devices.value.where((device) => device.isActive && !device.revoked).toList();
     if (connected.isNotEmpty) {
-      final device = await showDialog<ClientSession>(
+      // A connected device, or "new" for one that has not paired yet.
+      final choice = await showDialog<Object>(
         context: context,
         builder: (context) => SimpleDialog(
           title: const Text('Choose connected device'),
@@ -54,28 +56,32 @@ class SendFilesCard extends StatelessWidget {
                 enabled: host.canDownload(device),
                 onTap: host.canDownload(device) ? () => Navigator.pop(context, device) : null,
               ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.add),
+              title: const Text('Send to a new device'),
+              onTap: () => Navigator.pop(context, 'new'),
+            ),
           ],
         ),
       );
-      if (device == null || !context.mounted) return;
-      final message = await host.offerToConnected(device, () => pickFilesToSend(type));
-      if (context.mounted && message.isNotEmpty) showMessage(context, message);
-      return;
+      if (choice == null || !context.mounted) return;
+      if (choice is ClientSession) {
+        final message = await host.offerToConnected(choice, () => pickFilesToSend(type));
+        if (context.mounted && message.isNotEmpty) showMessage(context, message);
+        return;
+      }
     }
     if (!await ensurePairingNetwork(context, allowVpn: host.settings.value.allowVpn) || !context.mounted) return;
     if (host.isSharing) {
-      final replace = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Replace the current share?'),
-          content: const Text('Choosing new files ends the current share and disconnects its viewers. Existing downloads from other devices are unaffected.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Continue')),
-          ],
-        ),
+      final replace = await confirmDialog(
+        context,
+        title: 'Replace the current share?',
+        message: 'Choosing new files ends the current share and disconnects '
+            'its viewers. Existing downloads from other devices are unaffected.',
+        action: 'Continue',
       );
-      if (replace != true || !context.mounted) return;
+      if (!replace || !context.mounted) return;
     }
     await host.startFiles(() => pickFilesToSend(type), forTransfer: true);
     final error = host.error;
@@ -102,8 +108,8 @@ class SendFilesCard extends StatelessWidget {
                 if (pairing == null)
                   const Text('Sending has stopped.')
                 else ...[
-                  const Text('On the receiving phone, open Transfers → Receive files → Scan sender QR.', textAlign: TextAlign.center),
-                  QrImageView(data: pairing.encode(), size: 220, backgroundColor: Colors.white),
+                  const Text('On the receiving phone, open Transfers → Receive files → Scan to receive.', textAlign: TextAlign.center),
+                  QrCode(pairing.encode()),
                   const Text('On Windows, use Nearby on the receiving device instead.', textAlign: TextAlign.center),
                 ],
               ],
@@ -172,7 +178,7 @@ class SendFilesCard extends StatelessWidget {
                   if (pairing != null && Platform.isAndroid)
                     BusyButton(
                       kind: ButtonKind.tonal,
-                      label: 'Scan QR',
+                      label: 'Scan to send',
                       busyLabel: 'Connecting…',
                       icon: Icons.qr_code_scanner,
                       onPressed: () => scanAndSend(context, host),

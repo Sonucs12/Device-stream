@@ -7,6 +7,7 @@ import '../../controllers/host_controller.dart';
 import '../../host/session_registry.dart';
 import '../../services/storage_service.dart';
 import 'busy_button.dart';
+import 'dialogs.dart';
 import 'messages.dart';
 import 'section_card.dart';
 import 'dialog_details.dart';
@@ -58,6 +59,17 @@ class _ConnectedDevicesState extends State<ConnectedDevices> {
   Future<void> _permissions(ClientSession device) =>
       _showDownloadSettings(context, widget.host, device: device);
 
+  Future<void> _remove(ClientSession device) async {
+    final host = widget.host;
+    final yes = await confirmDialog(
+      context,
+      title: 'Remove ${device.name}?',
+      message: 'It loses access and the pairing code changes.',
+      action: 'Remove',
+    );
+    if (yes) host.remove(device);
+  }
+
   Widget _tile(ClientSession device) {
     final activities = [
       if (device.previews > 0) 'Viewing media',
@@ -78,9 +90,19 @@ class _ConnectedDevicesState extends State<ConnectedDevices> {
       title: Text(device.name),
       subtitle: Text(state),
       onTap: () => _permissions(device),
-      trailing: TextButton(
-        onPressed: () => widget.host.remove(device),
-        child: const Text('Remove'),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Downloads and shared files',
+            onPressed: () => _permissions(device),
+            icon: const Icon(Icons.settings_outlined),
+          ),
+          TextButton(
+            onPressed: () => _remove(device),
+            child: const Text('Remove'),
+          ),
+        ],
       ),
     );
   }

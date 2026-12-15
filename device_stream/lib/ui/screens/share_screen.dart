@@ -3,17 +3,18 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../controllers/host_controller.dart';
 import '../../services/storage_service.dart';
-import '../scan_receiver.dart';
+import '../navigation.dart';
 import '../widgets/action_buttons.dart';
 import '../widgets/busy_button.dart';
 import '../widgets/connected_devices.dart';
+import '../widgets/dialogs.dart';
 import '../widgets/messages.dart';
 import '../widgets/outgoing_transfers.dart';
 import '../widgets/page_body.dart';
+import '../widgets/qr_code.dart';
 import '../widgets/section_card.dart';
 import '../widgets/transfer_actions.dart';
 
@@ -23,28 +24,31 @@ class ShareScreen extends StatelessWidget {
   final HostController host;
 
   Future<void> _shareEverything(BuildContext context) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Share all phone files?'),
-        content: const Text(
-          'Connected devices will be able to view and, if allowed, download every file on '
-          'this phone, including private ones. They cannot change or delete '
-          'anything.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Share all'),
-          ),
-        ],
-      ),
+    final yes = await confirmDialog(
+      context,
+      title: 'Share all phone files?',
+      message: 'Connected devices will be able to view and, if allowed, '
+          'download every file on this phone, including private ones. They '
+          'cannot change or delete anything.',
+      action: 'Share all',
     );
-    if (yes == true) await host.start(() async => '/storage/emulated/0');
+    if (yes) await host.start(() async => phoneStorageRoot);
+  }
+
+  Future<void> _stop(BuildContext context) async {
+    final active = host.devices.value.where((d) => d.isActive).length;
+    if (active > 0) {
+      final yes = await confirmDialog(
+        context,
+        title: 'Stop sharing?',
+        message: active == 1
+            ? '1 connected device will be disconnected.'
+            : '$active connected devices will be disconnected.',
+        action: 'Stop sharing',
+      );
+      if (!yes) return;
+    }
+    await host.stop();
   }
 
   Future<void> _copy(BuildContext context, String link) async {
@@ -116,12 +120,10 @@ class ShareScreen extends StatelessWidget {
                   OutgoingTransfers(host: host, embedded: true),
                   ActionButtons(
                     children: [
-                      BusyButton(
-                        kind: ButtonKind.tonal,
-                        label: 'Stop sharing',
-                        busyLabel: 'Stopping…',
-                        icon: Icons.stop,
-                        onPressed: host.stop,
+                      FilledButton.tonalIcon(
+                        onPressed: () => _stop(context),
+                        icon: const Icon(Icons.stop),
+                        label: const Text('Stop sharing'),
                       ),
                     ],
                   ),
@@ -132,13 +134,7 @@ class ShareScreen extends StatelessWidget {
                 icon: Icons.qr_code,
                 title: 'Invite a device',
                 children: [
-                  Center(
-                    child: QrImageView(
-                      data: pairing.encode(),
-                      size: 220,
-                      backgroundColor: Colors.white,
-                    ),
-                  ),
+                  QrCode(pairing.encode()),
                   const Text(
                     'Anyone with this code or link can view the shared files. '
                     'Removing a device replaces the code.',
@@ -154,7 +150,7 @@ class ShareScreen extends StatelessWidget {
                       if (Platform.isAndroid)
                         BusyButton(
                           kind: ButtonKind.outlined,
-                          label: 'Scan laptop QR code',
+                          label: 'Scan to send',
                           busyLabel: 'Connecting…',
                           icon: Icons.qr_code_scanner,
                           onPressed: () => scanAndSend(context, host),

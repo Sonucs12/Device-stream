@@ -61,3 +61,21 @@ Future<String?> openDownload(String path) async {
     return 'Could not open this file in the default Windows app.';
   }
 }
+
+/// Android's share sheet. Returns a message if it could not be shown.
+Future<String?> shareDownload(String path) async =>
+    await AndroidBridge.shareFile(path) ? null : 'Could not share this file.';
+
+/// Windows: opens the folder with the file selected.
+Future<String?> showDownloadInFolder(String path) async {
+  try {
+    await Process.start(
+      'explorer.exe',
+      ['/select,', path],
+      mode: ProcessStartMode.detached,
+    );
+    return null;
+  } on ProcessException {
+    return 'Could not open the folder.';
+  }
+}

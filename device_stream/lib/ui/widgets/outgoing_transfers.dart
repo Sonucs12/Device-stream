@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/host_controller.dart';
 import '../../core/formatters.dart';
+import 'dialogs.dart';
 
 /// Only actual outgoing file requests are included. Media previews are never
 /// reported as transfers. Poll byte counters without rebuilding the host UI.
@@ -63,18 +64,15 @@ class _OutgoingTransfersState extends State<OutgoingTransfers> {
                 title: Text(transfer.name),
                 trailing: transfer.finished ? null : IconButton(
                   onPressed: transfer.cancelled ? null : () async {
-                    final yes = await showDialog<bool>(
-                      context: context,
-                      builder: (context) => AlertDialog(
-                        title: const Text('Cancel sending?'),
-                        content: Text('Stop sending ${transfer.name} to ${device.name}? Other transfers will continue.'),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep')),
-                          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Cancel transfer')),
-                        ],
-                      ),
+                    final yes = await confirmDialog(
+                      context,
+                      title: 'Cancel sending?',
+                      message: 'Stop sending ${transfer.name} to '
+                          '${device.name}? Other transfers will continue.',
+                      action: 'Cancel transfer',
+                      cancel: 'Keep',
                     );
-                    if (yes == true && mounted) widget.host.cancelOutgoing(device, transfer);
+                    if (yes && mounted) widget.host.cancelOutgoing(device, transfer);
                   },
                   icon: const Icon(Icons.delete_outline),
                   tooltip: 'Cancel transfer',

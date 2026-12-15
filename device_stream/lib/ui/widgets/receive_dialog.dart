@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../host/offer_receiver.dart';
 import '../../models/pairing_info.dart';
@@ -10,6 +9,7 @@ import '../../services/identity_store.dart';
 import '../../services/network_service.dart';
 import 'dialog_details.dart';
 import 'network_setup.dart';
+import 'qr_code.dart';
 
 /// Shows a code to scan and closes with the share the scanner sends back.
 class ReceiveDialog extends StatefulWidget {
@@ -163,17 +163,11 @@ class _ReceiveDialogState extends State<ReceiveDialog>
             ] else ...[
               Text(
                 widget.forFiles
-                    ? 'On the sending phone, select files in Transfers and choose Scan receiver QR. You will be asked to review the incoming files.'
+                    ? 'On the sending phone, select files in Transfers and choose Scan to send. You will be asked to review the incoming files.'
                     : 'Ask the other device to scan this QR code.',
                 textAlign: TextAlign.start,
               ),
-              Center(
-                child: QrImageView(
-                  data: code,
-                  size: 240,
-                  backgroundColor: Colors.white,
-                ),
-              ),
+              QrCode(code, size: 240),
             ],
           ],
         ),

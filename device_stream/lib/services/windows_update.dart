@@ -376,6 +376,12 @@ try {
     } catch { Write-Log "Rollback: $($_.Exception.Message)" }
   }
   if (!$TestOnly) {
+    # Reopen the restored app, unless the original never closed.
+    if (!(Get-Process -Id $plan.pid -ErrorAction SilentlyContinue)) {
+      try {
+        Start-Process -FilePath $plan.executable -WorkingDirectory $plan.target
+      } catch { Write-Log "Restart: $($_.Exception.Message)" }
+    }
     Add-Type -AssemblyName System.Windows.Forms
     [void][System.Windows.Forms.MessageBox]::Show(
       "DeviceStream could not install the update. Details: $log",

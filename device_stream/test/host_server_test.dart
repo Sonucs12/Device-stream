@@ -85,6 +85,29 @@ void main() {
     expect(await status(client.secureDownloadUri(entries.single.path), client.headers), 200);
   });
 
+  test('renaming a viewer does not lift its restrictions', () async {
+    Future<RemoteClient> join(String name) => RemoteClient.join(
+          PairingInfo(
+            hosts: const ['127.0.0.1'],
+            port: server.port,
+            code: server.registry.inviteCode,
+            name: 'test',
+            fingerprint: identity.fingerprint,
+          ),
+          name,
+          deviceId: 'phone-1',
+        );
+    final first = await join('phone');
+    addTearDown(first.close);
+    final session = server.registry.sessions.last;
+    server.registry.setDeviceDownloads(session, false);
+    final again = await join('renamed phone');
+    addTearDown(again.close);
+    expect(server.registry.sessions.last, same(session));
+    expect(session.name, 'renamed phone');
+    expect(again.downloadsAllowed.value, isFalse);
+  });
+
   test('production host rejects local join and pair before granting access', () async {
     var asked = false;
     final guarded = await HostServer.start(

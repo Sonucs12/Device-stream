@@ -87,7 +87,11 @@ class RemoteClient {
   }
 
   /// Uses a scanned or pasted invitation, trying each address in turn.
-  static Future<RemoteClient> join(PairingInfo invite, String myName) async {
+  static Future<RemoteClient> join(
+    PairingInfo invite,
+    String myName, {
+    String? deviceId,
+  }) async {
     if (IdentityStore.instance.isOwnFingerprint(invite.fingerprint)) {
       throw const RemoteException('You cannot connect to this device itself.');
     }
@@ -101,7 +105,7 @@ class RemoteClient {
             host: host,
             port: invite.port,
             path: '/join',
-            queryParameters: {'name': myName},
+            queryParameters: {'name': myName, 'id': ?deviceId},
           ),
           fingerprint: invite.fingerprint,
           auth: 'Invite ${invite.code}',
@@ -137,8 +141,9 @@ class RemoteClient {
   /// Asks a nearby device for access. Its user has to press Allow.
   static Future<RemoteClient> request(
     NearbyDevice device,
-    String myName,
-  ) async {
+    String myName, {
+    String? deviceId,
+  }) async {
     if (IdentityStore.instance.isOwnFingerprint(device.fingerprint)) {
       throw const RemoteException('You cannot connect to this device itself.');
     }
@@ -149,7 +154,7 @@ class RemoteClient {
           host: device.address,
           port: device.port,
           path: '/pair',
-          queryParameters: {'name': myName},
+          queryParameters: {'name': myName, 'id': ?deviceId},
         ),
         fingerprint: device.fingerprint,
         limit: const Duration(seconds: 40),

@@ -2,6 +2,7 @@ package com.example.device_stream
 
 import android.app.ActivityManager
 import android.app.DownloadManager
+import android.content.ClipData
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -37,6 +38,13 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         pendingInstallPath = savedInstanceState?.getString("pendingUpdatePath")
         super.onCreate(savedInstanceState)
+        clearPickedCopies()
+    }
+
+    /** Copies made for earlier shares. Nothing is shared on a fresh start. */
+    private fun clearPickedCopies() {
+        val old = File(cacheDir, "picked").listFiles() ?: return
+        Thread { old.forEach { it.deleteRecursively() } }.start()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -82,7 +90,6 @@ class MainActivity : FlutterActivity() {
                     preferWifi(call.arguments as? Boolean ?: true)
                     result.success(null)
                 }
-                "openTailscale" -> result.success(openTailscale())
                 "openProjectLink" -> result.success(openProjectLink(call.arguments as String))
                 "openConnectionSettings" -> openConnectionSettings(call.arguments as String, result)
                 "openSettings" -> {
@@ -104,6 +111,7 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "openFile" -> result.success(openFile(call.arguments as String))
+                "shareFile" -> result.success(shareFile(call.arguments as String))
                 "onMobileData" -> result.success(onMobileData())
                 "playbackCacheCap" -> result.success(playbackCacheCap())
                 "isUpdateNetworkMetered" -> result.success(isUpdateNetworkMetered())
@@ -267,6 +275,22 @@ class MainActivity : FlutterActivity() {
         return (system / 255.0).coerceIn(0.0, 1.0)
     }
 
+    private fun shareFile(path: String): Boolean {
+        val uri = Uri.parse("content://$packageName.files/" + Uri.encode(File(path).name))
+        val send = Intent(Intent.ACTION_SEND)
+            .setType(contentResolver.getType(uri) ?: "*/*")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // Lets the chooser pass the permission on to the picked app.
+        send.clipData = ClipData.newRawUri("", uri)
+        return try {
+            startActivity(Intent.createChooser(send, null))
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     private fun openFile(path: String): Boolean {
         val uri = Uri.parse("content://$packageName.files/" + Uri.encode(File(path).name))
         val intent = Intent(Intent.ACTION_VIEW)
@@ -360,21 +384,13 @@ class MainActivity : FlutterActivity() {
             "repository" -> "https://github.com/Sonucs12/Device-stream"
             "issues" -> "https://github.com/Sonucs12/Device-stream/issues"
             "releases" -> "https://github.com/Sonucs12/Device-stream/releases/latest"
+            "tailscale" -> "https://tailscale.com/download"
             else -> return false
         }
         return try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             true
         } catch (e: Exception) {
-            false
-        }
-    }
-
-    private fun openTailscale(): Boolean {
-        return try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://tailscale.com/download")))
-            true
-        } catch (e: ActivityNotFoundException) {
             false
         }
     }

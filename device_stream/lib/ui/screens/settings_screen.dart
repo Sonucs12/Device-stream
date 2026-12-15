@@ -1,16 +1,16 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../../controllers/settings_controller.dart';
 import '../../controllers/update_controller.dart';
 import '../../models/app_settings.dart';
-import '../../services/android_bridge.dart';
+import '../../services/link_opener.dart';
 import '../../services/network_service.dart';
+import '../navigation.dart';
 import '../widgets/action_buttons.dart';
-import '../widgets/app_text_field.dart';
 import '../widgets/bluetooth_card.dart';
+import '../widgets/dialogs.dart';
 import '../widgets/messages.dart';
+import '../widgets/muted_text.dart';
 import '../widgets/options_sheet.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
@@ -35,29 +35,7 @@ class SettingsScreen extends StatelessWidget {
     required String initial,
     required void Function(String) onSave,
   }) async {
-    var text = initial;
-    final result = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: AppTextField(
-          initialValue: initial,
-          autofocus: true,
-          onChanged: (v) => text = v,
-          onSubmitted: (v) => Navigator.pop(context, v),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, text),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
+    final result = await promptText(context, title: title, initial: initial);
     if (result != null) onSave(result.trim());
   }
 
@@ -77,19 +55,7 @@ class SettingsScreen extends StatelessWidget {
   }
 
   Future<void> _getTailscale(BuildContext context) async {
-    var opened = false;
-    try {
-      if (Platform.isAndroid) {
-        opened = await AndroidBridge.openTailscale();
-      } else if (Platform.isWindows) {
-        final result = await Process.run('cmd', [
-          '/c', 'start', '', 'https://tailscale.com/download',
-        ]);
-        opened = result.exitCode == 0;
-      }
-    } catch (_) {
-      // Report the fallback below if the browser could not be opened.
-    }
+    final opened = await openExternal(ExternalLink.tailscale);
     if (!opened && context.mounted) {
       showMessage(context, 'Open tailscale.com/download in your browser.', error: true);
     }
@@ -110,10 +76,9 @@ class SettingsScreen extends StatelessWidget {
               icon: Icons.wifi,
               title: 'Network',
               children: [
-                ListTile(
-                  title: const Text('Device name'),
+                _EditRow(
+                  title: 'Device name',
                   subtitle: Text(value.deviceName),
-                  trailing: const Icon(Icons.edit),
                   onTap: () => _edit(
                     context,
                     title: 'Device name',
@@ -124,12 +89,11 @@ class SettingsScreen extends StatelessWidget {
                     },
                   ),
                 ),
-                ListTile(
-                  title: const Text('Connected devices limit'),
+                _EditRow(
+                  title: 'Connected devices limit',
                   subtitle: Text(
                     'Up to ${value.maxDevices} at the same time',
                   ),
-                  trailing: const Icon(Icons.edit),
                   onTap: () => _chooseLimit(context),
                 ),
                 SettingSwitch(
@@ -138,12 +102,11 @@ class SettingsScreen extends StatelessWidget {
                   onChanged: (on) =>
                       settings.update(value.copyWith(discoverable: on)),
                 ),
-                ListTile(
-                  title: const Text('Port'),
+                _EditRow(
+                  title: 'Port',
                   subtitle: Text(
                     value.port == 0 ? 'Automatic' : '${value.port}',
                   ),
-                  trailing: const Icon(Icons.edit),
                   onTap: () => _edit(
                     context,
                     title: 'Port (0 = automatic)',
@@ -211,12 +174,7 @@ class SettingsScreen extends StatelessWidget {
                     '3. Enable VPN connections and start or restart sharing.\n'
                     '4. Paste the pairing link on the other device in Connect.',
                   ),
-                  Text(
-                    'Uses internet data, including mobile data.',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+                  const MutedText('Uses internet data, including mobile data.'),
                   ActionButtons(
                     children: [
                       OutlinedButton(
@@ -258,28 +216,18 @@ class SettingsScreen extends StatelessWidget {
             SectionCard(
               icon: Icons.info_outline,
               title: 'About & guide',
-              children: [
-                ListTile(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                  leading: Icon(Icons.info_outline, color: Theme.of(context).colorScheme.primary),
-                  title: const Text('About DeviceStream'),
-                  subtitle: const Text('Purpose, developer and license'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => const AboutScreen()),
-                  ),
+              children: const [
+                _PageRow(
+                  icon: Icons.info_outline,
+                  title: 'About DeviceStream',
+                  subtitle: 'Purpose, developer and license',
+                  page: AboutScreen(),
                 ),
-                ListTile(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                  leading: Icon(Icons.menu_book_outlined, color: Theme.of(context).colorScheme.primary),
-                  title: const Text('User guide'),
-                  subtitle: const Text('Connect, stream and fix common problems'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => const UserGuideScreen()),
-                  ),
+                _PageRow(
+                  icon: Icons.menu_book_outlined,
+                  title: 'User guide',
+                  subtitle: 'Connect, stream and fix common problems',
+                  page: UserGuideScreen(),
                 ),
               ],
             ),
@@ -289,4 +237,50 @@ class SettingsScreen extends StatelessWidget {
       },
     );
   }
+}
+
+class _EditRow extends StatelessWidget {
+  const _EditRow({
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        title: Text(title),
+        subtitle: Text(subtitle),
+        trailing: const Icon(Icons.edit),
+        onTap: onTap,
+      );
+}
+
+/// A row that opens another page.
+class _PageRow extends StatelessWidget {
+  const _PageRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.page,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Widget page;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+        leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
+        title: Text(title),
+        subtitle: Text(subtitle),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => pushPage<void>(context, page),
+      );
 }

@@ -8,6 +8,7 @@ import '../../controllers/connections_controller.dart';
 import '../../controllers/transfer_controller.dart';
 import '../../core/media_types.dart';
 import '../../models/remote_entry.dart';
+import '../navigation.dart';
 import '../widgets/busy_button.dart';
 import '../widgets/download_button.dart';
 import '../widgets/empty_state.dart';
@@ -105,9 +106,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
   List<RemoteEntry> _files(bool Function(RemoteEntry) test) =>
       _browser.entries.where((e) => !e.isDirectory && test(e)).toList();
 
-  void _push(Widget screen) => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => screen),
-      );
+  void _push(Widget screen) => pushPage<void>(context, screen);
 
   void _open(RemoteEntry entry) {
     if (entry.isDirectory) {

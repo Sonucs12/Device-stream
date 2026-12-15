@@ -214,10 +214,18 @@ class HostServer {
     }
   }
 
+  String _nameOf(HttpRequest request) {
+    final name = request.uri.queryParameters['name'] ?? 'Unknown device';
+    return name.length > 40 ? name.substring(0, 40) : name;
+  }
+
+  String? _idOf(HttpRequest request) {
+    final id = request.uri.queryParameters['id'] ?? '';
+    return id.isEmpty || id.length > 64 ? null : id;
+  }
+
   void _grant(HttpRequest request, String address) {
-    var name = request.uri.queryParameters['name'] ?? 'Unknown device';
-    if (name.length > 40) name = name.substring(0, 40);
-    final session = registry.add(name, address);
+    final session = registry.add(_nameOf(request), address, _idOf(request));
     if (session == null) {
       request.response.statusCode = HttpStatus.serviceUnavailable;
     } else {
@@ -235,10 +243,9 @@ class HostServer {
     }
     _asking = true;
     try {
-      var name = request.uri.queryParameters['name'] ?? 'Unknown device';
-      if (name.length > 40) name = name.substring(0, 40);
+      final name = _nameOf(request);
       // No point asking the user when there is no place left.
-      if (!registry.hasRoom(name, address)) {
+      if (!registry.hasRoom(name, address, _idOf(request))) {
         request.response.statusCode = HttpStatus.serviceUnavailable;
       } else if (await ask(name, address)) {
         _grant(request, address);

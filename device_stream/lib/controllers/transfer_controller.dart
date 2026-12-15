@@ -205,9 +205,25 @@ class TransferController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> open(String path) async {
-    final problem = await openDownload(path);
+  Future<void> open(String path) => _report(openDownload(path));
+
+  Future<void> share(String path) => _report(shareDownload(path));
+
+  Future<void> showInFolder(String path) => _report(showDownloadInFolder(path));
+
+  Future<void> _report(Future<String?> action) async {
+    final problem = await action;
     if (problem != null) onEvent?.call(problem, error: true);
+  }
+
+  Future<void> delete(SavedFile file) async {
+    try {
+      await file.file.delete();
+    } on FileSystemException {
+      onEvent?.call('Could not delete ${file.name}.', error: true);
+    }
+    _completed.removeWhere((_, path) => path == file.file.path);
+    await refresh();
   }
 
   static String _versionKey(String key, RemoteEntry entry) =>

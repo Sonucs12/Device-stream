@@ -1,0 +1,102 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../controllers/transfer_controller.dart';
+import '../../services/download_library.dart';
+import 'busy_button.dart';
+import 'dialogs.dart';
+import 'muted_text.dart';
+import 'saved_tile.dart';
+import 'section_card.dart';
+
+/// The downloads kept on this device.
+class ReceivedFiles extends StatefulWidget {
+  const ReceivedFiles({super.key, required this.transfers});
+
+  final TransferController transfers;
+
+  @override
+  State<ReceivedFiles> createState() => _ReceivedFilesState();
+}
+
+class _ReceivedFilesState extends State<ReceivedFiles> {
+  /// A long list is not built until it is asked for.
+  static const _preview = 30;
+
+  bool _showAll = false;
+
+  Future<void> _delete(SavedFile file) async {
+    final transfers = widget.transfers;
+    final yes = await confirmDialog(
+      context,
+      title: 'Delete file?',
+      message: '${file.name} will be removed from this device.',
+      action: 'Delete',
+    );
+    if (yes) await transfers.delete(file);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: widget.transfers,
+        builder: (context, _) {
+          final transfers = widget.transfers;
+          final saved = transfers.saved;
+          return SectionCard(
+            icon: LucideIcons.folderOpen,
+            title: 'Received files (${saved.length})',
+            trailing: BusyIconButton(
+              onPressed: transfers.refresh,
+              icon: LucideIcons.refreshCw,
+              tooltip: 'Refresh',
+            ),
+            children: [
+              if (saved.isEmpty) const _NoFiles(),
+              for (final file in _showAll ? saved : saved.take(_preview))
+                SavedTile(
+                  key: ValueKey(file.file.path),
+                  saved: file,
+                  onOpen: () => transfers.open(file.file.path),
+                  onDelete: () => _delete(file),
+                  onShare: Platform.isAndroid
+                      ? () => transfers.share(file.file.path)
+                      : null,
+                  onShowInFolder: Platform.isWindows
+                      ? () => transfers.showInFolder(file.file.path)
+                      : null,
+                ),
+              if (!_showAll && saved.length > _preview)
+                TextButton(
+                  onPressed: () => setState(() => _showAll = true),
+                  child: Text('Show all ${saved.length} files'),
+                ),
+            ],
+          );
+        },
+      );
+}
+
+class _NoFiles extends StatelessWidget {
+  const _NoFiles();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          spacing: 8,
+          children: [
+            Icon(
+              LucideIcons.folderOpen,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              size: 28,
+            ),
+            const MutedText(
+              'No received files yet.',
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      );
+}

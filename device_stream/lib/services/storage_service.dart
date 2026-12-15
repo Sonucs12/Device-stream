@@ -7,6 +7,8 @@ import 'package:permission_handler/permission_handler.dart';
 
 import 'android_bridge.dart';
 
+const phoneStorageRoot = '/storage/emulated/0';
+
 /// Asks Android for folder access. Other platforms need no permission.
 Future<bool> ensureStorageAccess() async {
   if (!Platform.isAndroid) return true;
@@ -18,7 +20,7 @@ Future<bool> ensureStorageAccess() async {
 
 Future<Directory> downloadDirectory() async {
   if (Platform.isAndroid) {
-    return Directory('/storage/emulated/0/Download/DeviceStream');
+    return Directory('$phoneStorageRoot/Download/DeviceStream');
   }
   final base = await getDownloadsDirectory() ??
       await getApplicationDocumentsDirectory();
