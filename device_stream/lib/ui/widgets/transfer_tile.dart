@@ -9,9 +9,9 @@ class TransferTile extends StatelessWidget {
   final Transfer transfer;
   final VoidCallback? onCancel;
 
-  static String _progressText(Transfer transfer, String size) {
+  static String _progressText(Transfer transfer) {
     final speed = transfer.speed.read(transfer.received);
-    final text = '${formatBytes(transfer.received)} of $size';
+    final text = formatProgress(transfer.received, transfer.entry.size);
     return speed > 0 ? '$text · ${formatSpeed(speed)}' : text;
   }
 
@@ -21,7 +21,6 @@ class TransferTile extends StatelessWidget {
       listenable: transfer,
       builder: (context, _) {
         final status = transfer.status;
-        final size = formatBytes(transfer.entry.size);
         return ListTile(
           title: Text(transfer.entry.name),
           subtitle: Padding(
@@ -36,7 +35,7 @@ class TransferTile extends StatelessWidget {
                 Text('${(transfer.progress * 100).floor()}%'),
               Text(
                 transfer.cancelling ? 'Cancelling…' : switch (status) {
-                  TransferStatus.running => _progressText(transfer, size),
+                  TransferStatus.running => _progressText(transfer),
                   TransferStatus.done => 'Saved to ${transfer.message}',
                   _ => transfer.message ?? 'Paused',
                 },

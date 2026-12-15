@@ -18,7 +18,7 @@ class OutgoingTransfers extends StatefulWidget {
 }
 
 String _progressText(OutgoingTransfer transfer) {
-  final text = '${formatBytes(transfer.sent)} of ${formatBytes(transfer.total)}'
+  final text = '${formatProgress(transfer.sent, transfer.total)}'
       ' · ${(transfer.progress * 100).floor()}%';
   if (transfer.finished) return text;
   final speed = transfer.speed.read(transfer.sent);
