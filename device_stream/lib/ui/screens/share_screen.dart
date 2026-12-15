@@ -89,6 +89,7 @@ class ShareScreen extends StatelessWidget {
                               spacing: 6,
                               children: [
                                 Text('Default share', style: label),
+                                if (host.sharedItems.isEmpty) const Text('No files selected'),
                                 for (final item in host.sharedItems) Text(item),
                               ],
                             ),
@@ -173,6 +174,11 @@ class ShareScreen extends StatelessWidget {
           TransferActionGrid(
             minColumnWidth: Platform.isWindows ? 190 : 1000,
             children: [
+              BusyButton(
+                label: 'Connect first',
+                icon: Icons.devices,
+                onPressed: host.busy ? null : host.connectFirst,
+              ),
               BusyButton(
                 label: 'Choose a folder',
                 busyLabel: 'Starting…',

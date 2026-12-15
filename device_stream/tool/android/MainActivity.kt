@@ -39,6 +39,7 @@ class MainActivity : FlutterActivity() {
         pendingInstallPath = savedInstanceState?.getString("pendingUpdatePath")
         super.onCreate(savedInstanceState)
         clearPickedCopies()
+        ecosystemBridge?.acceptShare(intent)
     }
 
     /** Copies made for earlier shares. Nothing is shared on a fresh start. */
@@ -52,11 +53,19 @@ class MainActivity : FlutterActivity() {
         super.onSaveInstanceState(outState)
     }
     private var installerChannel: MethodChannel? = null
+    private var ecosystemBridge: EcosystemBridge? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        ecosystemBridge?.acceptShare(intent)
+    }
 
     private var wifiCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        ecosystemBridge = EcosystemBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         installerChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "devicestream/install_status")
         val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -565,6 +574,8 @@ class MainActivity : FlutterActivity() {
         connectionSettingsResult?.success(false)
         connectionSettingsResult = null
         installerChannel = null
+        ecosystemBridge?.close()
+        ecosystemBridge = null
         SharingService.onStopRequested = null
         super.onDestroy()
     }

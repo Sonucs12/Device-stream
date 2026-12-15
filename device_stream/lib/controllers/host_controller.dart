@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -151,7 +152,26 @@ class HostController extends ChangeNotifier {
         return (label: label, folder: '', files: files);
       }, forTransfer: forTransfer);
 
-  Future<void> _start(Future<_Selection?> Function() pick, {bool forTransfer = false}) async {
+  Directory? _emptyShare;
+
+  /// Pair before selecting any files. The only initial share is a new,
+  /// private, empty directory, not the user's storage.
+  Future<void> connectFirst() async {
+    if (busy || isSharing) return;
+    Directory? created;
+    await _start(() async {
+      final directory = await Directory.systemTemp.createTemp('devicestream-pair-');
+      created = directory;
+      return (label: 'No files selected', folder: directory.path, files: const <String>[]);
+    }, connectionOnly: true);
+    if (isSharing) {
+      _emptyShare = created;
+    } else {
+      try { await created?.delete(); } catch (_) {}
+    }
+  }
+
+  Future<void> _start(Future<_Selection?> Function() pick, {bool forTransfer = false, bool connectionOnly = false}) async {
     if (busy) return;
     busy = true;
     error = null;
@@ -167,7 +187,7 @@ class HostController extends ChangeNotifier {
       final picked = await pick();
       if (picked == null) return;
       // Chosen files were already handed to the app; a folder needs access.
-      if (picked.files.isEmpty && !await ensureStorageAccess()) {
+      if (!connectionOnly && picked.files.isEmpty && !await ensureStorageAccess()) {
         error = 'Storage permission is needed to share files.';
         return;
       }
@@ -194,7 +214,7 @@ class HostController extends ChangeNotifier {
       _addresses = addresses;
       _name = options.deviceName;
       folder = picked.label;
-      _sharedItems = List.unmodifiable(picked.files.isEmpty ? [picked.folder] : picked.files.map(p.basename));
+      _sharedItems = connectionOnly ? const [] : List.unmodifiable(picked.files.isEmpty ? [picked.folder] : picked.files.map(p.basename));
       await AndroidBridge.requestNotifications();
       _addressTimer = Timer.periodic(const Duration(seconds: 5), (_) {
         _reportViewers();
@@ -321,6 +341,8 @@ class HostController extends ChangeNotifier {
     _responder = null;
     await _server?.stop();
     _server = null;
+    try { await _emptyShare?.delete(); } catch (_) {}
+    _emptyShare = null;
     _sending = false;
     folder = null;
     _sharedItems = const [];

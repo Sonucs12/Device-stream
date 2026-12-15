@@ -1,0 +1,601 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+import '../core/network_rules.dart';
+import '../core/random_token.dart';
+import '../core/tls_identity.dart';
+import '../models/nearby_device.dart';
+import '../services/discovery_service.dart';
+import '../services/identity_store.dart';
+import '../services/android_bridge.dart';
+import '../services/storage_service.dart';
+
+enum EcosystemKind { text, link, screenshot }
+
+class EcosystemItem {
+  const EcosystemItem(this.id, this.kind, this.value, this.source, this.time,
+      {this.file, this.size = 0});
+  final String id;
+  final EcosystemKind kind;
+  final String value;
+  final String source;
+  final DateTime time;
+  final File? file;
+  final int size;
+}
+
+bool isEcosystemLink(String text) {
+  final uri = Uri.tryParse(text.trim());
+  return uri != null && (uri.scheme == 'https' || uri.scheme == 'http') &&
+      uri.hasAuthority && uri.host.isNotEmpty && uri.userInfo.isEmpty &&
+      !RegExp(r'\s').hasMatch(text.trim());
+}
+
+/// Best-effort filtering only: arbitrary passwords cannot be recognised.
+bool isSensitiveClipboard(String text) =>
+    RegExp(r'^\s*\d{4,8}\s*$').hasMatch(text) ||
+    RegExp(r'(password|passcode|otp|verification code|secret key)\s*[:=]', caseSensitive: false).hasMatch(text);
+
+/// One explicitly approved peer, with a separate local-only discovery port.
+/// Pairing grants ecosystem messages only; never grants access to folders.
+class EcosystemController extends ChangeNotifier {
+  EcosystemController(this._name) {
+    if (Platform.isAndroid) {
+      _native.setMethodCallHandler(_nativeEvent);
+      unawaited(_takeShare());
+    }
+  }
+
+  static const _native = MethodChannel('devicestream/ecosystem');
+  static const _port = 45455;
+  static const _maxImage = 8 * 1024 * 1024;
+  final String Function() _name;
+  HttpServer? _server;
+  DiscoveryResponder? _responder;
+  DeviceFinder? _finder;
+  TlsIdentity? _identity;
+  WebSocket? _socket;
+  HttpClient? _client;
+  String? _hostToken;
+  String? _clientToken;
+  NearbyDevice? _target;
+  Completer<bool>? _approval;
+  Timer? _retry;
+  Timer? _clipboardTimer;
+  int Function()? _sequence;
+  int _clipboardSequence = 0;
+  String? _lastClipboard;
+  bool _readingClipboard = false;
+  bool _disposed = false;
+  bool _stopping = false;
+  bool _opening = false;
+  Future<void> _incoming = Future<void>.value();
+  int _queued = 0;
+  int _epoch = 0;
+
+  bool enabled = false;
+  bool busy = false;
+  bool scanning = false;
+  bool screenshots = false;
+  bool clipboardSync = false;
+  bool autoReconnect = true;
+  String? peer;
+  String? pendingPeer;
+  String? pendingCode;
+  String? status;
+  String? sharedText;
+  List<NearbyDevice> nearby = const [];
+  final List<EcosystemItem> _items = [];
+  List<EcosystemItem> get items => List.unmodifiable(_items);
+  bool get connected => _socket != null;
+  bool get paired => _hostToken != null || _clientToken != null;
+
+  void _changed() { if (!_disposed) notifyListeners(); }
+
+  Future<void> enable() async {
+    if (enabled || busy || _disposed) return;
+    busy = true;
+    status = null;
+    _changed();
+    final epoch = ++_epoch;
+    HttpServer? server;
+    DiscoveryResponder? responder;
+    try {
+      final identity = await IdentityStore.instance.load();
+      server = await HttpServer.bindSecure(InternetAddress.anyIPv4, 0, identity.serverContext);
+      responder = await DiscoveryResponder.start(name: _name(), serverPort: server.port,
+          fingerprint: identity.fingerprint, listenPort: _port);
+      if (_disposed || epoch != _epoch) return;
+      _identity = identity;
+      _server = server;
+      _responder = responder;
+      server.listen((request) => unawaited(_route(request)));
+      enabled = true;
+      server = null;
+      responder = null;
+      await AndroidBridge.requestNotifications();
+      if (!_disposed && enabled) search();
+    } catch (_) {
+      status = 'Could not start Ecosystem. Check the local network.';
+    } finally {
+      responder?.stop();
+      await server?.close(force: true);
+      busy = false;
+      _changed();
+    }
+  }
+
+  void search() {
+    if (!enabled || scanning || paired || _disposed) return;
+    nearby = const [];
+    scanning = true;
+    _changed();
+    final finder = DeviceFinder((devices) {
+      nearby = devices;
+      _changed();
+    }, port: _port);
+    _finder = finder;
+    unawaited(finder.start().whenComplete(() {
+      if (_finder != finder) return;
+      _finder = null;
+      scanning = false;
+      _changed();
+    }));
+  }
+
+  Future<void> _route(HttpRequest request) async {
+    final response = request.response;
+    var upgraded = false;
+    try {
+      final address = request.connectionInfo?.remoteAddress.address ?? '';
+      if (!enabled || !isAllowedAddress(address, allowVpn: false)) {
+        response.statusCode = HttpStatus.forbidden;
+        return;
+      }
+      if (request.method == 'POST' && request.uri.path == '/pair') {
+        if (paired || _approval != null || busy || _opening ||
+            request.uri.queryParameters['fp'] == _identity?.fingerprint ||
+            await isOwnNetworkAddress(address)) {
+          response.statusCode = HttpStatus.conflict;
+          return;
+        }
+        // User verifies the displayed certificate code before granting a token.
+        final raw = request.uri.queryParameters['name'] ?? 'Nearby device';
+        final name = raw.length > 80 ? raw.substring(0, 80) : raw;
+        final approval = Completer<bool>();
+        _approval = approval;
+        pendingPeer = name;
+        pendingCode = verificationCode(_identity!.fingerprint);
+        _changed();
+        final allowed = await approval.future.timeout(const Duration(seconds: 30), onTimeout: () => false);
+        if (_approval != approval || !enabled) {
+          response.statusCode = HttpStatus.forbidden;
+          return;
+        }
+        _approval = null;
+        pendingPeer = null;
+        pendingCode = null;
+        if (!allowed) {
+          response.statusCode = HttpStatus.forbidden;
+        } else {
+          _hostToken = randomToken();
+          peer = name;
+          response.write(_hostToken);
+        }
+        _changed();
+        return;
+      }
+      if (request.uri.path == '/sync' && WebSocketTransformer.isUpgradeRequest(request) &&
+          _hostToken != null && request.headers.value(HttpHeaders.authorizationHeader) == 'Bearer $_hostToken') {
+        final socket = await WebSocketTransformer.upgrade(request,
+            compression: CompressionOptions.compressionOff);
+        upgraded = true;
+        if (!enabled || _hostToken == null) {
+          await socket.close();
+          return;
+        }
+        _attach(socket);
+        return;
+      }
+      response.statusCode = HttpStatus.unauthorized;
+    } catch (_) {
+      if (!upgraded) response.statusCode = HttpStatus.badRequest;
+    } finally {
+      if (!upgraded) { try { await response.close(); } catch (_) {} }
+    }
+  }
+
+  void approve(bool allow) {
+    final request = _approval;
+    if (request != null && !request.isCompleted) request.complete(allow);
+  }
+
+  Future<void> connect(NearbyDevice device) async {
+    if (!enabled || paired || busy || _approval != null || _opening || _disposed) return;
+    if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(device.fingerprint) ||
+        device.fingerprint == _identity?.fingerprint ||
+        !isAllowedAddress(device.address, allowVpn: false) ||
+        device.port <= 0 || device.port > 65535) return;
+    final epoch = _epoch;
+    busy = true;
+    pendingCode = verificationCode(device.fingerprint);
+    status = 'Waiting for approval on ${device.name}';
+    _changed();
+    final http = newPinnedClient(device.fingerprint);
+    try {
+      final request = await http.postUrl(Uri(scheme: 'https', host: device.address,
+          port: device.port, path: '/pair', queryParameters: {'name': _name(), 'fp': _identity!.fingerprint}));
+      request.followRedirects = false;
+      final response = await request.close().timeout(const Duration(seconds: 40));
+      final token = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 5));
+      if (_disposed || epoch != _epoch || !enabled) return;
+      if (response.statusCode != HttpStatus.ok || !RegExp(r'^[A-Za-z0-9_-]{32}$').hasMatch(token)) {
+        throw StateError('Pairing declined');
+      }
+      _clientToken = token;
+      _target = device;
+      peer = device.name;
+      await _openClient(device);
+    } catch (_) {
+      status = 'Connection not approved or device unreachable.';
+    } finally {
+      http.close(force: true);
+      busy = false;
+      pendingCode = null;
+      _changed();
+    }
+  }
+
+  Future<void> _openClient(NearbyDevice device) async {
+    if (_opening || !enabled || _clientToken == null || _disposed) return;
+    _opening = true;
+    final epoch = _epoch;
+    final http = newPinnedClient(device.fingerprint);
+    try {
+      final socket = await WebSocket.connect(Uri(scheme: 'wss', host: device.address,
+          port: device.port, path: '/sync').toString(),
+          headers: {HttpHeaders.authorizationHeader: 'Bearer $_clientToken'},
+          customClient: http, compression: CompressionOptions.compressionOff)
+          .timeout(const Duration(seconds: 6));
+      if (_disposed || epoch != _epoch || !enabled || _clientToken == null) {
+        await socket.close();
+        http.close(force: true);
+        return;
+      }
+      _client?.close(force: true);
+      _client = http;
+      _target = device;
+      _attach(socket);
+    } catch (_) {
+      http.close(force: true);
+      _scheduleRetry();
+    } finally {
+      _opening = false;
+      _changed();
+    }
+  }
+
+  void _attach(WebSocket socket) {
+    final old = _socket;
+    _socket = socket;
+    if (old != null && old != socket) unawaited(old.close());
+    socket.pingInterval = const Duration(seconds: 12);
+    status = null;
+    _retry?.cancel();
+    _retry = null;
+    socket.listen((message) {
+      if (_socket != socket || _queued >= 12) return;
+      _queued++;
+      _incoming = _incoming.then((_) => _receive(message, socket)).whenComplete(() { _queued--; });
+    }, onDone: () => _lost(socket), onError: (Object _) => _lost(socket), cancelOnError: true);
+    _changed();
+  }
+
+  void _lost(WebSocket socket) {
+    if (_socket != socket) return;
+    _socket = null;
+    _client?.close(force: true);
+    _client = null;
+    status = 'Connection lost';
+    _changed();
+    _scheduleRetry();
+  }
+
+  void _scheduleRetry() {
+    if (_disposed || !enabled || !autoReconnect || _clientToken == null || connected || _retry != null) return;
+    _retry = Timer(const Duration(seconds: 8), () async {
+      _retry = null;
+      final target = _target;
+      if (!enabled || !autoReconnect || target == null || connected) return;
+      // Discover only the previously approved certificate after an address change.
+      NearbyDevice? found;
+      final finder = DeviceFinder((devices) {
+        for (final device in devices) {
+          if (device.fingerprint == target.fingerprint) found = device;
+        }
+      }, port: _port);
+      await finder.start();
+      if (enabled && !connected && _clientToken != null) {
+        await _openClient(found ?? target);
+      }
+    });
+  }
+
+  Future<void> setAutoReconnect(bool value) async {
+    autoReconnect = value;
+    if (!value) { _retry?.cancel(); _retry = null; }
+    else { _scheduleRetry(); }
+    _changed();
+  }
+
+  Future<void> disconnect() async {
+    _epoch++;
+    approve(false);
+    _approval = null;
+    pendingPeer = null;
+    pendingCode = null;
+    _retry?.cancel();
+    _retry = null;
+    final socket = _socket;
+    _socket = null;
+    if (socket != null) {
+      try { socket.add(jsonEncode({'kind': 'disconnect'})); await socket.close(1000, 'Disconnected'); } catch (_) {}
+    }
+    _hostToken = null;
+    _clientToken = null;
+    _target = null;
+    _client?.close(force: true);
+    _client = null;
+    peer = null;
+    status = null;
+    _changed();
+  }
+
+  Future<void> disable() async {
+    if (_stopping) return;
+    _stopping = true;
+    enabled = false;
+    _finder?.stop();
+    _finder = null;
+    scanning = false;
+    _responder?.stop();
+    _responder = null;
+    await disconnect();
+    await setScreenshotSync(false);
+    await setClipboardSync(false);
+    await _server?.close(force: true);
+    _server = null;
+    nearby = const [];
+    _stopping = false;
+    _changed();
+  }
+
+  Future<void> setScreenshotSync(bool value) async {
+    if (!Platform.isAndroid) return;
+    if (value && !enabled) return;
+    if (value) {
+      var granted = await _native.invokeMethod<bool>('startScreenshots') ?? false;
+      if (!granted) {
+        final photos = await Permission.photos.request();
+        if (!photos.isGranted) await Permission.storage.request();
+        granted = await _native.invokeMethod<bool>('startScreenshots') ?? false;
+      }
+      screenshots = granted && enabled;
+      if (!screenshots) {
+        await _native.invokeMethod<void>('stopScreenshots');
+        if (enabled) status = 'Allow access to all photos to sync new screenshots.';
+      }
+    } else {
+      screenshots = false;
+      await _native.invokeMethod<void>('stopScreenshots');
+    }
+    _changed();
+  }
+
+  Future<void> setClipboardSync(bool value) async {
+    clipboardSync = value && enabled;
+    _clipboardTimer?.cancel();
+    _clipboardTimer = null;
+    _lastClipboard = null;
+    if (Platform.isAndroid) {
+      await _native.invokeMethod<void>('clipboardEnabled', clipboardSync);
+    } else if (Platform.isWindows && clipboardSync) {
+      _sequence ??= DynamicLibrary.open('user32.dll')
+          .lookupFunction<Uint32 Function(), int Function()>('GetClipboardSequenceNumber');
+      _clipboardSequence = _sequence!();
+      _clipboardTimer = Timer.periodic(const Duration(milliseconds: 750), (_) => unawaited(_pollClipboard()));
+    }
+    _changed();
+  }
+
+  Future<void> _pollClipboard() async {
+    if (!clipboardSync || _readingClipboard || _sequence == null) return;
+    final now = _sequence!();
+    if (now == _clipboardSequence) return;
+    _clipboardSequence = now;
+    if (!connected) return;
+    _readingClipboard = true;
+    try {
+      final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+      if (text != null && text != _lastClipboard && !isSensitiveClipboard(text)) sendText(text);
+    } catch (_) {} finally { _readingClipboard = false; }
+  }
+
+  Future<void> copyText(String text) async {
+    _lastClipboard = text;
+    await Clipboard.setData(ClipboardData(text: text));
+    if (_sequence != null) _clipboardSequence = _sequence!();
+  }
+
+  Future<void> _takeShare() async {
+    try {
+      final text = await _native.invokeMethod<String>('takeShare');
+      if (_disposed || text == null || text.trim().isEmpty) return;
+      // Explicit share is held for confirmation if not connected.
+      if (!sendText(text)) { sharedText = text; _changed(); }
+    } catch (_) {}
+  }
+
+  Future<void> _nativeEvent(MethodCall call) async {
+    if (_disposed) return;
+    if (call.method == 'sharedText') { await _takeShare(); return; }
+    if (call.method == 'clipboard' && clipboardSync && connected) {
+      final text = call.arguments;
+      if (text is String && text != _lastClipboard && !isSensitiveClipboard(text)) sendText(text);
+    }
+    if (call.method == 'screenshot' && screenshots && connected) {
+      final data = call.arguments;
+      if (data is Map && data['bytes'] is Uint8List && data['name'] is String) {
+        await sendScreenshot(data['name'] as String, data['bytes'] as Uint8List);
+      }
+    }
+  }
+
+  bool sendText(String text) {
+    final socket = _socket;
+    if (socket == null || !enabled || text.trim().isEmpty || text.length > 16000) return false;
+    final kind = isEcosystemLink(text) ? EcosystemKind.link : EcosystemKind.text;
+    final id = randomToken();
+    _lastClipboard = text;
+    try {
+      socket.add(jsonEncode({'kind': kind.name, 'id': id, 'text': text}));
+    } catch (_) { return false; }
+    _add(EcosystemItem(id, kind, text, _name(), DateTime.now()));
+    if (sharedText == text) sharedText = null;
+    _changed();
+    return true;
+  }
+
+  Future<void> sendScreenshot(String name, Uint8List bytes) async {
+    final socket = _socket;
+    if (!enabled || socket == null || bytes.isEmpty || bytes.length > _maxImage || _imageExtension(bytes) == null) return;
+    final id = randomToken();
+    final message = await Isolate.run(() => jsonEncode({'kind': 'screenshot', 'id': id,
+      'name': name, 'data': base64Encode(bytes)}));
+    if (!enabled || _socket != socket || !screenshots) return;
+    try { socket.add(message); } catch (_) { return; }
+    await _storeImage(id, name, bytes, _name());
+  }
+
+  static String? _imageExtension(Uint8List bytes) {
+    if (bytes.length >= 8 && listEquals(bytes.sublist(0, 8), [137,80,78,71,13,10,26,10])) return '.png';
+    if (bytes.length >= 3 && bytes[0] == 255 && bytes[1] == 216 && bytes[2] == 255) return '.jpg';
+    return null;
+  }
+
+  Future<void> _receive(dynamic message, WebSocket socket) async {
+    if (_socket != socket || !enabled || message is! String || message.length > 12 * 1024 * 1024) return;
+    try {
+      final data = await Isolate.run(() => jsonDecode(message));
+      if (_socket != socket || !enabled || data is! Map) return;
+      final kind = data['kind'];
+      if (kind == 'disconnect') {
+        _socket = null;
+        _hostToken = null;
+        _clientToken = null;
+        _target = null;
+        peer = null;
+        await socket.close();
+        _client?.close(force: true);
+        _client = null;
+        _changed();
+        return;
+      }
+      final id = data['id'];
+      if (id is! String || !RegExp(r'^[A-Za-z0-9_-]{32}$').hasMatch(id) || _items.any((x) => x.id == id)) return;
+      final source = peer ?? 'Connected device';
+      if (kind == 'text' || kind == 'link') {
+        final text = data['text'];
+        if (text is! String || text.trim().isEmpty || text.length > 16000) return;
+        _add(EcosystemItem(id, isEcosystemLink(text) ? EcosystemKind.link : EcosystemKind.text, text, source, DateTime.now()));
+      } else if (kind == 'screenshot') {
+        final encoded = data['data'];
+        final name = data['name'];
+        if (encoded is! String || name is! String || encoded.length > (_maxImage * 4 ~/ 3 + 4)) return;
+        final bytes = await Isolate.run(() => base64Decode(encoded));
+        if (_socket != socket || !enabled || bytes.length > _maxImage || _imageExtension(bytes) == null) return;
+        await _storeImage(id, name, bytes, source);
+      }
+    } catch (_) {}
+  }
+
+  Directory? _cache;
+  Future<void> _storeImage(String id, String name, Uint8List bytes, String source) async {
+    final extension = _imageExtension(bytes);
+    if (extension == null || _disposed) return;
+    final epoch = _epoch;
+    final root = await getTemporaryDirectory();
+    final folder = _cache ??= Directory(p.join(root.path, 'ecosystem-${randomToken()}'));
+    await folder.create(recursive: true);
+    final safe = p.basename(name.replaceAll('\\', '/')).replaceAll(RegExp(r'[^a-zA-Z0-9_. -]'), '_');
+    final label = safe.isEmpty || safe.length > 150 ? 'Screenshot$extension' : '${p.basenameWithoutExtension(safe)}$extension';
+    final file = File(p.join(folder.path, '$id$extension'));
+    await file.writeAsBytes(bytes, flush: true);
+    if (_disposed || epoch != _epoch) { await file.delete(); return; }
+    _add(EcosystemItem(id, EcosystemKind.screenshot, label, source, DateTime.now(), file: file, size: bytes.length));
+  }
+
+  void _add(EcosystemItem item) {
+    if (_disposed || _items.any((x) => x.id == item.id)) return;
+    _items.insert(0, item);
+    // Bounded session history: 10 images and 50 text/link entries.
+    final same = _items.where((x) => (x.kind == EcosystemKind.screenshot) == (item.kind == EcosystemKind.screenshot)).toList();
+    final limit = item.kind == EcosystemKind.screenshot ? 10 : 50;
+    for (final old in same.skip(limit)) {
+      _items.remove(old);
+      if (old.file != null) unawaited(old.file!.delete().then<void>((_) {}, onError: (Object _) {}));
+    }
+    _changed();
+  }
+
+  Future<void> clear() async {
+    final old = List<EcosystemItem>.of(_items);
+    _items.clear();
+    sharedText = null;
+    _changed();
+    for (final item in old) { try { await item.file?.delete(); } catch (_) {} }
+  }
+
+  Future<File> save(EcosystemItem item) async {
+    if (item.file == null) throw StateError('Not an image');
+    if (!await ensureStorageAccess()) throw StateError('Storage permission required');
+    final dir = await downloadDirectory();
+    await dir.create(recursive: true);
+    final file = File(p.join(dir.path, item.value));
+    final target = await file.exists() ? File(p.join(dir.path, '${p.basenameWithoutExtension(item.value)}_${DateTime.now().millisecondsSinceEpoch}${p.extension(item.value)}')) : file;
+    return item.file!.copy(target.path);
+  }
+
+  Future<bool> openLink(String text) async {
+    if (!isEcosystemLink(text)) return false;
+    if (Platform.isAndroid) return await _native.invokeMethod<bool>('openLink', text.trim()) ?? false;
+    if (Platform.isWindows) {
+      // Direct executable invocation, never interpolate a URL into a shell.
+      await Process.start('rundll32.exe', ['url.dll,FileProtocolHandler', text.trim()], mode: ProcessStartMode.detached);
+      return true;
+    }
+    return false;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _retry?.cancel();
+    _clipboardTimer?.cancel();
+    _finder?.stop();
+    if (Platform.isAndroid) _native.setMethodCallHandler(null);
+    unawaited(disable());
+    unawaited(clear().whenComplete(() async { try { await _cache?.delete(recursive: true); } catch (_) {} }));
+    super.dispose();
+  }
+}

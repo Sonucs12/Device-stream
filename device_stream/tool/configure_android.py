@@ -14,7 +14,8 @@ PERMISSIONS = [
     ('POST_NOTIFICATIONS', ''),
     ('REQUEST_INSTALL_PACKAGES', ''),
     ('MANAGE_EXTERNAL_STORAGE', ''),
-    ('READ_EXTERNAL_STORAGE', ' android:maxSdkVersion="29"'),
+    ('READ_EXTERNAL_STORAGE', ' android:maxSdkVersion="32"'),
+    ('READ_MEDIA_IMAGES', ''),
     ('WRITE_EXTERNAL_STORAGE', ' android:maxSdkVersion="29"'),
 ]
 SERVICE = (
@@ -36,6 +37,20 @@ if 'MANAGE_EXTERNAL_STORAGE' not in text:
     text = text.replace('<application', permissions + '    <application android:requestLegacyExternalStorage="true"', 1)
     text = text.replace('</application>', SERVICE + '    </application>', 1)
     text = re.sub(r'android:label="[^"]*"', 'android:label="DeviceStream"', text, count=1)
+    manifest.write_text(text, encoding='utf-8')
+
+# Explicit text/link shares from the Android system share sheet.
+text = manifest.read_text(encoding='utf-8')
+if 'android.intent.action.SEND"' not in text:
+    text = text.replace(
+        '</activity>',
+        '    <intent-filter>\n'
+        '        <action android:name="android.intent.action.SEND"/>\n'
+        '        <category android:name="android.intent.category.DEFAULT"/>\n'
+        '        <data android:mimeType="text/plain"/>\n'
+        '    </intent-filter>\n'
+        '</activity>', 1,
+    )
     manifest.write_text(text, encoding='utf-8')
 
 # A separate, non-exported provider for the APK installer. The native bridge

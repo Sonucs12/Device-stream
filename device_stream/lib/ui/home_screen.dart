@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../controllers/connections_controller.dart';
+import '../controllers/ecosystem_controller.dart';
 import '../controllers/host_controller.dart';
 import '../controllers/settings_controller.dart';
 import '../controllers/transfer_controller.dart';
@@ -9,6 +10,7 @@ import '../controllers/update_controller.dart';
 import '../services/android_bridge.dart';
 import 'screens/connect_screen.dart';
 import 'screens/dashboard_screen.dart';
+import 'screens/ecosystem_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/share_screen.dart';
 import 'screens/transfers_screen.dart';
@@ -24,6 +26,7 @@ class HomeScreen extends StatefulWidget {
     required this.settings,
     required this.updates,
     required this.connections,
+    required this.ecosystem,
   });
 
   final HostController host;
@@ -31,6 +34,7 @@ class HomeScreen extends StatefulWidget {
   final SettingsController settings;
   final UpdateController updates;
   final ConnectionsController connections;
+  final EcosystemController ecosystem;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -42,6 +46,7 @@ const List<Destination> _destinations = [
   (icon: Icons.live_tv, label: 'Watch'),
   (icon: Icons.download, label: 'Transfers'),
   (icon: Icons.settings, label: 'Settings'),
+  (icon: Icons.devices, label: 'Ecosystem'),
 ];
 
 class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
@@ -87,6 +92,7 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
       onWatch: () => _select(2),
     ),
     SettingsScreen(settings: widget.settings, updates: widget.updates),
+    EcosystemScreen(controller: widget.ecosystem),
   ];
 
   void _select(int index) {

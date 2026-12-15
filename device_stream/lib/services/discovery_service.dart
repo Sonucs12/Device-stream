@@ -21,10 +21,11 @@ class DiscoveryResponder {
     required String name,
     required int serverPort,
     required String fingerprint,
+    int listenPort = discoveryPort,
   }) async {
     final socket = await RawDatagramSocket.bind(
       InternetAddress.anyIPv4,
-      discoveryPort,
+      listenPort,
     );
     final reply = utf8.encode(
       jsonEncode({
@@ -80,11 +81,12 @@ Future<DiscoveryState> runDiscoveryRounds({
 
 /// One cancellable scan session, at most three broadcast rounds.
 class DeviceFinder {
-  DeviceFinder(this.onChanged, {this.onState, this.addressLookup = discoveryAddresses});
+  DeviceFinder(this.onChanged, {this.onState, this.addressLookup = discoveryAddresses, this.port = discoveryPort});
 
   final void Function(List<NearbyDevice>) onChanged;
   final void Function(DiscoveryState)? onState;
   final Future<List<String>> Function() addressLookup;
+  final int port;
   final _seen = <NearbyDevice>{};
   List<String> _own = const [];
   RawDatagramSocket? _socket;
@@ -163,8 +165,8 @@ class DeviceFinder {
             while ((packet = bound.receive()) != null) { _read(packet!); }
           }, onError: (Object _) {});
         }
-        socket.send(utf8.encode(_query), InternetAddress('${address.substring(0, address.lastIndexOf('.'))}.255'), discoveryPort);
-        socket.send(utf8.encode(_query), InternetAddress('255.255.255.255'), discoveryPort);
+        socket.send(utf8.encode(_query), InternetAddress('${address.substring(0, address.lastIndexOf('.'))}.255'), port);
+        socket.send(utf8.encode(_query), InternetAddress('255.255.255.255'), port);
       } catch (_) {
         // The default-route probe below remains available.
       }
@@ -175,7 +177,7 @@ class DeviceFinder {
     };
     for (final target in targets) {
       try {
-        _socket?.send(utf8.encode(_query), InternetAddress(target), discoveryPort);
+        _socket?.send(utf8.encode(_query), InternetAddress(target), port);
       } on SocketException {
         // This network may not allow broadcast.
       }

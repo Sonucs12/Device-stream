@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import 'controllers/connections_controller.dart';
+import 'controllers/ecosystem_controller.dart';
 import 'controllers/host_controller.dart';
 import 'controllers/settings_controller.dart';
 import 'controllers/transfer_controller.dart';
@@ -27,6 +28,7 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> {
   late final _updates = UpdateController(_settings);
   final _connections = ConnectionsController();
   late final _host = HostController(_settings);
+  late final _ecosystem = EcosystemController(() => _settings.value.deviceName);
 
   String? _service;
 
@@ -38,7 +40,7 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> {
         ? 'share:$folder'
         : _transfers.downloading
             ? 'download'
-            : null;
+            : _ecosystem.enabled ? 'ecosystem' : null;
     if (next == _service) return;
     _service = next;
     if (next == null) {
@@ -47,10 +49,10 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> {
       AndroidBridge.startService(
         title: folder != null
             ? 'DeviceStream is sharing'
-            : 'DeviceStream is downloading',
+            : next == 'ecosystem' ? 'DeviceStream Ecosystem' : 'DeviceStream is downloading',
         text: folder != null
             ? p.basename(folder)
-            : 'Downloads continue in the background',
+            : next == 'ecosystem' ? 'Trusted device sync is enabled' : 'Downloads continue in the background',
         stoppable: folder != null,
       );
     }
@@ -60,6 +62,7 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> {
   void initState() {
     super.initState();
     _host.addListener(_applyService);
+    _ecosystem.addListener(_applyService);
     _transfers.addListener(_applyService);
     AndroidBridge.onInstallerStatus(_updates.onInstallerStatus);
     _updates.check(quiet: true);
@@ -82,6 +85,8 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> {
   @override
   void dispose() {
     AndroidBridge.stopService();
+    _ecosystem.removeListener(_applyService);
+    _ecosystem.dispose();
     _host.dispose();
     _transfers.dispose();
     AndroidBridge.onInstallerStatus(null);
@@ -115,6 +120,7 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> {
         settings: _settings,
         updates: _updates,
         connections: _connections,
+        ecosystem: _ecosystem,
       ),
     );
   }
