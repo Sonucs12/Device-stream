@@ -12,6 +12,8 @@ import '../widgets/file_name_text.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
+import '../widgets/setting_switch.dart';
+import '../widgets/settings_sheet.dart';
 import '../widgets/dialogs.dart';
 
 class EcosystemScreen extends StatelessWidget {
@@ -166,27 +168,39 @@ class EcosystemScreen extends StatelessWidget {
   }
 
   void _settings(BuildContext context) {
-    showModalBottomSheet<void>(context: context, showDragHandle: true, useSafeArea: true,
-      builder: (context) => ListenableBuilder(listenable: controller, builder: (context, _) => SingleChildScrollView(
-        padding: const EdgeInsets.all(16), child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('Ecosystem settings', style: Theme.of(context).textTheme.titleLarge),
-          if (Platform.isAndroid) SwitchListTile(title: const Text('Auto-sync screenshots'),
-            subtitle: const Text('Only new screenshots, while a trusted device is connected.'),
-            value: controller.screenshots, onChanged: controller.enabled ? controller.setScreenshotSync : null),
-          SwitchListTile(title: const Text('Sync copied text'),
-            subtitle: Text(Platform.isAndroid ? 'Detect new text when the app regains focus. Use Share for immediate sending from other apps.' : 'Watch for new clipboard text and links.'),
-            value: controller.clipboardSync, onChanged: controller.enabled ? controller.setClipboardSync : null),
-          SwitchListTile(title: const Text('Automatically reconnect'), value: controller.autoReconnect,
-            onChanged: controller.setAutoReconnect),
-          ListTile(title: const Text('Clear history'), leading: const Icon(Icons.delete_outline),
-            onTap: () async {
-              if (await confirmDialog(context, title: 'Clear Ecosystem history?', message: 'Remove the local activity and cached screenshots. Saved files are kept.', action: 'Clear')) {
-                await controller.clear();
-              }
-            }),
-        ]),
-      )),
+    showSettingsSheet(
+      context,
+      icon: Icons.settings_outlined,
+      title: 'Ecosystem settings',
+      listenable: controller,
+      children: (context) => [
+        if (Platform.isAndroid)
+          SettingSwitch(
+            title: 'Auto-sync screenshots',
+            value: controller.screenshots,
+            onChanged: controller.enabled && !controller.screenshotBusy
+                ? controller.setScreenshotSync : null,
+          ),
+        SettingSwitch(
+          title: 'Auto-sync copied text',
+          value: controller.clipboardSync,
+          onChanged: controller.enabled ? controller.setClipboardSync : null,
+        ),
+        SettingSwitch(
+          title: 'Automatically reconnect',
+          value: controller.autoReconnect,
+          onChanged: controller.setAutoReconnect,
+        ),
+      ],
     );
+  }
+
+  Future<void> _clearHistory(BuildContext context) async {
+    if (await confirmDialog(context, title: 'Clear Ecosystem history?',
+        message: 'Remove the local activity and cached screenshots. Saved files are kept.',
+        action: 'Clear')) {
+      await controller.clear();
+    }
   }
 
   @override
@@ -212,6 +226,12 @@ class EcosystemScreen extends StatelessWidget {
               else OutlinedButton.icon(onPressed: c.scanning || c.busy ? null : c.search, icon: const Icon(Icons.radar), label: const Text('Nearby')),
               OutlinedButton(onPressed: c.disable, child: const Text('Pause sync')),
             ],
+            OutlinedButton.icon(
+              onPressed: c.items.isEmpty && c.sharedText == null
+                  ? null : () => _clearHistory(context),
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('Clear history'),
+            ),
           ]),
           if (c.enabled && !c.paired && c.pendingPeer == null) ...[
             if (c.scanning) const LinearProgressIndicator(),

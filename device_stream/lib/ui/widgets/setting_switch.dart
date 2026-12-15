@@ -15,7 +15,7 @@ class SettingSwitch extends StatelessWidget {
   final String title;
   final String? description;
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -23,8 +23,8 @@ class SettingSwitch extends StatelessWidget {
     return MergeSemantics(
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        mouseCursor: SystemMouseCursors.click,
-        onTap: () => onChanged(!value),
+        mouseCursor: onChanged == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
+        onTap: onChanged == null ? null : () => onChanged!(!value),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Row(

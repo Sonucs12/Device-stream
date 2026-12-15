@@ -10,7 +10,7 @@ import 'busy_button.dart';
 import 'dialogs.dart';
 import 'messages.dart';
 import 'section_card.dart';
-import 'dialog_details.dart';
+import 'settings_sheet.dart';
 import 'transfer_actions.dart';
 
 /// The devices that can read your share, with a way to remove each one.
@@ -119,79 +119,61 @@ class ShareDownloadSwitch extends StatelessWidget {
 }
 
 Future<void> _showDownloadSettings(BuildContext context, HostController host,
-    {ClientSession? device}) => showModalBottomSheet<void>(
-  context: context,
-  showDragHandle: true,
-  useSafeArea: true,
-  constraints: const BoxConstraints(maxWidth: 640),
-  isScrollControlled: true,
-  builder: (context) => SafeArea(
-    top: false,
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      child: ListenableBuilder(
-        listenable: host,
-        builder: (context, _) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            DialogHeading(
-              icon: device == null ? Icons.settings_outlined : Icons.devices_other,
-              title: device?.name ?? 'Download settings',
-            ),
-            SwitchListTile(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              title: const Text('Allow downloads'),
-              subtitle: Text(device == null
-                  ? 'When off, devices can only view supported media.'
-                  : host.allowDownloads
-                      ? 'Allow this device to save shared files.'
-                      : 'Downloads are disabled for the entire share.'),
-              value: device == null ? host.allowDownloads : host.canDownload(device),
-              onChanged: !host.isSharing || (device != null && (device.revoked || !host.allowDownloads))
-                  ? null
-                  : (allowed) {
-                      if (device == null) {
-                        host.setAllowDownloads(allowed);
-                      } else {
-                        host.setDeviceDownloads(device, allowed);
-                      }
-                    },
-            ),
-            if (device != null) ...[
-              if (!host.allowDownloads)
-                OutlinedButton(onPressed: () => host.setAllowDownloads(true), child: const Text('Enable downloads for the share')),
-              const Divider(),
-              Text('Shared files', style: Theme.of(context).textTheme.titleMedium),
-              for (final item in host.deviceSharedItems(device))
-                Text(item),
-              const SizedBox(height: 6),
-              TransferActionGrid(minColumnWidth: 220, children: [
-              BusyButton(
-                kind: ButtonKind.outlined,
-                label: 'Choose another folder',
-                icon: Icons.folder_open,
-                onPressed: !host.isSharing || device.revoked || host.busy ? null : () async {
-                  final message = await host.replaceDeviceShare(device, pickFolder: FilePicker.getDirectoryPath);
-                  if (context.mounted && message != null) showMessage(context, message);
-                },
-              ),
-              BusyButton(
-                kind: ButtonKind.outlined,
-                label: 'Choose other files',
-                icon: Icons.file_present,
-                onPressed: !host.isSharing || device.revoked || host.busy ? null : () async {
-                  final message = await host.replaceDeviceShare(device, pickFiles: () => pickFilesToSend(FileType.any));
-                  if (context.mounted && message != null) showMessage(context, message);
-                },
-              ),
-              ]),
-            ],
-          ],
-        ),
-      ),
+    {ClientSession? device}) => showSettingsSheet(
+  context,
+  icon: device == null ? Icons.settings_outlined : Icons.devices_other,
+  title: device?.name ?? 'Download settings',
+  listenable: host,
+  children: (context) => [
+    SwitchListTile(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      title: const Text('Allow downloads'),
+      subtitle: Text(device == null
+          ? 'When off, devices can only view supported media.'
+          : host.allowDownloads
+              ? 'Allow this device to save shared files.'
+              : 'Downloads are disabled for the entire share.'),
+      value: device == null ? host.allowDownloads : host.canDownload(device),
+      onChanged: !host.isSharing || (device != null && (device.revoked || !host.allowDownloads))
+          ? null
+          : (allowed) {
+              if (device == null) {
+                host.setAllowDownloads(allowed);
+              } else {
+                host.setDeviceDownloads(device, allowed);
+              }
+            },
     ),
-  ),
+    if (device != null) ...[
+      if (!host.allowDownloads)
+        OutlinedButton(onPressed: () => host.setAllowDownloads(true), child: const Text('Enable downloads for the share')),
+      const Divider(),
+      Text('Shared files', style: Theme.of(context).textTheme.titleMedium),
+      for (final item in host.deviceSharedItems(device))
+        Text(item),
+      const SizedBox(height: 6),
+      TransferActionGrid(minColumnWidth: 220, children: [
+      BusyButton(
+        kind: ButtonKind.outlined,
+        label: 'Choose another folder',
+        icon: Icons.folder_open,
+        onPressed: !host.isSharing || device.revoked || host.busy ? null : () async {
+          final message = await host.replaceDeviceShare(device, pickFolder: FilePicker.getDirectoryPath);
+          if (context.mounted && message != null) showMessage(context, message);
+        },
+      ),
+      BusyButton(
+        kind: ButtonKind.outlined,
+        label: 'Choose other files',
+        icon: Icons.file_present,
+        onPressed: !host.isSharing || device.revoked || host.busy ? null : () async {
+          final message = await host.replaceDeviceShare(device, pickFiles: () => pickFilesToSend(FileType.any));
+          if (context.mounted && message != null) showMessage(context, message);
+        },
+      ),
+      ]),
+    ],
+  ],
 );
+
