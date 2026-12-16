@@ -341,11 +341,12 @@ class TransferController extends ChangeNotifier {
   }
 
   /// Downloads several files one after another, skipping those already saved.
-  Future<String> addAll(RemoteClient client, List<RemoteEntry> entries) async {
+  Future<String> addAll(RemoteClient client, List<RemoteEntry> entries, {Future<void> Function()? beforeQueue}) async {
     if (!client.downloadsAllowed.value) return downloadDeniedMessage;
     if (!await ensureStorageAccess()) return 'Storage permission is needed.';
     await AndroidBridge.requestNotifications();
     final directory = await downloadDirectory();
+    await beforeQueue?.call();
     final queued = <Transfer>[];
     for (final entry in entries) {
       final file = File(p.join(directory.path, safeFileName(entry.name)));

@@ -274,6 +274,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
   Future<void> _review(RemoteClient client, {bool onlyOffer = false}) async {
       if (!mounted) return;
       await client.ping();
+      widget.connections.refreshOfferState(client);
       final revision = client.transferOffer;
       final hasOffer = revision.isNotEmpty;
       if (onlyOffer && !hasOffer) { await _noIncomingRequest(client); return; }
@@ -294,7 +295,11 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
           downloadsAllowed: client.downloadsAllowed,
         ),
       );
-      if (!mounted || choice == null) return;
+      if (!mounted) return;
+      if (choice == null) {
+        if (hasOffer) await _decide(client, revision, const []);
+        return;
+      }
       if (choice.choice != _ReceiveChoice.download) {
         final watch = choice.choice == _ReceiveChoice.watch;
         if (watch) widget.onWatch?.call();
@@ -320,9 +325,19 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
             return;
           }
         }
-        final message = await widget.transfers.addAll(client, choice.files);
+        final message = await widget.transfers.addAll(client, choice.files,
+          beforeQueue: hasOffer ? () => _decide(client, revision, choice.files.map((file) => file.path).toList()) : null,
+        );
         if (mounted) showMessage(context, message);
       }
+  }
+
+  Future<void> _decide(RemoteClient client, String revision, List<String> paths) async {
+    try {
+      await client.decideTransferOffer(revision, paths);
+    } finally {
+      widget.connections.refreshOfferState(client);
+    }
   }
 
   @override

@@ -8,14 +8,14 @@ import '../models/device_kind.dart';
 
 /// A device whose files this one is viewing.
 class Connection {
-  Connection(this.client) : downloadsAllowed = client.downloadsAllowed.value, deviceKind = client.deviceKind;
+  Connection(this.client) : downloadsAllowed = client.downloadsAllowed.value, deviceKind = client.deviceKind, transferOffer = client.transferOffer;
 
   final RemoteClient client;
   String? watching;
   bool online = true;
   bool downloadsAllowed;
   DeviceKind deviceKind;
-  String transferOffer = '';
+  String transferOffer;
 }
 
 /// Keeps connections open while the app runs, so going back to a device does
@@ -168,6 +168,14 @@ class ConnectionsController extends ChangeNotifier {
     }
     if (_still(item)) {
       _setOnline(item, true);
+      _checkDownloadPermission(item);
+    }
+  }
+
+  /// Update the connected-device row immediately after an offer decision.
+  void refreshOfferState(RemoteClient client) {
+    final item = find(client.fingerprint);
+    if (item != null && identical(item.client, client) && _still(item)) {
       _checkDownloadPermission(item);
     }
   }

@@ -6,10 +6,11 @@ import '../models/app_settings.dart';
 
 /// Bytes supplied by the host for one actual file transfer, not media preview.
 class OutgoingTransfer {
-  OutgoingTransfer({required this.name, required this.total, required this.sent, this.id, this.sourceKey});
+  OutgoingTransfer({required this.name, required this.total, required this.sent, this.id, this.sourceKey, this.acceptedPath});
 
   final String? id;
   final String? sourceKey;
+  final String? acceptedPath;
   /// Immutable origin: explicit Send files offer or normal shared-file download.
   bool get directTransfer => sourceKey?.startsWith('offer|') ?? false;
   bool paused = false;
@@ -28,6 +29,15 @@ class OutgoingTransfer {
   bool finished = false;
   bool sentFully = false;
   double get progress => total == 0 ? 1.0 : (sent / total).clamp(0.0, 1.0).toDouble();
+}
+
+/// A consumed offer grants only selected files, to the same authenticated
+/// session. Bind each accepted file to its first download ID for resume.
+class AcceptedSendFile {
+  AcceptedSendFile(this.guard, this.revision);
+  final PathGuard guard;
+  final String revision;
+  String? transferId;
 }
 
 /// One device that was given access.
@@ -60,6 +70,15 @@ class ClientSession {
   String transferRevision = '';
   String? transferLabel;
   List<String> transferItems = const [];
+  String? lastPublicRevision;
+  final acceptedSends = <String, AcceptedSendFile>{};
+
+  void clearPendingOffer() {
+    transferGuard = null;
+    transferRevision = '';
+    transferLabel = null;
+    transferItems = const [];
+  }
 
   /// Viewers ping every 10 seconds while they are connected.
   bool get isActive {
@@ -174,6 +193,8 @@ class SessionRegistry {
 
   void revoke(ClientSession session) {
     session.revoked = true;
+    session.clearPendingOffer();
+    session.acceptedSends.clear();
     _sessions.remove(session);
     inviteCode = randomToken();
     onChanged();
@@ -209,6 +230,10 @@ class SessionRegistry {
     transfer.paused = false;
     transfer.ready = false;
     transfer.sentFully = sentFully && !transfer.cancelled;
+    final path = transfer.acceptedPath;
+    if (path != null && session.acceptedSends[path]?.transferId == transfer.id) {
+      session.acceptedSends.remove(path);
+    }
     if (!session.revoked && _sessions.contains(session)) {
       session.recentOutgoing.insert(0, transfer);
       if (session.recentOutgoing.length > 20) session.recentOutgoing.removeLast();

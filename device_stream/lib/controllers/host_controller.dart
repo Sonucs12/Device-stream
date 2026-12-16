@@ -87,8 +87,8 @@ class HostController extends ChangeNotifier {
   bool _isSendTransfer(OutgoingTransfer transfer) =>
       transfer.directTransfer;
   bool get hasActiveSends => _server?.registry.sessions.any((session) =>
-      !session.revoked && session.outgoing.any((transfer) =>
-        !transfer.finished && !transfer.cancelled && _isSendTransfer(transfer))) ?? false;
+      !session.revoked && (session.acceptedSends.isNotEmpty || session.outgoing.any((transfer) =>
+        !transfer.finished && !transfer.cancelled && _isSendTransfer(transfer)))) ?? false;
   String get sendingLabel {
     final targeted = _server?.registry.sessions.where((s) => s.transferLabel != null).toList() ?? [];
     if (targeted.isNotEmpty) {
@@ -268,19 +268,19 @@ class HostController extends ChangeNotifier {
   }
 
   /// Withdraw pending send requests while keeping Watch and existing sessions.
-  void withdrawSendRequests() {
+  void withdrawSendRequests({bool cancelAccepted = false}) {
     final server = _server;
-    if (server == null || (!_sending && !hasTargetedOffers)) return;
+    if (server == null || (!_sending && !hasTargetedOffers && !(cancelAccepted && hasActiveSends))) return;
     if (_sending) {
       _sending = false;
       _sharedItems = const [];
       folder = 'No files selected';
     }
-    server.clearOffers();
+    server.clearOffers(cancelAccepted: cancelAccepted);
     _notify();
   }
 
-  Future<void> stopSending() async => withdrawSendRequests();
+  Future<void> stopSending() async => withdrawSendRequests(cancelAccepted: true);
 
   void pauseOutgoing(ClientSession session, OutgoingTransfer transfer) =>
       _server?.registry.pauseOutgoing(session, transfer);

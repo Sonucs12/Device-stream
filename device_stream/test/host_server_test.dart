@@ -289,6 +289,59 @@ void main() {
     expect(transfer.sentFully, isTrue);
   });
 
+  test('accept consumes the request but selected files can download sequentially and resume', () async {
+    final session = server.registry.sessions.first;
+    final token = session.token;
+    final first = await File(p.join(temp.path, 'first.pdf')).writeAsString('first');
+    final second = await File(p.join(temp.path, 'second.pdf')).writeAsString('second');
+    final skipped = await File(p.join(temp.path, 'skipped.pdf')).writeAsString('skipped');
+    await server.offerFiles(session, [first.path, second.path, skipped.path], '3 files');
+    final entries = await client.listTransferFiles();
+    final selected = entries.where((entry) => entry.name != 'skipped.pdf').toList();
+    final revision = client.transferOffer;
+    await client.decideTransferOffer(revision, selected.map((entry) => entry.path).toList());
+    expect(client.transferOffer, isEmpty);
+    expect(session.transferItems, isEmpty);
+    expect(await client.listTransferFiles(), isEmpty);
+    expect(session.token, token);
+    expect(await status(client.secureDownloadUri(entries.firstWhere((e) => e.name == 'skipped.pdf').path, offer: true), client.headers), 404);
+    for (final entry in selected) {
+      final download = FileDownload(uri: client.secureDownloadUri(entry.path, offer: true),
+        headers: client.headers, entry: entry, directory: temp, newClient: client.newClient);
+      final headers = {...client.headers, 'x-devicestream-transfer-id': download.transferId};
+      expect(await status(download.uri, {...headers, HttpHeaders.rangeHeader: 'bytes=0-1'}), 206);
+      expect(await status(download.uri, {...headers, HttpHeaders.rangeHeader: 'bytes=2-'}), 206);
+      expect(await download.control('complete'), 'sent');
+      expect(await status(download.uri, headers), 404);
+    }
+    expect(session.acceptedSends, isEmpty);
+    await server.offerFiles(session, [first.path], 'new request');
+    await client.ping();
+    expect(client.transferOffer, isNot(revision));
+    expect(client.transferOffer, isNotEmpty);
+    expect(session.token, token);
+  });
+
+  test('decline removes only the reviewed request and does not disconnect', () async {
+    final session = server.registry.sessions.first;
+    final token = session.token;
+    final file = await File(p.join(temp.path, 'offer.pdf')).writeAsString('file');
+    await server.offerFiles(session, [file.path], 'first');
+    final entry = (await client.listTransferFiles()).single;
+    final old = client.transferOffer;
+    await server.offerFiles(session, [file.path], 'second');
+    await expectLater(client.decideTransferOffer(old, const []), throwsA(isA<RemoteException>()));
+    await client.ping();
+    expect(client.transferOffer, isNotEmpty);
+    await client.decideTransferOffer(client.transferOffer, const []);
+    expect(client.transferOffer, isEmpty);
+    expect(session.transferItems, isEmpty);
+    expect(session.acceptedSends, isEmpty);
+    expect(session.token, token);
+    expect(await status(client.secureDownloadUri(entry.path, offer: true), client.headers), 404);
+    expect((await client.list('')).single.name, 'a.mp4');
+  });
+
   test('a two-file send keeps both entries and allows sequential downloads', () async {
     final session = server.registry.sessions.first;
     final first = await File(p.join(temp.path, 'first.pdf')).writeAsString('first');

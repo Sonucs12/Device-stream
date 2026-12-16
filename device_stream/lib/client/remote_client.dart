@@ -63,6 +63,8 @@ class RemoteClient {
   final ValueNotifier<bool> downloadsAllowed;
   final shareRevision = ValueNotifier<String>('original');
   String transferOffer = '';
+  int _requestSequence = 0;
+  int _offerSequence = 0;
   DeviceKind deviceKind;
 
   void _updatePermission(String? permission) {
@@ -263,6 +265,20 @@ class RemoteClient {
     }
   }
 
+  /// Accept selected paths or decline (empty list) without closing the session.
+  Future<void> decideTransferOffer(String revision, List<String> paths) async {
+    try {
+      await _get(_uri('/transfer-decision').replace(queryParameters: {
+        'revision': revision,
+      }), decisionPaths: paths);
+    } on RemoteException catch (e) {
+      if (e.status == HttpStatus.conflict) {
+        throw const RemoteException('This request has changed or expired. Ask the sender to send again.', HttpStatus.conflict);
+      }
+      rethrow;
+    }
+  }
+
   /// Finds the device again after a network change, even at a new address.
   Future<bool> reconnect({bool discover = true}) =>
       _reconnecting ??= _reconnect(discover: discover).whenComplete(() => _reconnecting = null);
@@ -346,16 +362,25 @@ class RemoteClient {
         queryParameters: path == null ? null : {'path': path},
       );
 
-  Future<String> _get(Uri uri, {bool preview = false}) async {
+  Future<String> _get(Uri uri, {bool preview = false, List<String>? decisionPaths}) async {
     const limit = Duration(seconds: 15);
-    final request = await _client.getUrl(uri).timeout(limit);
+    final sequence = ++_requestSequence;
+    final request = await (decisionPaths == null ? _client.getUrl(uri) : _client.postUrl(uri)).timeout(limit);
     (preview ? previewHeaders : headers).forEach(request.headers.set);
+    if (decisionPaths != null) {
+      request.headers.contentType = ContentType.json;
+      request.write(jsonEncode(decisionPaths));
+    }
     final response = await request.close().timeout(limit);
     _updatePermission(response.headers.value(downloadPermissionHeader));
     deviceKind = DeviceKind.parse(response.headers.value('x-devicestream-device-kind'));
     final revision = response.headers.value('x-devicestream-share');
     if (revision != null) shareRevision.value = revision;
-    transferOffer = response.headers.value('x-devicestream-transfer') ?? '';
+    // An older in-flight ping cannot bring a consumed request back.
+    if (sequence >= _offerSequence) {
+      _offerSequence = sequence;
+      transferOffer = response.headers.value('x-devicestream-transfer') ?? '';
+    }
     final bytes = <int>[];
     await for (final chunk in response.timeout(limit)) {
       bytes.addAll(chunk);

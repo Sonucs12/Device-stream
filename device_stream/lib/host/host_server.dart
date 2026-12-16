@@ -124,7 +124,7 @@ class HostServer {
     registry.onChanged();
   }
 
-  void clearOffers() {
+  void clearOffers({bool cancelAccepted = true}) {
     if (_publicOffer != null) {
       _publicOffer = null;
       _publicItems = const [];
@@ -137,14 +137,12 @@ class HostServer {
     }
     for (final session in registry.sessions) {
       for (final transfer in List<OutgoingTransfer>.of(session.outgoing)) {
-        if (transfer.directTransfer) {
+        if (transfer.directTransfer && (cancelAccepted || transfer.acceptedPath == null)) {
           registry.cancelOutgoing(session, transfer);
         }
       }
-      session.transferGuard = null;
-      session.transferRevision = '';
-      session.transferLabel = null;
-      session.transferItems = const [];
+      session.clearPendingOffer();
+      if (cancelAccepted) session.acceptedSends.clear();
     }
     registry.onChanged();
   }
@@ -233,6 +231,12 @@ class HostServer {
       response.statusCode = HttpStatus.serviceUnavailable;
       return;
     }
+    if (path == '/transfer-decision' && request.method == 'POST') {
+      session.lastSeen = DateTime.now();
+      await _decideOffer(request, session);
+      _permissionHeader(response, session);
+      return;
+    }
     if (path == '/transfer-control' && (request.method == 'GET' || request.method == 'POST')) {
       session.lastSeen = DateTime.now();
       final id = request.uri.queryParameters['id'];
@@ -299,12 +303,16 @@ class HostServer {
       // Send-file QR/nearby invitations create an explicit transfer offer,
       // not a permanent Watch share. Rejoining never restores a revoked offer.
       final public = _publicOffer;
-      if (public != null && session.transferGuard == null) {
-        session.transferGuard = public;
-        session.transferRevision = _publicRevision;
-        session.transferItems = _publicItems;
-        session.transferLabel = _publicItems.length == 1 ? _publicItems.single : '${_publicItems.length} selected files';
-        registry.onChanged();
+      if (public != null && session.lastPublicRevision != _publicRevision) {
+        // A repeat join must not recreate an accepted or declined invitation.
+        session.lastPublicRevision = _publicRevision;
+        if (session.transferGuard == null) {
+          session.transferGuard = public;
+          session.transferRevision = _publicRevision;
+          session.transferItems = _publicItems;
+          session.transferLabel = _publicItems.length == 1 ? _publicItems.single : '${_publicItems.length} selected files';
+          registry.onChanged();
+        }
       }
       _permissionHeader(request.response, session);
       request.response.write(session.token);
@@ -387,6 +395,66 @@ class HostServer {
     request.response.write(jsonEncode([for (final e in entries) e.toJson()]));
   }
 
+  /// Consume precisely the revision the receiver reviewed. Empty paths mean
+  /// decline; nonempty paths become private grants, separate from invitations.
+  Future<void> _decideOffer(HttpRequest request, ClientSession session) async {
+    final response = request.response;
+    final revision = request.uri.queryParameters['revision'];
+    final guard = session.transferGuard;
+    if (revision == null || revision.isEmpty || revision != session.transferRevision || guard == null) {
+      response.statusCode = HttpStatus.conflict;
+      return;
+    }
+    final bytes = <int>[];
+    await for (final chunk in request) {
+      bytes.addAll(chunk);
+      if (bytes.length > 1024 * 1024) {
+        response.statusCode = HttpStatus.requestEntityTooLarge;
+        return;
+      }
+    }
+    final List<String> selected;
+    try {
+      final raw = jsonDecode(utf8.decode(bytes));
+      if (raw is! List || raw.any((value) => value is! String)) {
+        throw const FormatException('Invalid selection');
+      }
+      selected = raw.cast<String>().toSet().toList();
+    } catch (_) {
+      response.statusCode = HttpStatus.badRequest;
+      return;
+    }
+    if (selected.isNotEmpty) {
+      if (!registry.canDownload(session)) {
+        response.statusCode = HttpStatus.forbidden;
+        return;
+      }
+      final children = await guard.children('');
+      final prefix = '@transfer-$revision/';
+      if (selected.any((path) => !path.startsWith(prefix) ||
+          children?[path.substring(prefix.length)] is! File)) {
+        response.statusCode = HttpStatus.badRequest;
+        return;
+      }
+    }
+    // Another sender action may have replaced the draft during validation.
+    if (session.revoked || session.transferRevision != revision ||
+        !identical(session.transferGuard, guard)) {
+      response.statusCode = HttpStatus.conflict;
+      return;
+    }
+    if (selected.isNotEmpty && !registry.canDownload(session)) {
+      response.statusCode = HttpStatus.forbidden;
+      return;
+    }
+    for (final path in selected) {
+      session.acceptedSends[path] = AcceptedSendFile(guard, revision);
+    }
+    session.clearPendingOffer();
+    registry.onChanged();
+    response.write('ok');
+  }
+
   Future<void> _listOffer(HttpRequest request, ClientSession session) async {
     final response = request.response;
     if (!registry.canDownload(session)) {
@@ -433,12 +501,13 @@ class HostServer {
       response.statusCode = HttpStatus.forbidden;
       return;
     }
-    final revision = offer ? session.transferRevision : session.shareRevision;
+    final accepted = offer ? session.acceptedSends[path] : null;
+    final revision = offer ? accepted?.revision ?? session.transferRevision : session.shareRevision;
     final prefix = '@transfer-$revision/';
     final relative = offer
         ? (revision.isNotEmpty && path.startsWith(prefix) ? path.substring(prefix.length) : null)
         : _relative(session, path);
-    final guard = offer ? session.transferGuard : session.shareGuard ?? _guard;
+    final guard = offer ? accepted?.guard ?? session.transferGuard : session.shareGuard ?? _guard;
     final real = relative == null || guard == null ? null : await guard.resolve(relative);
     if (real == null || !await File(real).exists()) {
       response.statusCode = HttpStatus.notFound;
@@ -449,7 +518,8 @@ class HostServer {
     final canPreview = preview &&
         (mediaKindFor(real) != MediaKind.other || isSubtitle(real));
     bool permitted() => !session.revoked &&
-        (offer ? session.transferRevision : session.shareRevision) == revision &&
+        (accepted != null ? identical(session.acceptedSends[path], accepted)
+            : (offer ? session.transferRevision : session.shareRevision) == revision) &&
         (registry.canDownload(session) || canPreview);
     if (!permitted()) {
       response.statusCode = HttpStatus.forbidden;
@@ -466,6 +536,11 @@ class HostServer {
     );
     final id = preview ? null : request.headers.value('x-devicestream-transfer-id');
     final tracked = id != null && id.length == 32 && RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(id);
+    if (accepted != null && request.method == 'GET' &&
+        (!tracked || (accepted.transferId != null && accepted.transferId != id))) {
+      response.statusCode = HttpStatus.conflict;
+      return;
+    }
     final sourceKey = '${offer ? 'offer' : 'share'}|$revision|$path|$length';
     final existing = tracked && id != null ? registry.findOutgoing(session, id) : null;
     if (existing != null && (existing.sourceKey != sourceKey || existing.cancelled || existing.finished || existing.paused)) {
@@ -495,11 +570,13 @@ class HostServer {
     }
     response.contentLength = range?.length ?? length;
 
-    if (request.method != 'GET' || length == 0) return;
+    if (request.method != 'GET' || (length == 0 && accepted == null)) return;
+    if (accepted != null) accepted.transferId = id;
     // Keep media preview traffic and actual file transfers separate.
     final outgoing = preview ? null : existing ?? OutgoingTransfer(
       name: p.basename(real), total: length, sent: range?.start ?? 0,
       id: tracked ? id : null, sourceKey: sourceKey,
+      acceptedPath: accepted == null ? null : path,
     );
     if (outgoing != null) {
       outgoing.sent = range?.start ?? 0;
