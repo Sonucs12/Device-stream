@@ -277,9 +277,11 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
             subtitle: const Text('Shared from Android'), trailing: FilledButton.tonal(
               onPressed: c.connected ? () => c.sendText(c.sharedText!) : null, child: const Text('Send'))),
         ]),
-      _textList(context, EcosystemKind.text),
-      _screenshots(context),
-      _textList(context, EcosystemKind.link),
+      PageCardGroup(children: [
+        _textList(context, EcosystemKind.text),
+        _screenshots(context),
+        _textList(context, EcosystemKind.link),
+      ]),
     ]);
   });
 }

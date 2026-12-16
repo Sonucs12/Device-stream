@@ -28,7 +28,9 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return PageBody(
+    return ListenableBuilder(
+      listenable: Listenable.merge([host, connections]),
+      builder: (_, _) => PageBody(
       title: 'DeviceStream',
       maxWidth: 760,
       children: [
@@ -61,22 +63,17 @@ class DashboardScreen extends StatelessWidget {
                       Expanded(child: watch),
                     ],
                   )
-                : Column(spacing: PageBody.cardGap, children: [share, watch]);
+                : PageCardGroup(children: [share, watch]);
           },
         ),
-        ListenableBuilder(
-          listenable: Listenable.merge([host, connections]),
-          builder: (_, _) => Column(
-            spacing: PageBody.cardGap,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (host.isSharing) ConnectedDevices(host: host),
-              if (connections.items.isNotEmpty)
-                ViewingList(connections: connections, transfers: transfers),
-            ],
-          ),
-        ),
+        if (host.isSharing || connections.items.isNotEmpty)
+          PageCardGroup(children: [
+            if (host.isSharing) ConnectedDevices(host: host),
+            if (connections.items.isNotEmpty)
+              ViewingList(connections: connections, transfers: transfers),
+          ]),
       ],
+    ),
     );
   }
 }

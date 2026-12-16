@@ -208,6 +208,7 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
       children: [
         if (widget.connections.items.isNotEmpty)
           ViewingList(connections: widget.connections, transfers: widget.transfers),
+        PageCardGroup(children: [
         if (_busy) const Text('Connecting…'),
         SectionCard(
           icon: Icons.radar,
@@ -277,6 +278,7 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
             ),
           ],
         ),
+        ]),
       ],
     ),
     );

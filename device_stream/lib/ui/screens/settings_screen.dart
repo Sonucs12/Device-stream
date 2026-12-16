@@ -72,122 +72,126 @@ class SettingsScreen extends StatelessWidget {
         return PageBody(
           title: 'Settings',
           children: [
-            SectionCard(
-              icon: Icons.wifi,
-              title: 'Network',
-              children: [
-                _EditRow(
-                  title: 'Device name',
-                  subtitle: value.deviceName,
-                  onTap: () => _edit(
-                    context,
+            PageCardGroup(children: [
+              SectionCard(
+                icon: Icons.wifi,
+                title: 'Network',
+                children: [
+                  _EditRow(
                     title: 'Device name',
-                    initial: value.deviceName,
-                    onSave: (name) {
-                      if (name.isEmpty) return;
-                      settings.update(value.copyWith(deviceName: name));
-                    },
+                    subtitle: value.deviceName,
+                    onTap: () => _edit(
+                      context,
+                      title: 'Device name',
+                      initial: value.deviceName,
+                      onSave: (name) {
+                        if (name.isEmpty) return;
+                        settings.update(value.copyWith(deviceName: name));
+                      },
+                    ),
                   ),
-                ),
-                _EditRow(
-                  title: 'Connected devices limit',
-                  subtitle: 'Up to ${value.maxDevices} at the same time',
-                  onTap: () => _chooseLimit(context),
-                ),
-                SettingSwitch(
-                  title: 'Show in Nearby devices',
-                  value: value.discoverable,
-                  onChanged: (on) =>
-                      settings.update(value.copyWith(discoverable: on)),
-                ),
-                _EditRow(
-                  title: 'Port',
-                  subtitle: value.port == 0 ? 'Automatic' : '${value.port}',
-                  onTap: () => _edit(
-                    context,
-                    title: 'Port (0 = automatic)',
-                    initial: '${value.port}',
-                    onSave: (text) {
-                      final port = int.tryParse(text);
-                      final valid = port == 0 ||
-                          (port != null && port >= 1024 && port <= 65535);
-                      if (!valid) {
-                        showMessage(
-                          context,
-                          'Use 0 or 1024 to 65535.',
-                          error: true,
-                        );
-                        return;
-                      }
-                      settings.update(value.copyWith(port: port));
-                    },
+                  _EditRow(
+                    title: 'Connected devices limit',
+                    subtitle: 'Up to ${value.maxDevices} at the same time',
+                    onTap: () => _chooseLimit(context),
                   ),
-                ),
-              ],
-            ),
-            BluetoothCard(settings: settings),
-            SectionCard(
-              icon: Icons.data_usage,
-              title: 'Data use',
-              children: [
-                SettingSwitch(
-                  title: 'Mobile data for downloads',
-                  description: 'Allow VPN file downloads over mobile data.',
-                  value: value.mobileData,
-                  onChanged: (on) =>
-                      settings.update(value.copyWith(mobileData: on)),
-                ),
-                SettingSwitch(
-                  title: 'Mobile data for updates',
-                  description: 'Allow app updates without a metered-data prompt.',
-                  value: value.mobileDataForUpdates,
-                  onChanged: (on) => settings.update(
-                    settings.value.copyWith(mobileDataForUpdates: on),
+                  SettingSwitch(
+                    title: 'Show in Nearby devices',
+                    value: value.discoverable,
+                    onChanged: (on) =>
+                        settings.update(value.copyWith(discoverable: on)),
                   ),
-                ),
-              ],
-            ),
-            SectionCard(
-              icon: Icons.public,
-              title: 'Stream over the internet',
-              children: [
-                SettingSwitch(
-                  title: 'Allow VPN connections',
-                  description: 'Connect from different networks.',
-                  value: value.allowVpn,
-                  onChanged: (on) =>
-                      settings.update(value.copyWith(allowVpn: on)),
-                ),
-                if (value.allowVpn) ...[
-                  const Divider(),
-                  Text(
-                    'How to connect',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const Text(
-                    '1. Install Tailscale on both devices.\n'
-                    '2. Sign in with the same account and connect Tailscale.\n'
-                    '3. Enable VPN connections and start or restart sharing.\n'
-                    '4. Paste the pairing link on the other device in Connect.',
-                  ),
-                  const MutedText('Uses internet data, including mobile data.'),
-                  ActionButtons(
-                    children: [
-                      OutlinedButton(
-                        onPressed: () => _getTailscale(context),
-                        child: const Text('Get Tailscale'),
-                      ),
-                    ],
-                  ),
-                  FutureBuilder<List<String>>(
-                    future: localAddresses(allowVpn: value.allowVpn),
-                    builder: (_, snapshot) => Text(
-                      'Your addresses: ${snapshot.data?.join(', ') ?? '…'}',
+                  _EditRow(
+                    title: 'Port',
+                    subtitle: value.port == 0 ? 'Automatic' : '${value.port}',
+                    onTap: () => _edit(
+                      context,
+                      title: 'Port (0 = automatic)',
+                      initial: '${value.port}',
+                      onSave: (text) {
+                        final port = int.tryParse(text);
+                        final valid = port == 0 ||
+                            (port != null && port >= 1024 && port <= 65535);
+                        if (!valid) {
+                          showMessage(
+                            context,
+                            'Use 0 or 1024 to 65535.',
+                            error: true,
+                          );
+                          return;
+                        }
+                        settings.update(value.copyWith(port: port));
+                      },
                     ),
                   ),
                 ],
-              ],
-            ),
+              ),
+              BluetoothCard(settings: settings),
+            ]),
+            PageCardGroup(children: [
+              SectionCard(
+                icon: Icons.data_usage,
+                title: 'Data use',
+                children: [
+                  SettingSwitch(
+                    title: 'Mobile data for downloads',
+                    description: 'Allow VPN file downloads over mobile data.',
+                    value: value.mobileData,
+                    onChanged: (on) =>
+                        settings.update(value.copyWith(mobileData: on)),
+                  ),
+                  SettingSwitch(
+                    title: 'Mobile data for updates',
+                    description: 'Allow app updates without a metered-data prompt.',
+                    value: value.mobileDataForUpdates,
+                    onChanged: (on) => settings.update(
+                      settings.value.copyWith(mobileDataForUpdates: on),
+                    ),
+                  ),
+                ],
+              ),
+              SectionCard(
+                icon: Icons.public,
+                title: 'Stream over the internet',
+                children: [
+                  SettingSwitch(
+                    title: 'Allow VPN connections',
+                    description: 'Connect from different networks.',
+                    value: value.allowVpn,
+                    onChanged: (on) =>
+                        settings.update(value.copyWith(allowVpn: on)),
+                  ),
+                  if (value.allowVpn) ...[
+                    const Divider(),
+                    Text(
+                      'How to connect',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    const Text(
+                      '1. Install Tailscale on both devices.\n'
+                      '2. Sign in with the same account and connect Tailscale.\n'
+                      '3. Enable VPN connections and start or restart sharing.\n'
+                      '4. Paste the pairing link on the other device in Connect.',
+                    ),
+                    const MutedText('Uses internet data, including mobile data.'),
+                    ActionButtons(
+                      children: [
+                        OutlinedButton(
+                          onPressed: () => _getTailscale(context),
+                          child: const Text('Get Tailscale'),
+                        ),
+                      ],
+                    ),
+                    FutureBuilder<List<String>>(
+                      future: localAddresses(allowVpn: value.allowVpn),
+                      builder: (_, snapshot) => Text(
+                        'Your addresses: ${snapshot.data?.join(', ') ?? '…'}',
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ]),
             SectionCard(
               icon: Icons.palette,
               title: 'Appearance',

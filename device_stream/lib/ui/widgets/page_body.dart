@@ -9,10 +9,12 @@ class PageBody extends StatelessWidget {
     required this.title,
     required this.children,
     this.maxWidth = 640,
-    this.spacing = cardGap,
+    this.spacing = categoryGap,
   });
 
   static const double headerGap = 16;
+  /// Separate different categories; use PageCardGroup for related cards.
+  static const double categoryGap = 16;
   static const double cardGap = 6;
 
   final String title;
@@ -59,4 +61,18 @@ class PageBody extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A semantic group of related cards. PageBody separates this group from
+/// other categories, while its own cards remain visually connected.
+class PageCardGroup extends StatelessWidget {
+  const PageCardGroup({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: PageBody.cardGap,
+    children: children,
+  );
 }
