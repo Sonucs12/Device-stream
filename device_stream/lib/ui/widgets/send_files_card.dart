@@ -291,11 +291,12 @@ class _SendFilesCardState extends State<SendFilesCard> {
               ),
             TransferActionGrid(
               minColumnWidth: Platform.isAndroid ? 116 : 176,
+              centerIncompleteRow: Platform.isAndroid,
               children: [
-                TransferOutlineButton(label: 'Show sender QR', icon: LucideIcons.qrCode, onPressed: enabled ? _qr : null),
+                TransferOutlineButton(label: 'Show QR', icon: LucideIcons.qrCode, onPressed: enabled ? _qr : null),
                 TransferOutlineButton(label: 'Nearby', icon: LucideIcons.radar, onPressed: enabled ? _nearby : null),
                 if (Platform.isAndroid)
-                  TransferOutlineButton(label: 'Scan to send', icon: LucideIcons.scanLine, onPressed: enabled ? _scan : null),
+                  BusyButton(label: 'Scan to send', icon: LucideIcons.scanLine, onPressed: enabled ? _scan : null),
               ],
             ),
           ],

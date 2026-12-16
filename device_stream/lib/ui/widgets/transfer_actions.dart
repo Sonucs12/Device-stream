@@ -4,11 +4,12 @@ import 'busy_button.dart';
 
 /// Two evenly sized actions per row on normal phones, one on narrow screens.
 class TransferActionGrid extends StatelessWidget {
-  const TransferActionGrid({super.key, required this.children, this.minColumnWidth = 116, this.maxColumns = 2});
+  const TransferActionGrid({super.key, required this.children, this.minColumnWidth = 116, this.maxColumns = 2, this.centerIncompleteRow = false});
 
   final List<Widget> children;
   final double minColumnWidth;
   final int maxColumns;
+  final bool centerIncompleteRow;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -25,6 +26,7 @@ class TransferActionGrid extends StatelessWidget {
           if (maxColumns == 4 && children.length == 4 && columns == 3) columns = 2;
           final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
           return Wrap(
+            alignment: centerIncompleteRow ? WrapAlignment.center : WrapAlignment.start,
             spacing: gap,
             runSpacing: gap,
             children: [

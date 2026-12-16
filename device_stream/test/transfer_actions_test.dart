@@ -1,9 +1,36 @@
 import 'package:device_stream/ui/widgets/section_card.dart';
+import 'package:device_stream/ui/widgets/busy_button.dart';
 import 'package:device_stream/ui/widgets/transfer_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('phone send actions center the filled scan button on its own row', (tester) async {
+    for (final width in [280.0, 420.0]) {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(
+        child: SizedBox(width: width, child: TransferActionGrid(
+          centerIncompleteRow: true,
+          children: [
+            TransferOutlineButton(label: 'Show QR', icon: Icons.qr_code, onPressed: () {}),
+            TransferOutlineButton(label: 'Nearby', icon: Icons.radar, onPressed: () {}),
+            BusyButton(label: 'Scan to send', icon: Icons.qr_code_scanner, onPressed: () {}),
+          ],
+        )),
+      ))));
+      final outlined = find.byType(OutlinedButton);
+      final scan = find.byType(FilledButton);
+      expect(outlined, findsNWidgets(2));
+      expect(scan, findsOneWidget);
+      expect(tester.getCenter(outlined.first).dy, tester.getCenter(outlined.last).dy);
+      expect(tester.getCenter(scan).dy, greaterThan(tester.getCenter(outlined.first).dy));
+      expect(tester.getCenter(scan).dx,
+        closeTo(tester.getCenter(find.byType(TransferActionGrid)).dx, .01));
+      expect(tester.getSize(scan).width, closeTo(tester.getSize(outlined.first).width, .01));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+
   testWidgets('transfer buttons form two columns on a normal phone', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
