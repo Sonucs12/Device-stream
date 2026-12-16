@@ -21,16 +21,12 @@ Future<T?> showOptions<T>(
   IconData? headingIcon,
   T? selected,
 }) {
-  const row = 56.0;
-  // Room for the drag handle and the bottom edge.
-  const extra = 72.0;
   return showAppBottomSheet<T>(
     context: context,
-    initialHeight: (options.length + 1) * row + extra,
-    allowExpansion: false,
     maxWidth: 480,
     builder: (context) => ListView(
           primary: true,
+          shrinkWrap: true,
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
           children: [
             Padding(

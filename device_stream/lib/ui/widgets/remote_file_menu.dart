@@ -73,7 +73,6 @@ Future<void> showRemoteFileMenu(
   } else {
     action = await showAppBottomSheet<_FileAction>(
       context: context,
-      initialHeight: 130.0 + actions.length * 76,
       maxWidth: 480,
       backgroundColor: colors.surfaceContainerHigh,
       builder: (sheetContext) => SafeArea(

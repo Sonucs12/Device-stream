@@ -121,19 +121,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _playlist() => showAppBottomSheet<void>(
     context: context,
     maxWidth: 560,
-    initialHeight: 420,
     builder: (sheetContext) => SafeArea(
-      child: Column(
-        children: [
-          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: DialogHeading(icon: Icons.queue_music, title: 'Playlist')),
-          Expanded(
-            child: ValueListenableBuilder(
+      top: false,
+      child: ValueListenableBuilder(
               valueListenable: _controller.index,
               builder: (_, index, _) => ListView.builder(
                 primary: true,
-                itemCount: widget.playlist.length,
-                itemBuilder: (context, i) {
+                shrinkWrap: true,
+                itemCount: widget.playlist.length + 1,
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    return const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: DialogHeading(icon: Icons.queue_music, title: 'Playlist'),
+                    );
+                  }
+                  final i = index - 1;
                   final entry = widget.playlist[i];
                   void menu([Offset? position]) {
                     showRemoteFileMenu(context, entry: entry, position: position,
@@ -158,9 +161,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   );
                 },
               ),
-            ),
-          ),
-        ],
       ),
     ),
   );
