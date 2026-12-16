@@ -199,10 +199,13 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
 
   @override
   Widget build(BuildContext context) {
-    return PageBody(
+    return ListenableBuilder(
+      listenable: widget.connections,
+      builder: (context, _) => PageBody(
       title: 'Watch',
       children: [
-        ViewingList(connections: widget.connections, transfers: widget.transfers),
+        if (widget.connections.items.isNotEmpty)
+          ViewingList(connections: widget.connections, transfers: widget.transfers),
         if (_busy) const Text('Connecting…'),
         SectionCard(
           icon: Icons.radar,
@@ -273,6 +276,7 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
           ],
         ),
       ],
+    ),
     );
   }
 }

@@ -35,7 +35,7 @@ I built this project for my own everyday use and am sharing it for others who ha
 - **Play media:** seek, change playback speed, use subtitles, resume playback, and use hardware-accelerated decoding where supported. HD and 4K playback depend on the source format, device decoder and network speed; no artificial quality upgrade is promised.
 - **Transfer files:** select photos, videos, music or other files. Send to an already connected device without pairing again, or connect a new device. Review and select incoming files before accepting them; pause, resume or cancel downloads.
 - **Connect first:** pair a device before choosing the files or folders it should see. Assign a share from its connected-device settings when ready.
-- **Ecosystem:** exchange copied text, HTTP(S) links and screenshots/images with one approved peer, view sent and received history, copy text, open links, preview or save images. Automatic text/image sync and reconnection are optional.
+- **Ecosystem:** exchange copied text, HTTP(S) links and screenshots/images with one approved peer, view sent and received history, copy text, open links, preview or save images. Automatic text/image sync and reconnection default to on when Ecosystem is enabled; each can be switched off.
 - **Manage connections:** see connected devices and their activity, change the shared files or folders and download permission for an individual device, remove access or stop sharing. Saved downloads remain on the receiving device.
 - **Received files:** open a saved file or use its three-dot menu to locate it, share it on Android or delete the local copy. Open supported remote files in the system's default app; on Windows, received images can be copied to the clipboard.
 - **Nearby discovery:** shared discovery logic checks local network interfaces and searches in short rounds while the screen or dialog is visible. The list refreshes when the network changes; closing the dialog stops its scan.
@@ -121,8 +121,8 @@ Ecosystem is a separate one-to-one connection for small pieces of content, not a
 | Shared links | Send a copied HTTP(S) link. Find it under Shared links; copy it or open it in your browser. |
 | Screenshots and images | Tap **Send image** in Screenshots to select an image (up to 8 MB). Preview or save received images; Windows also supports copying the image itself. |
 | History | Switch between Sent and Received in each section. Use Clear history in Ecosystem settings to remove local history and cached screenshots; saved files are kept. |
-| Automatic sync | Open the settings icon beside Your devices. Turn on Auto-sync copied text or Auto-sync screenshots as desired. Grant Android photo permission when requested. |
-| Reconnection | Enable Automatically reconnect to retry an approved connection if the network drops. Disconnect or Pause sync when finished. |
+| Automatic sync | Open the settings icon beside Your devices. Auto-sync copied text and Auto-sync screenshots default to on; turn either off as desired. Grant Android photo permission when requested. |
+| Reconnection | Automatically reconnect is on by default to retry an approved connection if the network drops. Disconnect or Pause sync when finished. |
 
 **Platform limitations:** Android 10 and later restrict clipboard access when an app is not focused. Return to DeviceStream to let it check the clipboard, or use Send clipboard / Android's Share menu. Automatic screenshot detection depends on photo permissions, device behavior and the app remaining active. On Windows, screenshot sync observes images placed on the clipboard, rather than recording the screen. Auto-sync sends supported content to the approved peer; enable it only with a trusted device. Common OTP/password patterns are filtered on automatic text sync, but the filter cannot identify every secret. Avoid copying sensitive information while it is enabled.
 

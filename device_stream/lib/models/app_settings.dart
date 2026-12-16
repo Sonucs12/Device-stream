@@ -10,6 +10,9 @@ class AppSettings {
     this.maxDevices = 5,
     this.theme = 'system',
     this.installationAnalytics = false,
+    this.ecosystemClipboardSync = true,
+    this.ecosystemScreenshotSync = true,
+    this.ecosystemAutoReconnect = true,
   });
 
   factory AppSettings.fromJson(Map<String, dynamic> json, AppSettings base) {
@@ -31,6 +34,9 @@ class AppSettings {
           : base.maxDevices,
       theme: json['theme'] as String? ?? base.theme,
       installationAnalytics: json['installationAnalytics'] == true,
+      ecosystemClipboardSync: json['ecosystemClipboardSync'] as bool? ?? base.ecosystemClipboardSync,
+      ecosystemScreenshotSync: json['ecosystemScreenshotSync'] as bool? ?? base.ecosystemScreenshotSync,
+      ecosystemAutoReconnect: json['ecosystemAutoReconnect'] as bool? ?? base.ecosystemAutoReconnect,
     );
   }
 
@@ -65,6 +71,11 @@ class AppSettings {
   /// Explicit opt-in for minimal installation statistics, never file contents.
   final bool installationAnalytics;
 
+  // Preferences only; no sync starts before Ecosystem is explicitly enabled.
+  final bool ecosystemClipboardSync;
+  final bool ecosystemScreenshotSync;
+  final bool ecosystemAutoReconnect;
+
   AppSettings copyWith({
     String? deviceName,
     bool? discoverable,
@@ -76,6 +87,9 @@ class AppSettings {
     int? maxDevices,
     String? theme,
     bool? installationAnalytics,
+    bool? ecosystemClipboardSync,
+    bool? ecosystemScreenshotSync,
+    bool? ecosystemAutoReconnect,
   }) =>
       AppSettings(
         deviceName: deviceName ?? this.deviceName,
@@ -88,6 +102,9 @@ class AppSettings {
         maxDevices: maxDevices ?? this.maxDevices,
         theme: theme ?? this.theme,
         installationAnalytics: installationAnalytics ?? this.installationAnalytics,
+        ecosystemClipboardSync: ecosystemClipboardSync ?? this.ecosystemClipboardSync,
+        ecosystemScreenshotSync: ecosystemScreenshotSync ?? this.ecosystemScreenshotSync,
+        ecosystemAutoReconnect: ecosystemAutoReconnect ?? this.ecosystemAutoReconnect,
       );
 
   Map<String, dynamic> toJson() => {
@@ -101,5 +118,8 @@ class AppSettings {
         'maxDevices': maxDevices,
         'theme': theme,
         'installationAnalytics': installationAnalytics,
+        'ecosystemClipboardSync': ecosystemClipboardSync,
+        'ecosystemScreenshotSync': ecosystemScreenshotSync,
+        'ecosystemAutoReconnect': ecosystemAutoReconnect,
       };
 }

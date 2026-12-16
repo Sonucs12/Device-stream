@@ -1,4 +1,5 @@
 import 'package:device_stream/controllers/ecosystem_controller.dart';
+import 'package:device_stream/models/app_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
 import 'package:device_stream/ui/screens/ecosystem_screen.dart';
@@ -19,6 +20,29 @@ class _ConnectionUiController extends EcosystemController {
 }
 
 void main() {
+  test('Ecosystem sync preferences default on and preserve explicit off values', () {
+    const defaults = AppSettings(deviceName: 'Test');
+    final initial = AppSettings.fromJson({}, defaults);
+    expect(initial.ecosystemClipboardSync, isTrue);
+    expect(initial.ecosystemScreenshotSync, isTrue);
+    expect(initial.ecosystemAutoReconnect, isTrue);
+    final off = initial.copyWith(ecosystemClipboardSync: false,
+      ecosystemScreenshotSync: false, ecosystemAutoReconnect: false);
+    final loaded = AppSettings.fromJson(off.toJson(), defaults);
+    expect(loaded.ecosystemClipboardSync, isFalse);
+    expect(loaded.ecosystemScreenshotSync, isFalse);
+    expect(loaded.ecosystemAutoReconnect, isFalse);
+    final controller = EcosystemController(() => 'Test');
+    expect(controller.enabled, isFalse);
+    expect(controller.connected, isFalse);
+    expect(controller.clipboardSyncSelected, isTrue);
+    expect(controller.screenshotSyncSelected, isTrue);
+    expect(controller.autoReconnect, isTrue);
+    expect(controller.clipboardSync, isFalse);
+    expect(controller.screenshots, isFalse);
+    controller.dispose();
+  });
+
   testWidgets('lost connection offers Nearby instead of Disconnect even with retained pairing', (tester) async {
     final controller = _ConnectionUiController();
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: EcosystemScreen(controller: controller))));

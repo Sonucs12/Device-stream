@@ -31,7 +31,6 @@ class DashboardScreen extends StatelessWidget {
     return PageBody(
       title: 'DeviceStream',
       maxWidth: 760,
-      spacing: 20,
       children: [
         LayoutBuilder(
           builder: (context, box) {
@@ -62,16 +61,21 @@ class DashboardScreen extends StatelessWidget {
                       Expanded(child: watch),
                     ],
                   )
-                : Column(spacing: 16, children: [share, watch]);
+                : Column(spacing: PageBody.cardGap, children: [share, watch]);
           },
         ),
         ListenableBuilder(
-          listenable: host,
-          builder: (_, _) => host.isSharing
-              ? ConnectedDevices(host: host)
-              : const SizedBox.shrink(),
+          listenable: Listenable.merge([host, connections]),
+          builder: (_, _) => Column(
+            spacing: PageBody.cardGap,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (host.isSharing) ConnectedDevices(host: host),
+              if (connections.items.isNotEmpty)
+                ViewingList(connections: connections, transfers: transfers),
+            ],
+          ),
         ),
-        ViewingList(connections: connections, transfers: transfers),
       ],
     );
   }

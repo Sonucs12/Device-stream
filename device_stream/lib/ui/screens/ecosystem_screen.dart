@@ -207,14 +207,14 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
         if (Platform.isAndroid || Platform.isWindows)
           SettingSwitch(
             title: 'Auto-sync screenshots',
-            value: controller.screenshots,
-            onChanged: controller.enabled && !controller.screenshotBusy
+            value: controller.screenshotSyncSelected,
+            onChanged: controller.enabled && !controller.busy && !controller.screenshotBusy
                 ? controller.setScreenshotSync : null,
           ),
         SettingSwitch(
           title: 'Auto-sync copied text',
-          value: controller.clipboardSync,
-          onChanged: controller.enabled ? controller.setClipboardSync : null,
+          value: controller.clipboardSyncSelected,
+          onChanged: controller.enabled && !controller.busy ? controller.setClipboardSync : null,
         ),
         SettingSwitch(
           title: 'Automatically reconnect',
@@ -273,15 +273,9 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
             subtitle: const Text('Shared from Android'), trailing: FilledButton.tonal(
               onPressed: c.connected ? () => c.sendText(c.sharedText!) : null, child: const Text('Send'))),
         ]),
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 6,
-        children: [
-          _textList(context, EcosystemKind.text),
-          _screenshots(context),
-          _textList(context, EcosystemKind.link),
-        ],
-      ),
+      _textList(context, EcosystemKind.text),
+      _screenshots(context),
+      _textList(context, EcosystemKind.link),
     ]);
   });
 }

@@ -49,7 +49,7 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> with WidgetsBindingOb
   late final _updates = UpdateController(_settings);
   final _connections = ConnectionsController();
   late final _host = HostController(_settings);
-  late final _ecosystem = EcosystemController(() => _settings.value.deviceName);
+  late final _ecosystem = EcosystemController(() => _settings.value.deviceName, settings: _settings);
 
   String? _service;
 

@@ -103,7 +103,7 @@ const _topics = <_GuideTopic>[
       'Tap the settings icon next to Your devices. Enable **Auto-sync copied text**, **Auto-sync screenshots** or **Automatically reconnect** as needed.',
       'On Android 10 and later, clipboard access is restricted in the background. Return to the app, use Send clipboard or share from the Android Share menu.',
       'Android screenshot sync requires photo access and depends on the device keeping the app active. Windows sync detects images copied to the clipboard; it does not record your screen.',
-      'Enable automatic sync only with a trusted peer. Avoid copying sensitive text; the automatic filter cannot detect every secret.',
+      'Automatic copied text, screenshot sync and reconnection default to on when you enable Ecosystem. Android still requires photo access. Turn individual options off in settings whenever you prefer. Pair only with a trusted peer and avoid copying sensitive text.',
       'Use **Clear history** to remove local activity and cached screenshots without deleting saved files. Use **Disconnect** or **Pause sync** when finished.',
     ]),
   ]),

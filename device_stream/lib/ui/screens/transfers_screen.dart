@@ -31,11 +31,15 @@ class TransfersScreen extends StatelessWidget {
   final VoidCallback? onWatch;
 
   @override
-  Widget build(BuildContext context) => PageBody(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([host.devices, transfers]),
+    builder: (context, _) => PageBody(
         title: 'Transfers',
         children: [
-          OutgoingTransfers(host: host),
-          _Downloading(transfers),
+          if (host.devices.value.any((device) => !device.revoked &&
+              (device.outgoing.isNotEmpty || device.recentOutgoing.isNotEmpty)))
+            OutgoingTransfers(host: host),
+          if (transfers.items.isNotEmpty) _Downloading(transfers),
           SendFilesCard(host: host, onShowCode: onShowCode),
           ReceiveFilesCard(
             transfers: transfers,
@@ -45,7 +49,8 @@ class TransfersScreen extends StatelessWidget {
           ),
           ReceivedFiles(transfers: transfers),
         ],
-      );
+      ),
+  );
 }
 
 class _Downloading extends StatelessWidget {

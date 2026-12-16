@@ -22,6 +22,7 @@ import '../services/android_bridge.dart';
 import '../services/storage_service.dart';
 import '../services/image_clipboard.dart';
 import '../services/windows_clipboard_image.dart';
+import 'settings_controller.dart';
 
 enum EcosystemKind { text, link, screenshot }
 
@@ -53,7 +54,8 @@ bool isSensitiveClipboard(String text) =>
 /// One explicitly approved peer, with a separate local-only discovery port.
 /// Pairing grants ecosystem messages only; never grants access to folders.
 class EcosystemController extends ChangeNotifier {
-  EcosystemController(this._name) {
+  EcosystemController(this._name, {SettingsController? settings}) : _settings = settings {
+    _settings?.addListener(_changed);
     if (Platform.isAndroid) {
       _native.setMethodCallHandler(_nativeEvent);
       unawaited(_takeShare());
@@ -65,6 +67,14 @@ class EcosystemController extends ChangeNotifier {
   static const nearbyPort = 45455;
   static const _maxImage = 8 * 1024 * 1024;
   final String Function() _name;
+  final SettingsController? _settings;
+  bool _clipboardPreference = true;
+  bool _screenshotPreference = true;
+  bool _reconnectPreference = true;
+  bool get _wantClipboard => _settings?.value.ecosystemClipboardSync ?? _clipboardPreference;
+  bool get _wantScreenshots => _settings?.value.ecosystemScreenshotSync ?? _screenshotPreference;
+  bool get clipboardSyncSelected => enabled ? clipboardSync : _wantClipboard;
+  bool get screenshotSyncSelected => enabled ? screenshots : _wantScreenshots;
   HttpServer? _server;
   DiscoveryResponder? _responder;
   TlsIdentity? _identity;
@@ -97,7 +107,7 @@ class EcosystemController extends ChangeNotifier {
   bool screenshotBusy = false;
   String? screenshotStatus;
   bool clipboardSync = false;
-  bool autoReconnect = true;
+  bool get autoReconnect => _settings?.value.ecosystemAutoReconnect ?? _reconnectPreference;
   String? peer;
   String? pendingPeer;
   String? pendingCode;
@@ -136,6 +146,10 @@ class EcosystemController extends ChangeNotifier {
       server = null;
       responder = null;
       await AndroidBridge.requestNotifications();
+      if (_disposed || epoch != _epoch || !enabled) return;
+      await _applyClipboardSync(_wantClipboard);
+      if (_disposed || epoch != _epoch || !enabled) return;
+      await _applyScreenshotSync(_wantScreenshots);
     } catch (_) {
       status = 'Could not start Ecosystem. Check the local network.';
     } finally {
@@ -421,7 +435,11 @@ class EcosystemController extends ChangeNotifier {
   }
 
   Future<void> setAutoReconnect(bool value) async {
-    autoReconnect = value;
+    _reconnectPreference = value;
+    final settings = _settings;
+    if (settings != null) {
+      unawaited(settings.update(settings.value.copyWith(ecosystemAutoReconnect: value)));
+    }
     if (!value && !connected && paired && !busy) {
       _forgetPairing(message: 'Connection lost');
     } else if (value) {
@@ -453,8 +471,8 @@ class EcosystemController extends ChangeNotifier {
     _responder?.stop();
     _responder = null;
     await disconnect();
-    await setScreenshotSync(false);
-    await setClipboardSync(false);
+    await _applyScreenshotSync(false);
+    await _applyClipboardSync(false);
     await _server?.close(force: true);
     _server = null;
     _stopping = false;
@@ -462,6 +480,15 @@ class EcosystemController extends ChangeNotifier {
   }
 
   Future<void> setScreenshotSync(bool value) async {
+    _screenshotPreference = value;
+    final settings = _settings;
+    if (settings != null) {
+      unawaited(settings.update(settings.value.copyWith(ecosystemScreenshotSync: value)));
+    }
+    await _applyScreenshotSync(value);
+  }
+
+  Future<void> _applyScreenshotSync(bool value) async {
     if (Platform.isWindows) {
       screenshots = value && enabled;
       _configureWindowsClipboard();
@@ -504,14 +531,27 @@ class EcosystemController extends ChangeNotifier {
   }
 
   Future<void> setClipboardSync(bool value) async {
+    _clipboardPreference = value;
+    final settings = _settings;
+    if (settings != null) {
+      unawaited(settings.update(settings.value.copyWith(ecosystemClipboardSync: value)));
+    }
+    await _applyClipboardSync(value);
+  }
+
+  Future<void> _applyClipboardSync(bool value) async {
     clipboardSync = value && enabled;
     _clipboardTimer?.cancel();
     _clipboardTimer = null;
     _lastClipboard = null;
-    if (Platform.isAndroid) {
-      await _native.invokeMethod<void>('clipboardEnabled', clipboardSync);
-    } else if (Platform.isWindows) {
-      _configureWindowsClipboard();
+    try {
+      if (Platform.isAndroid) {
+        await _native.invokeMethod<void>('clipboardEnabled', clipboardSync);
+      } else if (Platform.isWindows) {
+        _configureWindowsClipboard();
+      }
+    } catch (_) {
+      clipboardSync = false;
     }
     _changed();
   }
@@ -757,6 +797,7 @@ class EcosystemController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _settings?.removeListener(_changed);
     _retry?.cancel();
     _clipboardTimer?.cancel();
     if (Platform.isAndroid) _native.setMethodCallHandler(null);

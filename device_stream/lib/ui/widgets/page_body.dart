@@ -9,8 +9,11 @@ class PageBody extends StatelessWidget {
     required this.title,
     required this.children,
     this.maxWidth = 640,
-    this.spacing = 16,
+    this.spacing = cardGap,
   });
+
+  static const double headerGap = 16;
+  static const double cardGap = 6;
 
   final String title;
   final List<Widget> children;
@@ -32,7 +35,6 @@ class PageBody extends StatelessWidget {
               constraints: BoxConstraints(maxWidth: maxWidth),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: spacing,
                 children: [
                   Text(
                     title,
@@ -41,7 +43,14 @@ class PageBody extends StatelessWidget {
                       height: 1.2,
                     ),
                   ),
-                  ...children,
+                  if (children.isNotEmpty) ...[
+                    const SizedBox(height: headerGap),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: spacing,
+                      children: children,
+                    ),
+                  ],
                 ],
               ),
             ),

@@ -132,12 +132,14 @@ class SettingsScreen extends StatelessWidget {
               children: [
                 SettingSwitch(
                   title: 'Mobile data for downloads',
+                  description: 'Allow VPN file downloads over mobile data.',
                   value: value.mobileData,
                   onChanged: (on) =>
                       settings.update(value.copyWith(mobileData: on)),
                 ),
                 SettingSwitch(
                   title: 'Mobile data for updates',
+                  description: 'Allow app updates without a metered-data prompt.',
                   value: value.mobileDataForUpdates,
                   onChanged: (on) => settings.update(
                     settings.value.copyWith(mobileDataForUpdates: on),
