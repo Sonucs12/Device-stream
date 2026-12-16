@@ -51,7 +51,11 @@ void main() {
     await tester.pumpAndSettle();
     final top = tester.getTopLeft(sheet).dy;
     final short = await tester.startGesture(tester.getCenter(list));
-    await short.moveBy(const Offset(0, 80), timeStamp: const Duration(milliseconds: 200));
+    // The first move crosses Flutter's touch slop and wins the gesture
+    // arena. A subsequent move delivers the actual scroll overshoot.
+    await short.moveBy(const Offset(0, 30), timeStamp: const Duration(milliseconds: 50));
+    await tester.pump();
+    await short.moveBy(const Offset(0, 55), timeStamp: const Duration(milliseconds: 350));
     await tester.pump();
     expect(tester.getTopLeft(sheet).dy, greaterThan(top));
     await short.up(timeStamp: const Duration(milliseconds: 700));
@@ -60,8 +64,10 @@ void main() {
     final long = await tester.startGesture(tester.getCenter(list));
     await long.moveBy(const Offset(0, 40), timeStamp: const Duration(milliseconds: 100));
     await tester.pump();
-    await long.moveBy(const Offset(0, 340), timeStamp: const Duration(milliseconds: 500));
+    await long.moveBy(const Offset(0, 300), timeStamp: const Duration(milliseconds: 500));
     await tester.pump();
+    expect(sheet, findsOneWidget);
+    expect(tester.getTopLeft(sheet).dy, greaterThan(top));
     await long.up(timeStamp: const Duration(milliseconds: 900));
     await tester.pumpAndSettle();
     expect(sheet, findsNothing);
