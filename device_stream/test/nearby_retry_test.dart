@@ -1,10 +1,32 @@
 import 'package:device_stream/controllers/connections_controller.dart';
 import 'package:device_stream/controllers/ecosystem_controller.dart';
 import 'package:device_stream/ui/widgets/nearby_list.dart';
+import 'package:device_stream/ui/widgets/transfer_device_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('sender nearby keeps connected targets selectable without discovery or refresh', (tester) async {
+    var selected = false;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: NearbyList(
+      port: 45456,
+      addressLookup: () async => <String>[],
+      onSelected: (_) {},
+      connectedDevices: TransferDeviceList(children: [
+        TransferDeviceRow(name: 'Android phone', status: 'Connected', onTap: () => selected = true),
+      ]),
+    ))));
+    await tester.pumpAndSettle();
+    expect(find.text('Android phone'), findsOneWidget);
+    expect(find.text('Connected devices'), findsOneWidget);
+    expect(find.text('Search again'), findsNothing);
+    expect(find.byTooltip('Refresh'), findsNothing);
+    await tester.tap(find.text('Android phone'));
+    expect(selected, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Ecosystem uses the same offline nearby dialog without file sessions', (tester) async {
     var lookups = 0;
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(

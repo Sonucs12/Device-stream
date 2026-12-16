@@ -121,6 +121,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
 
   void _stopReceiver() {
     _receiverGeneration++;
+    _handlingOffer = false;
     _nearbyDiscovery?.stop();
     _nearbyDiscovery = null;
     final receiver = _nearbyReceiver;
@@ -148,10 +149,16 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
           message: 'Match sender code: ${verificationCode(share.fingerprint)}. Your receiver code is ${verificationCode(identity.fingerprint)}.',
           action: 'Accept',
         );
-        if (!accepted || !_active || generation != _receiverGeneration) {
+        if (generation != _receiverGeneration) return false;
+        if (!accepted || !_active) {
           _handlingOffer = false;
-          _stopReceiver();
-          _syncReceiver();
+          // Let the receiver finish writing the rejection before replacing it.
+          Future<void>.delayed(const Duration(milliseconds: 300), () {
+            if (mounted && generation == _receiverGeneration) {
+              _stopReceiver();
+              _syncReceiver();
+            }
+          });
           return false;
         }
         return true;
