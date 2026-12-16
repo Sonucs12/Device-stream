@@ -4,6 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('external drag artwork preserves both selected rows and the plus button', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SelectedSendFiles(
+      paths: const ['first.pdf', 'second.pdf'], enabled: true,
+      onAdd: () {}, onRemove: (_) {}, externalDragging: true,
+    ))));
+    expect(find.byKey(const ValueKey('selected-files-drop-preview')), findsOneWidget);
+    expect(find.text('first.pdf'), findsOneWidget);
+    expect(find.text('second.pdf'), findsOneWidget);
+    expect(find.byTooltip('Add files'), findsOneWidget);
+    expect(find.byType(DropTarget), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('selected list retains plus and enables dropping when a drop handler is supplied', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SelectedSendFiles(
       paths: const ['notes.pdf'], enabled: true, onAdd: () {},

@@ -281,6 +281,23 @@ void main() {
     expect(transfer.sentFully, isTrue);
   });
 
+  test('a two-file send keeps both entries and allows sequential downloads', () async {
+    final session = server.registry.sessions.first;
+    final first = await File(p.join(temp.path, 'first.pdf')).writeAsString('first');
+    final second = await File(p.join(temp.path, 'second.pdf')).writeAsString('second');
+    await server.offerFiles(session, [first.path, second.path], '2 selected files');
+    expect(session.transferItems, ['first.pdf', 'second.pdf']);
+    final entries = await client.listTransferFiles();
+    expect(entries.map((entry) => entry.name), containsAll(['first.pdf', 'second.pdf']));
+    expect(entries.length, 2);
+    for (final entry in entries) {
+      expect(await status(client.secureDownloadUri(entry.path, offer: true), client.headers), 200);
+    }
+    expect(session.outgoing, isEmpty);
+    expect(session.recentOutgoing.where((item) => item.sentFully).map((item) => item.name),
+      containsAll(['first.pdf', 'second.pdf']));
+  });
+
   test('targeted send preserves the watch list and is private to the chosen device', () async {
     final second = await RemoteClient.join(
       PairingInfo(hosts: const ['127.0.0.1'], port: server.port,
