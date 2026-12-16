@@ -57,6 +57,7 @@ class EcosystemController extends ChangeNotifier {
     if (Platform.isAndroid) {
       _native.setMethodCallHandler(_nativeEvent);
       unawaited(_takeShare());
+      unawaited(_takeSharedImage());
     }
   }
 
@@ -514,9 +515,28 @@ class EcosystemController extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// A picture chosen in another app's share sheet. Sent at once or not at all.
+  Future<void> _takeSharedImage() async {
+    try {
+      final data = await _native.invokeMapMethod<String, Object?>('takeSharedImage');
+      if (_disposed || data == null) return;
+      final bytes = data['bytes'];
+      if (bytes is! Uint8List) {
+        status = 'That image is too large or could not be read (8 MB limit).';
+      } else if (!connected) {
+        status = 'Connect a device in Ecosystem, then share the image again.';
+      } else {
+        status = null;
+        await sendScreenshot(data['name'] as String? ?? 'image', bytes, automatic: false);
+      }
+      _changed();
+    } catch (_) {}
+  }
+
   Future<void> _nativeEvent(MethodCall call) async {
     if (_disposed) return;
     if (call.method == 'sharedText') { await _takeShare(); return; }
+    if (call.method == 'sharedImage') { await _takeSharedImage(); return; }
     if (call.method == 'screenshotStatus' && screenshots) {
       screenshotStatus = call.arguments as String?;
       _changed();

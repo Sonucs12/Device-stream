@@ -39,7 +39,7 @@ if 'MANAGE_EXTERNAL_STORAGE' not in text:
     text = re.sub(r'android:label="[^"]*"', 'android:label="DeviceStream"', text, count=1)
     manifest.write_text(text, encoding='utf-8')
 
-# Explicit text/link shares from the Android system share sheet.
+# Explicit text, link and picture shares from the Android system share sheet.
 text = manifest.read_text(encoding='utf-8')
 if 'android.intent.action.SEND"' not in text:
     text = text.replace(
@@ -48,6 +48,11 @@ if 'android.intent.action.SEND"' not in text:
         '        <action android:name="android.intent.action.SEND"/>\n'
         '        <category android:name="android.intent.category.DEFAULT"/>\n'
         '        <data android:mimeType="text/plain"/>\n'
+        '    </intent-filter>\n'
+        '    <intent-filter>\n'
+        '        <action android:name="android.intent.action.SEND"/>\n'
+        '        <category android:name="android.intent.category.DEFAULT"/>\n'
+        '        <data android:mimeType="image/*"/>\n'
         '    </intent-filter>\n'
         '</activity>', 1,
     )

@@ -16,12 +16,15 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
+
+private const val MAX_IMAGE = 8 * 1024 * 1024
 
 /** Explicitly enabled screenshot observer. Only new screenshots are read. */
 class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger) {
@@ -34,6 +37,7 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
     private var refreshScreenshots: (() -> Unit)? = null
     @Volatile private var generation = 0
     private var pendingText: String? = null
+    private var pendingImage: Map<String, Any>? = null
     private var clipboardEnabled = false
     private val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     private var lastReportedClipboard: String? = null
@@ -79,6 +83,7 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
                     result.success(null)
                 }
                 "takeShare" -> { result.success(pendingText); pendingText = null }
+                "takeSharedImage" -> { result.success(pendingImage); pendingImage = null }
                 "checkClipboard" -> { checkClipboard(); result.success(null) }
                 "refreshScreenshots" -> { refreshScreenshots?.invoke(); result.success(null) }
                 "copyImage" -> result.success(copyImage(call.arguments as? String ?: ""))
@@ -98,12 +103,50 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
     }
 
     fun acceptShare(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND || intent.type != "text/plain") return
+        if (intent?.action != Intent.ACTION_SEND) return
+        if (intent.type?.startsWith("image/") == true) {
+            acceptImage(intent)
+            return
+        }
+        if (intent.type != "text/plain") return
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return
         if (text.isBlank() || text.length > 16000) return
         intent.removeExtra(Intent.EXTRA_TEXT)
         pendingText = text
         channel.invokeMethod("sharedText", null)
+    }
+
+    /** A picture from the share sheet. It is read off the main thread. */
+    private fun acceptImage(intent: Intent) {
+        @Suppress("DEPRECATION")
+        val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return
+        intent.removeExtra(Intent.EXTRA_STREAM)
+        Thread {
+            val bytes = try { readCapped(uri, MAX_IMAGE) } catch (_: Exception) { null }
+            val name = (try {
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { if (it.moveToFirst()) it.getString(0) else null }
+            } catch (_: Exception) { null }) ?: "image"
+            main.post {
+                // No bytes means it was too large or could not be read.
+                pendingImage = if (bytes == null) mapOf("name" to name) else mapOf("name" to name, "bytes" to bytes)
+                channel.invokeMethod("sharedImage", null)
+            }
+        }.start()
+    }
+
+    private fun readCapped(uri: Uri, max: Int): ByteArray? {
+        resolver.openInputStream(uri)?.use { input ->
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(65536)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) return out.toByteArray()
+                out.write(buffer, 0, count)
+                if (out.size() > max) return null
+            }
+        }
+        return null
     }
 
     private fun allowed(): Boolean {

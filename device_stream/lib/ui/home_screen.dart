@@ -45,8 +45,8 @@ const List<Destination> _destinations = [
   (icon: Icons.wifi_tethering, label: 'Share'),
   (icon: Icons.live_tv, label: 'Watch'),
   (icon: Icons.download, label: 'Transfers'),
-  (icon: Icons.settings, label: 'Settings'),
   (icon: Icons.devices, label: 'Ecosystem'),
+  (icon: Icons.settings, label: 'Settings'),
 ];
 
 class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
@@ -91,8 +91,8 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
       onShowCode: () => _select(1),
       onWatch: () => _select(2),
     ),
-    SettingsScreen(settings: widget.settings, updates: widget.updates),
     EcosystemScreen(controller: widget.ecosystem),
+    SettingsScreen(settings: widget.settings, updates: widget.updates),
   ];
 
   void _select(int index) {
