@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -194,6 +195,7 @@ class _SendFilesCardState extends State<SendFilesCard> {
               paths: _selected.toList(),
               enabled: enabled,
               onAdd: _pick,
+              onDrop: Platform.isWindows ? _add : null,
               onRemove: (path) => setState(() => _selected.remove(path)),
             ),
             if (connected.isNotEmpty)
@@ -239,16 +241,17 @@ class _SendFilesCardState extends State<SendFilesCard> {
 /// Compact file-only selection, with the same one-line filename treatment as
 /// incoming files. Removing a draft file never deletes it from storage.
 class SelectedSendFiles extends StatelessWidget {
-  const SelectedSendFiles({super.key, required this.paths, required this.enabled, required this.onAdd, required this.onRemove});
+  const SelectedSendFiles({super.key, required this.paths, required this.enabled, required this.onAdd, required this.onRemove, this.onDrop});
   final List<String> paths;
   final bool enabled;
   final VoidCallback onAdd;
   final ValueChanged<String> onRemove;
+  final Future<void> Function(List<String>)? onDrop;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return DecoratedBox(
+    final list = DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(16),
@@ -286,6 +289,19 @@ class SelectedSendFiles extends StatelessWidget {
           )),
         ],
       ),
+    );
+    final drop = onDrop;
+    if (drop == null) return list;
+    // Keep the compact selection UI. Dropping adds to the draft only; the
+    // parent validates regular files and deduplicates the normalized paths.
+    return DropTarget(
+      onDragDone: (details) async {
+        if (!enabled) return;
+        final dropped = details.files.map((file) => file.path)
+            .where((path) => path.isNotEmpty).toSet().toList();
+        if (dropped.isNotEmpty) await drop(dropped);
+      },
+      child: list,
     );
   }
 }

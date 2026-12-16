@@ -1,8 +1,20 @@
 import 'package:device_stream/ui/widgets/send_files_card.dart';
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('selected list retains plus and enables dropping when a drop handler is supplied', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SelectedSendFiles(
+      paths: const ['notes.pdf'], enabled: true, onAdd: () {},
+      onRemove: (_) {}, onDrop: (_) async {},
+    ))));
+    expect(find.byType(DropTarget), findsOneWidget);
+    expect(find.descendant(of: find.byType(DropTarget), matching: find.text('notes.pdf')), findsOneWidget);
+    expect(find.descendant(of: find.byType(DropTarget), matching: find.byTooltip('Add files')), findsOneWidget);
+    expect(tester.widget<DropTarget>(find.byType(DropTarget)).onDragDone, isNotNull);
+  });
+
   testWidgets('selected files truncate and remove individually; plus adds files', (tester) async {
     final paths = ['very_long_video_filename_that_should_not_wrap_at_all.mp4', 'notes.pdf'];
     var added = 0;
