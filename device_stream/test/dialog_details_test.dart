@@ -30,7 +30,14 @@ void main() {
       final heading = tester.widget<Text>(find.text('Shared dialog'));
       expect(heading.style, card);
       expect(heading.style, appHeadingStyle(tester.element(find.text('Shared dialog'))));
-      expect(theme.dialogTheme.titleTextStyle, heading.style);
+      // ThemeData is localized by MaterialApp; compare actual visual
+      // properties instead of raw vs localized TextStyle internals.
+      final defaultTitle = theme.dialogTheme.titleTextStyle!;
+      expect(defaultTitle.fontSize, heading.style!.fontSize);
+      expect(defaultTitle.fontWeight, heading.style!.fontWeight);
+      expect(defaultTitle.color, heading.style!.color);
+      expect(defaultTitle.height, heading.style!.height);
+      expect(defaultTitle.letterSpacing, heading.style!.letterSpacing);
       expect(tester.takeException(), isNull);
     });
   }

@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 TextStyle headingStyle(TextTheme text, ColorScheme colors) =>
     (text.titleMedium ?? const TextStyle(fontSize: 16)).copyWith(
       color: colors.onSurface,
+      fontSize: 16,
       fontWeight: FontWeight.w700,
+      letterSpacing: .1,
       height: 1.3,
     );
 
