@@ -29,6 +29,7 @@ import '../widgets/page_body.dart';
 import '../widgets/receive_dialog.dart';
 import '../widgets/section_card.dart';
 import '../widgets/viewing_list.dart';
+import '../widgets/watch_invitation_listener.dart';
 
 class ConnectScreen extends StatefulWidget {
   const ConnectScreen({
@@ -214,11 +215,17 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
           icon: Icons.radar,
           title: 'Nearby devices',
           children: [
-            NearbyList(
-              connections: widget.connections,
+            WatchInvitationListener(
+              settings: widget.settings,
+              enabled: !_busy && !_receiveRoute.isPresent,
               activeTab: widget.activeTab,
-              connecting: _connecting,
-              onSelected: _openNearby,
+              onInvite: (invite) => _open('share-invite', () => _joinInvite(invite)),
+              child: NearbyList(
+                connections: widget.connections,
+                activeTab: widget.activeTab,
+                connecting: _connecting,
+                onSelected: _openNearby,
+              ),
             ),
           ],
         ),

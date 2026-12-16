@@ -62,9 +62,11 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
   @override
   void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
     registerForRestoration(_selectedTab, 'selected_tab');
+    _shareActive.value = _index == 1;
     _watchActive.value = _index == 2;
     _transfersActive.value = _index == 3;
   }
+  final _shareActive = ValueNotifier(false);
   final _watchActive = ValueNotifier(false);
   final _transfersActive = ValueNotifier(false);
 
@@ -80,7 +82,7 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
       onShare: () => _select(1),
       onWatch: () => _select(2),
     ),
-    ShareScreen(host: widget.host),
+    ShareScreen(host: widget.host, activeTab: _shareActive),
     ConnectScreen(
       transfers: widget.transfers,
       settings: widget.settings,
@@ -102,6 +104,7 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
   ];
 
   void _select(int index) {
+    _shareActive.value = index == 1;
     _watchActive.value = index == 2;
     _transfersActive.value = index == 3;
     setState(() => _selectedTab.value = index);
@@ -157,6 +160,7 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
     widget.connections.onPermissionChanged = null;
     widget.host.onEvent = null;
     widget.transfers.onEvent = null;
+    _shareActive.dispose();
     _watchActive.dispose();
     _transfersActive.dispose();
     _selectedTab.dispose();

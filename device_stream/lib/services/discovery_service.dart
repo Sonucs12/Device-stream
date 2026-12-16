@@ -11,6 +11,8 @@ import 'network_service.dart';
 const discoveryPort = 45454;
 // Separate from sharing and Ecosystem discovery; only waiting receivers reply.
 const receiverDiscoveryPort = 45456;
+// Viewers waiting on Watch, not receivers waiting for a file transfer.
+const watchInvitationPort = 45457;
 const _query = 'devicestream?';
 
 /// Host side: answers "who is sharing?" questions.

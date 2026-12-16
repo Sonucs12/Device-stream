@@ -15,7 +15,8 @@ import 'transfer_actions.dart';
 
 /// The devices that can read your share, with a way to remove each one.
 class ConnectedDevices extends StatefulWidget {
-  const ConnectedDevices({super.key, required this.host});
+  const ConnectedDevices({super.key, required this.host, this.nearby});
+  final Widget? nearby;
 
   final HostController host;
 
@@ -51,6 +52,7 @@ class _ConnectedDevicesState extends State<ConnectedDevices> {
         children: [
           if (devices.isEmpty) const Text('Waiting for a device to connect.'),
           for (final device in devices) _tile(device),
+          if (widget.nearby != null) widget.nearby!,
         ],
       ),
     );

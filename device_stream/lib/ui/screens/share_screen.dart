@@ -5,6 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../controllers/host_controller.dart';
+import '../../core/tls_identity.dart';
+import '../../models/nearby_device.dart';
+import '../../models/receive_info.dart';
+import '../../services/discovery_service.dart';
+import '../widgets/dialog_details.dart';
+import '../widgets/nearby_list.dart';
 import '../../services/storage_service.dart';
 import '../navigation.dart';
 import '../widgets/action_buttons.dart';
@@ -19,7 +25,8 @@ import '../widgets/qr_code.dart';
 import '../widgets/section_card.dart';
 
 class ShareScreen extends StatelessWidget {
-  const ShareScreen({super.key, required this.host});
+  const ShareScreen({super.key, required this.host, this.activeTab});
+  final ValueNotifier<bool>? activeTab;
 
   final HostController host;
 
@@ -128,7 +135,10 @@ class ShareScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              ConnectedDevices(host: host),
+              ConnectedDevices(host: host,
+                nearby: !host.hasPublicSend && host.sharedItems.isNotEmpty
+                    ? _NearbyViewers(host: host, activeTab: activeTab) : null,
+              ),
               SectionCard(
                 icon: Icons.qr_code,
                 title: 'Invite a device',
@@ -181,4 +191,55 @@ class ShareScreen extends StatelessWidget {
           ),
         ],
       );
+}
+
+class _NearbyViewers extends StatefulWidget {
+  const _NearbyViewers({required this.host, this.activeTab});
+  final HostController host;
+  final ValueNotifier<bool>? activeTab;
+
+  @override
+  State<_NearbyViewers> createState() => _NearbyViewersState();
+}
+
+class _NearbyViewersState extends State<_NearbyViewers> {
+  String? _inviting;
+
+  Future<void> _invite(NearbyDevice device) async {
+    final host = widget.host;
+    final share = host.pairing;
+    if (_inviting != null || share == null || host.hasPublicSend ||
+        host.sharedItems.isEmpty || host.busy) return;
+    setState(() => _inviting = device.fingerprint);
+    try {
+      final target = ReceiveInfo(hosts: [device.address], port: device.port,
+        key: '', fingerprint: device.fingerprint);
+      final message = await withPairingVerification(context,
+        deviceName: device.name, code: verificationCode(share.fingerprint),
+        connect: () => host.sendTo(target, nearby: true),
+      );
+      if (mounted) showMessage(context, message);
+    } finally {
+      if (mounted) setState(() => _inviting = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 8,
+    children: [
+      const Divider(height: 16),
+      Text('Nearby devices', style: Theme.of(context).textTheme.titleSmall),
+      NearbyList(
+        activeTab: widget.activeTab, port: watchInvitationPort,
+        connecting: _inviting,
+        emptyMessage: 'Open Watch on the other device to connect.',
+        excludeDevice: (device) => widget.host.devices.value.any((session) =>
+          !session.revoked && session.isActive &&
+          session.address == device.address && session.name == device.name),
+        onSelected: _invite,
+      ),
+    ],
+  );
 }

@@ -168,13 +168,14 @@ Future<T> withPairingVerification<T>(
 Future<bool> approveFileOffer(BuildContext context, {
   required String deviceName,
   required String code,
+  String description = 'Wants to send you files.',
 }) async {
   final navigator = Navigator.of(context, rootNavigator: true);
   final route = DialogRoute<bool>(
     context: context, barrierDismissible: false,
     builder: (_) => PairingVerificationDialog(
       deviceName: deviceName, code: code, approval: true,
-      description: 'Wants to send you files.',
+      description: description,
     ),
   );
   try {
