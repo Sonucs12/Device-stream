@@ -1,7 +1,69 @@
 import 'package:device_stream/controllers/ecosystem_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
+import 'package:device_stream/ui/screens/ecosystem_screen.dart';
+import 'package:device_stream/ui/widgets/screenshot_grid.dart';
+
+class _ConnectionUiController extends EcosystemController {
+  _ConnectionUiController() : super(() => 'Test') { enabled = true; peer = 'Other device'; }
+  bool online = true;
+  @override
+  bool get connected => online;
+  @override
+  bool get paired => true;
+  void loseConnection() {
+    online = false;
+    status = 'Connection lost';
+    notifyListeners();
+  }
+}
 
 void main() {
+  testWidgets('lost connection offers Nearby instead of Disconnect even with retained pairing', (tester) async {
+    final controller = _ConnectionUiController();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: EcosystemScreen(controller: controller))));
+    expect(find.widgetWithText(OutlinedButton, 'Disconnect'), findsOneWidget);
+    controller.loseConnection();
+    await tester.pumpAndSettle();
+    expect(controller.canPair, isTrue);
+    expect(find.text('Disconnect'), findsNothing);
+    expect(find.text('Nearby'), findsOneWidget);
+    expect(find.text('Reconnecting · Other device'), findsOneWidget);
+    expect(find.text('Cancel reconnect'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('image preview uses the compact tonal copy and save controls', (tester) async {
+    final item = EcosystemItem('id', EcosystemKind.screenshot, 'Screenshot.png', 'Test', DateTime(2026));
+    var saved = 0;
+    var copied = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(
+        onPressed: () => showImagePreview(context, item,
+          onSave: (_) async { saved++; }, onCopy: (_) async { copied++; }),
+        child: const Text('Preview'),
+      ),
+    ))));
+    await tester.tap(find.text('Preview'));
+    await tester.pumpAndSettle();
+    for (final label in ['Copy image', 'Save', 'Close']) {
+      final button = tester.widget<IconButton>(find.byWidgetPredicate(
+        (w) => w is IconButton && w.tooltip == label));
+      expect(button.visualDensity, VisualDensity.compact);
+      expect((button.icon as Icon).size, 18);
+    }
+    await tester.tap(find.byTooltip('Copy image'));
+    await tester.tap(find.byTooltip('Save'));
+    expect(copied, 1);
+    expect(saved, 1);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   test('only ordinary HTTP(S) links are classified as links', () {
     expect(isEcosystemLink('https://example.com/path?q=1'), isTrue);
     expect(isEcosystemLink('http://example.com'), isTrue);

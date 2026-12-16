@@ -31,16 +31,19 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
 
   Future<void> _nearby() async {
     final c = controller;
-    if (_nearbyOpen || !c.enabled || c.paired || c.busy) return;
+    if (_nearbyOpen || !c.canPair) return;
     setState(() => _nearbyOpen = true);
     try {
       final device = await showNearbyDialog(context,
         port: EcosystemController.nearbyPort,
         emptyMessage: 'Enable Ecosystem on the other device. Nearby devices appear automatically.',
       );
-      if (!mounted || device == null || !c.enabled || c.paired || c.busy || c.pendingPeer != null) return;
-      await withPairingVerification(context, deviceName: device.name,
+      if (!mounted || device == null || !c.canPair) return;
+      final accepted = await withPairingVerification(context, deviceName: device.name,
         code: verificationCode(device.fingerprint), connect: () => c.connect(device));
+      if (!accepted && mounted) {
+        showMessage(context, c.status ?? 'Device is no longer available. Try Nearby again.', error: true);
+      }
     } finally {
       if (mounted) setState(() => _nearbyOpen = false);
     }
@@ -52,7 +55,9 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
   Widget _direction(EcosystemKind kind) => SegmentedButton<bool>(
     showSelectedIcon: false,
     style: ButtonStyle(
-      visualDensity: VisualDensity.compact,
+      visualDensity: Platform.isAndroid
+          ? const VisualDensity(horizontal: -2, vertical: -3)
+          : VisualDensity.compact,
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
       textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 11)),
@@ -248,14 +253,16 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
             Icon(c.connected ? Icons.check_circle : Icons.circle_outlined, size: 16,
               color: c.connected ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant),
             Flexible(child: Text(c.connected ? 'Connected · ${c.peer}' :
-              c.paired ? 'Reconnecting · ${c.peer}' : c.enabled ? 'Ready to connect' : 'Not connected')),
+              c.reconnecting ? 'Reconnecting · ${c.peer}' : c.enabled ? 'Ready to connect' : 'Not connected')),
           ])),
           if (c.status != null) Text(c.status!, textAlign: TextAlign.center),
           Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
             if (!c.enabled) FilledButton(onPressed: c.busy ? null : c.enable, child: const Text('Enable Ecosystem'))
             else ...[
-              if (c.paired) OutlinedButton(onPressed: c.disconnect, child: const Text('Disconnect'))
-              else OutlinedButton.icon(onPressed: _nearbyOpen || c.busy || c.pendingPeer != null ? null : _nearby, icon: const Icon(Icons.radar), label: const Text('Nearby')),
+              if (c.connected) OutlinedButton(onPressed: c.disconnect, child: const Text('Disconnect'))
+              else OutlinedButton.icon(onPressed: _nearbyOpen || !c.canPair ? null : _nearby, icon: const Icon(Icons.radar), label: const Text('Nearby')),
+              if (c.reconnecting && !c.busy)
+                TextButton(onPressed: c.disconnect, child: const Text('Cancel reconnect')),
               OutlinedButton(
                 onPressed: c.disable,
                 child: Text(c.connected ? 'Pause sync' : 'Turn off'),

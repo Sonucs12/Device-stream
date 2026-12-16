@@ -147,27 +147,10 @@ class _ScreenshotTileState extends State<_ScreenshotTile> {
                         child: child,
                       ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 4,
-                      children: [
-                        if (widget.onCopy != null)
-                          _HoverButton(
-                            icon: Icons.copy,
-                            tooltip: 'Copy image',
-                            onPressed: () => widget.onCopy!(widget.item),
-                          ),
-                        _HoverButton(
-                          icon: Icons.open_in_full,
-                          tooltip: 'View',
-                          onPressed: _view,
-                        ),
-                        _HoverButton(
-                          icon: Icons.download,
-                          tooltip: 'Save',
-                          onPressed: () => widget.onSave(widget.item),
-                        ),
-                      ],
+                    child: _ImageActions(
+                      onCopy: widget.onCopy == null ? null : () => widget.onCopy!(widget.item),
+                      onView: _view,
+                      onSave: () => widget.onSave(widget.item),
                     ),
                   ),
                 ),
@@ -177,6 +160,27 @@ class _ScreenshotTileState extends State<_ScreenshotTile> {
       ),
     );
   }
+}
+
+/// Shared action styling in thumbnails and full-image previews.
+class _ImageActions extends StatelessWidget {
+  const _ImageActions({this.onCopy, this.onView, required this.onSave, this.onClose});
+  final VoidCallback? onCopy;
+  final VoidCallback? onView;
+  final VoidCallback onSave;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 4,
+    children: [
+      if (onCopy != null) _HoverButton(icon: Icons.copy, tooltip: 'Copy image', onPressed: onCopy!),
+      if (onView != null) _HoverButton(icon: Icons.open_in_full, tooltip: 'View', onPressed: onView!),
+      _HoverButton(icon: Icons.download, tooltip: 'Save', onPressed: onSave),
+      if (onClose != null) _HoverButton(icon: Icons.close, tooltip: 'Close', onPressed: onClose!),
+    ],
+  );
 }
 
 class _HoverButton extends StatelessWidget {
@@ -218,31 +222,20 @@ Future<void> showImagePreview(
                 child: Row(
                   children: [
                     Expanded(child: FileNameText(item.value)),
-                    if (onCopy != null)
-                      IconButton(
-                        onPressed: () => onCopy(item),
-                        icon: const Icon(Icons.copy),
-                        tooltip: 'Copy image',
-                      ),
-                    IconButton(
-                      onPressed: () => onSave(item),
-                      icon: const Icon(Icons.download),
-                      tooltip: 'Save',
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close),
-                      tooltip: 'Close',
+                    _ImageActions(
+                      onCopy: onCopy == null ? null : () => onCopy(item),
+                      onSave: () => onSave(item),
+                      onClose: () => Navigator.pop(context),
                     ),
                   ],
                 ),
               ),
               Flexible(
                 child: InteractiveViewer(
-                  child: Image.file(
-                    item.file!,
-                    errorBuilder: (_, _, _) => const Text('Image unavailable'),
-                  ),
+                  child: item.file == null
+                      ? const Text('Image unavailable')
+                      : Image.file(item.file!,
+                          errorBuilder: (_, _, _) => const Text('Image unavailable')),
                 ),
               ),
             ],
