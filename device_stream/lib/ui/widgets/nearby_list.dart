@@ -45,9 +45,13 @@ class NearbyList extends StatefulWidget {
     this.addressLookup = discoveryAddresses,
     this.port = discoveryPort,
     this.emptyMessage = 'Start sharing on the other device. Nearby devices appear automatically.',
+    this.connectedDevices,
+    this.excludeDevice,
   });
 
   final ConnectionsController? connections;
+  final Widget? connectedDevices;
+  final bool Function(NearbyDevice)? excludeDevice;
   final int port;
   final String emptyMessage;
   final String? connecting;
@@ -229,7 +233,8 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final byFingerprint = <String, NearbyDevice>{};
     for (final device in _devices) {
-      if (IdentityStore.instance.isOwnFingerprint(device.fingerprint)) continue;
+      if (IdentityStore.instance.isOwnFingerprint(device.fingerprint) ||
+          widget.excludeDevice?.call(device) == true) continue;
       final existing = widget.connections?.find(device.fingerprint);
       if (!byFingerprint.containsKey(device.fingerprint) || existing?.client.host == device.address) {
         byFingerprint[device.fingerprint] = device;
@@ -241,6 +246,7 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
         children: [
+          if (widget.connectedDevices != null) widget.connectedDevices!,
           if (searching)
             const Row(
               spacing: 12,

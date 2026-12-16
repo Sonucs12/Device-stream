@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import '../../controllers/host_controller.dart';
 import '../../core/tls_identity.dart';
 import '../../models/receive_info.dart';
+import '../../models/nearby_device.dart';
 import '../../services/discovery_service.dart';
 import '../../services/identity_store.dart';
 import 'nearby_list.dart';
@@ -109,18 +110,42 @@ class _SendFilesCardState extends State<SendFilesCard> {
     if (!await ensurePairingNetwork(context, allowVpn: host.settings.value.allowVpn) || !mounted) return;
     final identity = await IdentityStore.instance.load();
     if (!mounted) return;
-    final device = await showNearbyDialog(context, port: receiverDiscoveryPort,
-      emptyMessage: 'On the receiving device, open Transfers and Show QR code.');
-    if (!mounted || device == null) return;
+    final target = await showDialog<Object>(context: context, builder: (dialogContext) =>
+      ListenableBuilder(listenable: host.devices, builder: (context, _) {
+        final connected = host.devices.value.where((d) => d.isActive && !d.revoked).toList();
+        return NearbyList(
+          inDialog: true, port: receiverDiscoveryPort,
+          emptyMessage: 'Open Transfers on the receiving device. Nearby devices appear automatically.',
+          connectedDevices: connected.isEmpty ? null : TransferDeviceList(children: [
+            for (final session in connected) TransferDeviceRow(
+              key: ValueKey(session.token), name: session.name,
+              status: host.canDownload(session) ? 'Connected' : 'Downloads disabled',
+              onTap: host.canDownload(session) ? () => Navigator.pop(dialogContext, session) : null,
+            ),
+          ]),
+          excludeDevice: (device) => connected.any((session) =>
+            session.address == device.address && session.name == device.name),
+          onSelected: (device) => Navigator.pop(dialogContext, device),
+        );
+      }),
+    );
+    if (!mounted || target == null) return;
+    if (target is ClientSession) {
+      if (target.isActive && !target.revoked && host.canDownload(target)) await _sendTo(target);
+      else showMessage(context, 'Device is no longer available.', error: true);
+      return;
+    }
+    if (target is! NearbyDevice) return;
+    final device = target;
     final verified = await confirmDialog(context,
       title: 'Send files to ${device.name}?',
       message: 'Match the receiver code: ${verificationCode(device.fingerprint)}. Your sender code is ${verificationCode(identity.fingerprint)}.',
       action: 'Send',
     );
     if (!verified || !mounted || !await _preparePublic() || !mounted) return;
-    final target = ReceiveInfo(hosts: [device.address], port: device.port,
+    final receiver = ReceiveInfo(hosts: [device.address], port: device.port,
       key: '', fingerprint: device.fingerprint);
-    final message = await host.sendTo(target, nearby: true);
+    final message = await host.sendTo(receiver, nearby: true);
     if (mounted) showMessage(context, message);
   }
 

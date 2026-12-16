@@ -12,6 +12,10 @@ import '../../core/formatters.dart';
 import '../../core/tls_identity.dart';
 import '../../models/pairing_info.dart';
 import '../../models/remote_entry.dart';
+import '../../host/offer_receiver.dart';
+import '../../services/discovery_service.dart';
+import '../../services/identity_store.dart';
+import '../../services/network_service.dart';
 import '../navigation.dart';
 import '../../services/pairing_service.dart';
 import 'busy_button.dart';
@@ -39,22 +43,25 @@ class ReceiveFilesCard extends StatefulWidget {
     required this.settings,
     required this.connections,
     this.onWatch,
+    this.activeTab,
   });
 
   final TransferController transfers;
   final SettingsController settings;
   final ConnectionsController connections;
   final VoidCallback? onWatch;
+  final ValueNotifier<bool>? activeTab;
 
   @override
   State<ReceiveFilesCard> createState() => _ReceiveFilesCardState();
 }
 
-class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMixin {
+class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMixin, WidgetsBindingObserver {
   late final _receiveRoute = RestorableRouteFuture<PairingInfo>(
     onPresent: (navigator, arguments) => navigator.restorablePush(ReceiveDialog.route, arguments: arguments),
     onComplete: (invite) {
       if (invite != null && mounted) unawaited(_run(() => _receiveInvite(invite)));
+      else if (mounted) _syncReceiver();
     },
   );
 
@@ -66,8 +73,122 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
     registerForRestoration(_receiveRoute, 'receive_qr');
   }
 
+  OfferReceiver? _nearbyReceiver;
+  DiscoveryResponder? _nearbyDiscovery;
+  Timer? _receiverRetry;
+  bool _startingReceiver = false;
+  bool _handlingOffer = false;
+  bool _routeCurrent = false;
+  int _receiverGeneration = 0;
+
+  bool get _foreground => WidgetsBinding.instance.lifecycleState == null ||
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  bool get _active => mounted && _foreground && (widget.activeTab?.value ?? true);
+  bool get _canListen => _active && _routeCurrent && !_busy && !_receiveRoute.isPresent;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.activeTab?.addListener(_syncReceiver);
+    widget.settings.addListener(_syncReceiver);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    _syncReceiver();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _syncReceiver();
+
+  void _syncReceiver() {
+    if (!_active || (!_canListen && !_handlingOffer)) {
+      _receiverRetry?.cancel();
+      _receiverRetry = null;
+      _stopReceiver();
+      return;
+    }
+    if (_handlingOffer || !_canListen) return;
+    _receiverRetry ??= Timer.periodic(const Duration(seconds: 4), (_) => _startReceiver());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _canListen) unawaited(_startReceiver());
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _stopReceiver() {
+    _receiverGeneration++;
+    _nearbyDiscovery?.stop();
+    _nearbyDiscovery = null;
+    final receiver = _nearbyReceiver;
+    _nearbyReceiver = null;
+    if (receiver != null) unawaited(receiver.stop().catchError((Object _) {}));
+  }
+
+  Future<void> _startReceiver() async {
+    if (!_canListen || _handlingOffer || _startingReceiver || _nearbyReceiver != null) return;
+    _startingReceiver = true;
+    final generation = _receiverGeneration;
+    OfferReceiver? receiver;
+    try {
+      final addresses = await localAddresses(allowVpn: widget.settings.value.allowVpn);
+      if (addresses.isEmpty || !_canListen || generation != _receiverGeneration) return;
+      final identity = await IdentityStore.instance.load();
+      if (!_canListen || generation != _receiverGeneration) return;
+      receiver = await OfferReceiver.start(identity, approveNearby: (share) async {
+        if (!_canListen || generation != _receiverGeneration || _handlingOffer) return false;
+        _handlingOffer = true;
+        _nearbyDiscovery?.stop();
+        _nearbyDiscovery = null;
+        final accepted = await confirmDialog(context,
+          title: 'Receive files from ${share.name}?',
+          message: 'Match sender code: ${verificationCode(share.fingerprint)}. Your receiver code is ${verificationCode(identity.fingerprint)}.',
+          action: 'Accept',
+        );
+        if (!accepted || !_active || generation != _receiverGeneration) {
+          _handlingOffer = false;
+          _stopReceiver();
+          _syncReceiver();
+          return false;
+        }
+        return true;
+      });
+      if (!_canListen || generation != _receiverGeneration) { await receiver.stop(); return; }
+      _nearbyReceiver = receiver;
+      final info = receiver.info(const []);
+      final responder = await DiscoveryResponder.start(name: _myName,
+        serverPort: info.port, fingerprint: info.fingerprint, listenPort: receiverDiscoveryPort);
+      if (!_canListen || generation != _receiverGeneration || _nearbyReceiver != receiver) {
+        responder.stop();
+        if (_nearbyReceiver == receiver) _stopReceiver();
+        return;
+      }
+      _nearbyDiscovery = responder;
+      unawaited(receiver.offer.then((invite) async {
+        if (!mounted || generation != _receiverGeneration || _nearbyReceiver != receiver) return;
+        _handlingOffer = false;
+        _stopReceiver();
+        if (_active) await _run(() => _receiveInvite(invite));
+        if (mounted) _syncReceiver();
+      }));
+    } catch (_) {
+      if (_nearbyReceiver == receiver) _stopReceiver();
+      else if (receiver != null) await receiver.stop();
+    } finally {
+      _startingReceiver = false;
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.activeTab?.removeListener(_syncReceiver);
+    widget.settings.removeListener(_syncReceiver);
+    _receiverRetry?.cancel();
+    _stopReceiver();
     _receiveRoute.dispose();
     super.dispose();
   }
@@ -76,6 +197,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
 
   Future<void> _run(Future<void> Function() action) async {
     if (_busy) return;
+    _stopReceiver();
     setState(() {
       _busy = true;
       _status = null;
@@ -95,6 +217,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
           _busy = false;
           _status = null;
         });
+        _syncReceiver();
       }
     }
   }
@@ -103,6 +226,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
 
   void _showCode() {
     if (!_busy && !_receiveRoute.isPresent) {
+      _stopReceiver();
       _receiveRoute.present([true, widget.settings.value.allowVpn, _myName]);
     }
   }

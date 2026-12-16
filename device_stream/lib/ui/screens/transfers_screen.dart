@@ -21,6 +21,7 @@ class TransfersScreen extends StatelessWidget {
     required this.connections,
     required this.onShowCode,
     this.onWatch,
+    this.activeTab,
   });
 
   final TransferController transfers;
@@ -29,6 +30,7 @@ class TransfersScreen extends StatelessWidget {
   final ConnectionsController connections;
   final VoidCallback onShowCode;
   final VoidCallback? onWatch;
+  final ValueNotifier<bool>? activeTab;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -52,6 +54,7 @@ class TransfersScreen extends StatelessWidget {
               settings: settings,
               connections: connections,
               onWatch: onWatch,
+              activeTab: activeTab,
             ),
           ]),
           ReceivedFiles(transfers: transfers),

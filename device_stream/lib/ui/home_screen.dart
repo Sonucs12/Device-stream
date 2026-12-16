@@ -63,8 +63,10 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
   void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
     registerForRestoration(_selectedTab, 'selected_tab');
     _watchActive.value = _index == 2;
+    _transfersActive.value = _index == 3;
   }
   final _watchActive = ValueNotifier(false);
+  final _transfersActive = ValueNotifier(false);
 
   // Keeps page state when the window is resized between the two layouts.
   final _stack = GlobalKey();
@@ -87,6 +89,7 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
       activeTab: _watchActive,
     ),
     TransfersScreen(
+      activeTab: _transfersActive,
       transfers: widget.transfers,
       host: widget.host,
       settings: widget.settings,
@@ -100,6 +103,7 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
 
   void _select(int index) {
     _watchActive.value = index == 2;
+    _transfersActive.value = index == 3;
     setState(() => _selectedTab.value = index);
   }
 
@@ -154,6 +158,7 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
     widget.host.onEvent = null;
     widget.transfers.onEvent = null;
     _watchActive.dispose();
+    _transfersActive.dispose();
     _selectedTab.dispose();
     super.dispose();
   }
