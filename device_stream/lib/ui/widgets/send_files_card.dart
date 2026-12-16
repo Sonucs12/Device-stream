@@ -79,12 +79,27 @@ class _SendFilesCardState extends State<SendFilesCard> {
     }
     if (!mounted) return;
     if (files.length != paths.length) showMessage(context, 'Only files can be sent. Folders were skipped.');
+    final before = _selected.length;
     setState(() {
       for (final file in files) {
         if (Platform.isWindows && _selected.any((old) => old.toLowerCase() == file.toLowerCase())) continue;
         _selected.add(file);
       }
     });
+    if (_selected.length != before) _withdrawDraftOffers();
+  }
+
+  void _withdrawDraftOffers() {
+    final hadOffer = host.isSending;
+    _publicSelection = const [];
+    host.withdrawSendRequests();
+    if (hadOffer && mounted) showMessage(context, 'Send request cancelled. Select a device to send again.');
+  }
+
+  void _removeSelected(String path) {
+    if (host.busy || host.hasActiveSends) return;
+    setState(() => _selected.remove(path));
+    _withdrawDraftOffers();
   }
 
   Future<void> _sendTo(ClientSession device) async {
@@ -230,7 +245,7 @@ class _SendFilesCardState extends State<SendFilesCard> {
     ) : SelectedSendFiles(
       paths: _selected.toList(), enabled: enabled, onAdd: _pick,
       externalDragging: _dragging && enabled,
-      onRemove: (path) => setState(() => _selected.remove(path)),
+      onRemove: _removeSelected,
     );
     if (!desktop) return child;
     // Keep the plugin target mounted when the first file changes the list UI.
@@ -255,7 +270,7 @@ class _SendFilesCardState extends State<SendFilesCard> {
     listenable: Listenable.merge([host, host.devices]),
     builder: (context, _) {
       final connected = host.devices.value.where((d) => d.isActive && !d.revoked).toList();
-      final enabled = !_picking && !host.busy;
+      final enabled = !_picking && !host.busy && !host.hasActiveSends;
       return SectionCard(
         icon: LucideIcons.send,
         title: 'Send files',

@@ -298,6 +298,29 @@ void main() {
       containsAll(['first.pdf', 'second.pdf']));
   });
 
+  test('withdrawing a public send invalidates its QR and old file paths but preserves the connection', () async {
+    final chosen = await File(p.join(temp.path, 'send.pdf')).writeAsString('send');
+    final public = await HostServer.start('', identity: identity, files: [chosen.path], forTransfer: true);
+    addTearDown(public.stop);
+    final invite = PairingInfo(hosts: const ['127.0.0.1'], port: public.port,
+      code: public.registry.inviteCode, name: 'sender', fingerprint: identity.fingerprint);
+    final receiver = await RemoteClient.join(invite, 'receiver');
+    addTearDown(receiver.close);
+    await receiver.ping();
+    expect(receiver.transferOffer, isNotEmpty);
+    expect(await receiver.list(''), isEmpty);
+    final entry = (await receiver.listTransferFiles()).single;
+    final token = public.registry.sessions.single.token;
+    public.clearOffers();
+    await receiver.ping();
+    expect(receiver.transferOffer, isEmpty);
+    expect(await receiver.listTransferFiles(), isEmpty);
+    expect(public.registry.sessions.single.token, token);
+    expect(public.registry.isInvite(invite.code), isFalse);
+    expect(await status(receiver.secureDownloadUri(entry.path, offer: true), receiver.headers), 404);
+    expect(public.registry.sessions.single.outgoing, isEmpty);
+  });
+
   test('targeted send preserves the watch list and is private to the chosen device', () async {
     final second = await RemoteClient.join(
       PairingInfo(hosts: const ['127.0.0.1'], port: server.port,

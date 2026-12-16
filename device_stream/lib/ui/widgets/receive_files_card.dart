@@ -263,22 +263,33 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
     final client = await widget.connections.connect(connection.client.fingerprint, () async {
       throw const RemoteException('Access was removed. Connect to this device again using Nearby.');
     });
-    await _review(client);
+    await _review(client, onlyOffer: true);
   });
 
-  Future<void> _review(RemoteClient client) async {
+  Future<void> _noIncomingRequest(RemoteClient client) async {
+    if (!mounted) return;
+    await showDialog<void>(context: context, builder: (context) => AlertDialog(
+      title: const DialogHeading(icon: LucideIcons.download, title: 'No incoming request'),
+      content: Text('Ask ${client.deviceName} to select files and send them to you.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+    ));
+  }
+
+  Future<void> _review(RemoteClient client, {bool onlyOffer = false}) async {
       if (!mounted) return;
       setState(() {
         _status = 'Reading file list…';
       });
       await client.ping();
-      final hasOffer = client.transferOffer.isNotEmpty;
+      final revision = client.transferOffer;
+      final hasOffer = revision.isNotEmpty;
+      if (onlyOffer && !hasOffer) { await _noIncomingRequest(client); return; }
       final entries = hasOffer ? await client.listTransferFiles() : await client.list('');
       if (!mounted) return;
       final files = entries.where((entry) => !entry.isDirectory).toList();
       final hasFolders = entries.any((entry) => entry.isDirectory);
       if (files.isEmpty && !hasFolders) {
-        showMessage(context, 'This device has no shared files.');
+        await _noIncomingRequest(client);
         return;
       }
       final choice = await showDialog<_ReceiveDecision>(
@@ -302,6 +313,20 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
           downloadOnly: !watch,
         );
       } else {
+        // Never queue an accepted snapshot if the sender edited or withdrew it
+        // while the dialog was open. Old transfer URLs are revoked server-side.
+        if (hasOffer) {
+          await client.ping();
+          if (!mounted) return;
+          if (client.transferOffer != revision) { await _noIncomingRequest(client); return; }
+          final latest = await client.listTransferFiles();
+          if (!mounted) return;
+          if (client.transferOffer != revision || !choice.files.every((file) => latest.any((entry) =>
+              entry.path == file.path && entry.size == file.size && entry.modified == file.modified))) {
+            await _noIncomingRequest(client);
+            return;
+          }
+        }
         final message = await widget.transfers.addAll(client, choice.files);
         if (mounted) showMessage(context, message);
       }

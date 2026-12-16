@@ -33,12 +33,17 @@ class HostServer {
     this._allowVpn,
     this._rejectSelfConnections,
     this._cancelApproval,
+    this._publicOffer,
+    this._publicItems,
   ) {
     _server.listen(_handle);
   }
 
   final HttpServer _server;
   final PathGuard _guard;
+  PathGuard? _publicOffer;
+  List<String> _publicItems;
+  final _publicRevision = randomToken();
   final SessionRegistry registry;
   final Approve? _approve;
   final bool _allowVpn;
@@ -63,6 +68,7 @@ class HostServer {
     int Function()? maxDevices,
     List<String> files = const [],
     bool rejectSelfConnections = false,
+    bool forTransfer = false,
   }) async {
     // Chosen files replace the folder.
     final guard = files.isEmpty
@@ -76,12 +82,14 @@ class HostServer {
     server.idleTimeout = const Duration(seconds: 30);
     return HostServer._(
       server,
-      guard,
+      forTransfer ? await PathGuard.files(const []) : guard,
       SessionRegistry(onDevicesChanged ?? () {}, limit: maxDevices),
       approve,
       allowVpn,
       rejectSelfConnections,
       cancelApproval,
+      forTransfer ? guard : null,
+      forTransfer ? List.unmodifiable(files.map(p.basename)) : const [],
     );
   }
 
@@ -113,7 +121,22 @@ class HostServer {
   }
 
   void clearOffers() {
+    if (_publicOffer != null) {
+      _publicOffer = null;
+      _publicItems = const [];
+      // Invalidate QR invitations without revoking existing device tokens.
+      registry.inviteCode = randomToken();
+      if (_asking) {
+        _pairCancelled = true;
+        _cancelApproval?.call();
+      }
+    }
     for (final session in registry.sessions) {
+      for (final transfer in List<OutgoingTransfer>.of(session.outgoing)) {
+        if (transfer.sourceKey?.startsWith('offer|') == true) {
+          registry.cancelOutgoing(session, transfer);
+        }
+      }
       session.transferGuard = null;
       session.transferRevision = '';
       session.transferLabel = null;
@@ -269,6 +292,16 @@ class HostServer {
     if (session == null) {
       request.response.statusCode = HttpStatus.serviceUnavailable;
     } else {
+      // Send-file QR/nearby invitations create an explicit transfer offer,
+      // not a permanent Watch share. Rejoining never restores a revoked offer.
+      final public = _publicOffer;
+      if (public != null && session.transferGuard == null) {
+        session.transferGuard = public;
+        session.transferRevision = _publicRevision;
+        session.transferItems = _publicItems;
+        session.transferLabel = _publicItems.length == 1 ? _publicItems.single : '${_publicItems.length} selected files';
+        registry.onChanged();
+      }
       _permissionHeader(request.response, session);
       request.response.write(session.token);
     }

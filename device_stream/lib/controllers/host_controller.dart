@@ -214,6 +214,7 @@ class HostController extends ChangeNotifier {
         allowVpn: options.allowVpn,
         maxDevices: () => settings.value.maxDevices,
         rejectSelfConnections: true,
+        forTransfer: forTransfer,
       );
       if (_disposed) {
         await server.stop();
@@ -252,7 +253,6 @@ class HostController extends ChangeNotifier {
       final label = files.length == 1 ? p.basename(files.single) : '${files.length} selected files';
       await server.offerFiles(device, files, label);
       // Keep the original server/share alive; the new send is targeted only.
-      _sending = false;
       return 'Files ready for ${device.name}. Open Transfers on that device.';
     } catch (_) {
       return 'Could not prepare these files.';
@@ -262,24 +262,20 @@ class HostController extends ChangeNotifier {
     }
   }
 
-  Future<void> stopSending() async {
+  /// Withdraw pending send requests while keeping Watch and existing sessions.
+  void withdrawSendRequests() {
     final server = _server;
-    if (server == null) return;
-    // Cancel transfer state as well as the invitation, so a paused send does
-    // not linger and the receiving queue sees cancellation.
-    for (final session in server.registry.sessions) {
-      for (final transfer in List<OutgoingTransfer>.of(session.outgoing)) {
-        if (_isSendTransfer(transfer)) server.registry.cancelOutgoing(session, transfer);
-      }
+    if (server == null || (!_sending && !hasTargetedOffers)) return;
+    if (_sending) {
+      _sending = false;
+      _sharedItems = const [];
+      folder = 'No files selected';
     }
-    // Targeted offers must never shut down the server used by Watch.
-    if (hasTargetedOffers) {
-      _server?.clearOffers();
-      _notify();
-      return;
-    }
-    if (_sending) await stop();
+    server.clearOffers();
+    _notify();
   }
+
+  Future<void> stopSending() async => withdrawSendRequests();
 
   void pauseOutgoing(ClientSession session, OutgoingTransfer transfer) =>
       _server?.registry.pauseOutgoing(session, transfer);
