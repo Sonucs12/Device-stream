@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import '../../controllers/ecosystem_controller.dart';
 import '../../core/tls_identity.dart';
 import '../widgets/dialog_details.dart';
-import '../widgets/file_name_text.dart';
+import '../widgets/nearby_list.dart';
 import '../widgets/messages.dart';
 import '../widgets/muted_text.dart';
 import '../widgets/page_body.dart';
@@ -27,6 +27,24 @@ class EcosystemScreen extends StatefulWidget {
 class _EcosystemScreenState extends State<EcosystemScreen> {
   EcosystemController get controller => widget.controller;
   final _sent = <EcosystemKind, bool>{};
+  bool _nearbyOpen = false;
+
+  Future<void> _nearby() async {
+    final c = controller;
+    if (_nearbyOpen || !c.enabled || c.paired || c.busy) return;
+    setState(() => _nearbyOpen = true);
+    try {
+      final device = await showNearbyDialog(context,
+        port: EcosystemController.nearbyPort,
+        emptyMessage: 'Enable Ecosystem on the other device. Nearby devices appear automatically.',
+      );
+      if (!mounted || device == null || !c.enabled || c.paired || c.busy || c.pendingPeer != null) return;
+      await withPairingVerification(context, deviceName: device.name,
+        code: verificationCode(device.fingerprint), connect: () => c.connect(device));
+    } finally {
+      if (mounted) setState(() => _nearbyOpen = false);
+    }
+  }
 
   List<EcosystemItem> _entries(EcosystemKind kind) => controller.items
       .where((item) => item.kind == kind && item.sent == (_sent[kind] ?? false)).toList();
@@ -237,24 +255,13 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
             if (!c.enabled) FilledButton(onPressed: c.busy ? null : c.enable, child: const Text('Enable Ecosystem'))
             else ...[
               if (c.paired) OutlinedButton(onPressed: c.disconnect, child: const Text('Disconnect'))
-              else OutlinedButton.icon(onPressed: c.scanning || c.busy ? null : c.search, icon: const Icon(Icons.radar), label: const Text('Nearby')),
+              else OutlinedButton.icon(onPressed: _nearbyOpen || c.busy || c.pendingPeer != null ? null : _nearby, icon: const Icon(Icons.radar), label: const Text('Nearby')),
               OutlinedButton(
                 onPressed: c.disable,
                 child: Text(c.connected ? 'Pause sync' : 'Turn off'),
               ),
             ],
           ]),
-          if (c.enabled && !c.paired && c.pendingPeer == null) ...[
-            if (c.scanning) const LinearProgressIndicator(),
-            for (final device in c.nearby)
-              ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.devices_other),
-                title: FileNameText(device.name), trailing: FilledButton.tonal(
-                  onPressed: c.busy ? null : () => withPairingVerification(
-                    context, deviceName: device.name, code: verificationCode(device.fingerprint),
-                    connect: () => c.connect(device),
-                  ), child: const Text('Connect'))),
-            if (!c.scanning && c.nearby.isEmpty) const Text('Enable Ecosystem on the other device, then search Nearby.'),
-          ],
           if (c.sharedText != null) ListTile(title: Text(c.sharedText!, maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: const Text('Shared from Android'), trailing: FilledButton.tonal(
               onPressed: c.connected ? () => c.sendText(c.sharedText!) : null, child: const Text('Send'))),

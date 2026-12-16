@@ -10,7 +10,6 @@ import '../../controllers/settings_controller.dart';
 import '../../controllers/transfer_controller.dart';
 import '../../core/formatters.dart';
 import '../../core/tls_identity.dart';
-import '../../models/nearby_device.dart';
 import '../../models/pairing_info.dart';
 import '../../models/remote_entry.dart';
 import '../navigation.dart';
@@ -117,14 +116,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
       });
 
   Future<void> _nearby() => _run(() async {
-        final device = await showDialog<NearbyDevice>(
-          context: context,
-          builder: (dialogContext) => NearbyList(
-            inDialog: true,
-            connections: widget.connections,
-            onSelected: (device) => Navigator.pop(dialogContext, device),
-          ),
-        );
+        final device = await showNearbyDialog(context, connections: widget.connections);
         if (device == null || !mounted) return;
         final client = await widget.connections.connect(device.fingerprint, () {
           if (!mounted) throw const RemoteException('Connection closed.');

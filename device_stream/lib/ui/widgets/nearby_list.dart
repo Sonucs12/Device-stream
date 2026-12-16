@@ -12,20 +12,44 @@ import 'dialog_details.dart';
 import 'busy_button.dart';
 import 'online_dot.dart';
 
-/// One shared discovery list for Watch and Receive files. Hidden routes,
+/// The same Nearby dialog for both file transfers and Ecosystem. The discovery
+/// port determines which service is visible; file sessions are optional.
+Future<NearbyDevice?> showNearbyDialog(
+  BuildContext context, {
+  ConnectionsController? connections,
+  int port = discoveryPort,
+  String emptyMessage = 'Start sharing on the other device. Nearby devices appear automatically.',
+  Future<List<String>> Function() addressLookup = discoveryAddresses,
+}) => showDialog<NearbyDevice>(
+  context: context,
+  builder: (dialogContext) => NearbyList(
+    connections: connections,
+    port: port,
+    emptyMessage: emptyMessage,
+    addressLookup: addressLookup,
+    inDialog: true,
+    onSelected: (device) => Navigator.pop(dialogContext, device),
+  ),
+);
+
+/// One shared discovery list for Watch, Receive files and Ecosystem. Hidden routes,
 /// inactive tabs and backgrounded apps never continue broadcasting.
 class NearbyList extends StatefulWidget {
   const NearbyList({
     super.key,
-    required this.connections,
+    this.connections,
     required this.onSelected,
     this.connecting,
     this.activeTab,
     this.inDialog = false,
     this.addressLookup = discoveryAddresses,
+    this.port = discoveryPort,
+    this.emptyMessage = 'Start sharing on the other device. Nearby devices appear automatically.',
   });
 
-  final ConnectionsController connections;
+  final ConnectionsController? connections;
+  final int port;
+  final String emptyMessage;
   final String? connecting;
   final void Function(NearbyDevice device) onSelected;
   final ValueNotifier<bool>? activeTab;
@@ -166,6 +190,7 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
           });
         }
       },
+      port: widget.port,
       addressLookup: () async {
         final addresses = await widget.addressLookup();
         if (mounted && _visible && identical(_finder, finder)) {
@@ -205,16 +230,14 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
     final byFingerprint = <String, NearbyDevice>{};
     for (final device in _devices) {
       if (IdentityStore.instance.isOwnFingerprint(device.fingerprint)) continue;
-      final existing = widget.connections.find(device.fingerprint);
+      final existing = widget.connections?.find(device.fingerprint);
       if (!byFingerprint.containsKey(device.fingerprint) || existing?.client.host == device.address) {
         byFingerprint[device.fingerprint] = device;
       }
     }
     final visibleDevices = byFingerprint.values;
     final searching = _searching && !_quietScan && visibleDevices.isEmpty;
-    final content = ListenableBuilder(
-      listenable: widget.connections,
-      builder: (context, _) => Column(
+    Widget buildContent() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
         children: [
@@ -232,10 +255,14 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
           else if (_state == DiscoveryState.failed)
             const Text('Could not search for devices. Check your connection.')
           else if (visibleDevices.isEmpty)
-            const Text('Start sharing on the other device. Nearby devices appear automatically.'),
+            Text(widget.emptyMessage),
           for (final device in visibleDevices) _tile(device),
         ],
-      ),
+      );
+    final connections = widget.connections;
+    final content = connections == null ? buildContent() : ListenableBuilder(
+      listenable: connections,
+      builder: (context, _) => buildContent(),
     );
     if (!widget.inDialog) return content;
     return AlertDialog(
@@ -252,7 +279,7 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
   }
 
   Widget _tile(NearbyDevice device) {
-    final connected = widget.connections.find(device.fingerprint)?.online == true;
+    final connected = widget.connections?.find(device.fingerprint)?.online == true;
     return ListTile(
       mouseCursor: SystemMouseCursors.click,
       leading: const Icon(Icons.devices),

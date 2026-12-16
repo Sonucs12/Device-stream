@@ -62,12 +62,11 @@ class EcosystemController extends ChangeNotifier {
   }
 
   static const _native = MethodChannel('devicestream/ecosystem');
-  static const _port = 45455;
+  static const nearbyPort = 45455;
   static const _maxImage = 8 * 1024 * 1024;
   final String Function() _name;
   HttpServer? _server;
   DiscoveryResponder? _responder;
-  DeviceFinder? _finder;
   TlsIdentity? _identity;
   WebSocket? _socket;
   HttpClient? _client;
@@ -90,7 +89,6 @@ class EcosystemController extends ChangeNotifier {
 
   bool enabled = false;
   bool busy = false;
-  bool scanning = false;
   bool screenshots = false;
   bool screenshotBusy = false;
   String? screenshotStatus;
@@ -101,7 +99,6 @@ class EcosystemController extends ChangeNotifier {
   String? pendingCode;
   String? status;
   String? sharedText;
-  List<NearbyDevice> nearby = const [];
   final List<EcosystemItem> _items = [];
   List<EcosystemItem> get items => List.unmodifiable(_items);
   bool get connected => _socket != null;
@@ -121,7 +118,7 @@ class EcosystemController extends ChangeNotifier {
       final identity = await IdentityStore.instance.load();
       server = await HttpServer.bindSecure(InternetAddress.anyIPv4, 0, identity.serverContext);
       responder = await DiscoveryResponder.start(name: _name(), serverPort: server.port,
-          fingerprint: identity.fingerprint, listenPort: _port);
+          fingerprint: identity.fingerprint, listenPort: nearbyPort);
       if (_disposed || epoch != _epoch) return;
       _identity = identity;
       _server = server;
@@ -131,7 +128,6 @@ class EcosystemController extends ChangeNotifier {
       server = null;
       responder = null;
       await AndroidBridge.requestNotifications();
-      if (!_disposed && enabled) search();
     } catch (_) {
       status = 'Could not start Ecosystem. Check the local network.';
     } finally {
@@ -140,24 +136,6 @@ class EcosystemController extends ChangeNotifier {
       busy = false;
       _changed();
     }
-  }
-
-  void search() {
-    if (!enabled || scanning || paired || _disposed) return;
-    nearby = const [];
-    scanning = true;
-    _changed();
-    final finder = DeviceFinder((devices) {
-      nearby = devices;
-      _changed();
-    }, port: _port);
-    _finder = finder;
-    unawaited(finder.start().whenComplete(() {
-      if (_finder != finder) return;
-      _finder = null;
-      scanning = false;
-      _changed();
-    }));
   }
 
   Future<void> _route(HttpRequest request) async {
@@ -336,7 +314,7 @@ class EcosystemController extends ChangeNotifier {
         for (final device in devices) {
           if (device.fingerprint == target.fingerprint) found = device;
         }
-      }, port: _port);
+      }, port: nearbyPort);
       await finder.start();
       if (enabled && !connected && _clientToken != null) {
         await _openClient(found ?? target);
@@ -378,9 +356,6 @@ class EcosystemController extends ChangeNotifier {
     if (_stopping) return;
     _stopping = true;
     enabled = false;
-    _finder?.stop();
-    _finder = null;
-    scanning = false;
     _responder?.stop();
     _responder = null;
     await disconnect();
@@ -388,7 +363,6 @@ class EcosystemController extends ChangeNotifier {
     await setClipboardSync(false);
     await _server?.close(force: true);
     _server = null;
-    nearby = const [];
     _stopping = false;
     _changed();
   }
@@ -692,7 +666,6 @@ class EcosystemController extends ChangeNotifier {
     _disposed = true;
     _retry?.cancel();
     _clipboardTimer?.cancel();
-    _finder?.stop();
     if (Platform.isAndroid) _native.setMethodCallHandler(null);
     unawaited(disable());
     unawaited(clear().whenComplete(() async { try { await _cache?.delete(recursive: true); } catch (_) {} }));
