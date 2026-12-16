@@ -17,6 +17,7 @@ Future<T?> showItemActionMenu<T>(
   required String title,
   required String subtitle,
   required IconData icon,
+  Widget? leading,
   required List<ItemMenuAction<T>> actions,
   Offset? position,
 }) {
@@ -24,7 +25,7 @@ Future<T?> showItemActionMenu<T>(
   final theme = Theme.of(context);
   final colors = theme.colorScheme;
   Widget header(bool large) => _ItemHeader(
-    title: title, subtitle: subtitle, icon: icon, large: large,
+    title: title, subtitle: subtitle, icon: icon, large: large, leading: leading,
   );
   if (position != null) {
     final overlay = Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
@@ -94,11 +95,12 @@ Future<T?> showItemActionMenu<T>(
 }
 
 class _ItemHeader extends StatelessWidget {
-  const _ItemHeader({required this.title, required this.subtitle, required this.icon, required this.large});
+  const _ItemHeader({required this.title, required this.subtitle, required this.icon, required this.large, this.leading});
   final String title;
   final String subtitle;
   final IconData icon;
   final bool large;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -111,7 +113,8 @@ class _ItemHeader extends StatelessWidget {
           color: colors.secondaryContainer,
           borderRadius: BorderRadius.circular(10),
         ),
-        child: Icon(icon, size: large ? 26 : 22, color: colors.onSecondaryContainer),
+        clipBehavior: Clip.antiAlias,
+        child: leading ?? Icon(icon, size: large ? 26 : 22, color: colors.onSecondaryContainer),
       ),
       Expanded(child: Column(
         mainAxisSize: MainAxisSize.min,

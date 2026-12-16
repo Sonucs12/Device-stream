@@ -28,6 +28,13 @@ Future<void> showScreenshotMenu(BuildContext context, EcosystemItem item, {
     title: item.value,
     subtitle: 'Image · ${formatBytes(item.size)}',
     icon: Icons.image_outlined,
+    leading: item.file == null ? null : Image.file(
+      item.file!,
+      key: const ValueKey('screenshot-menu-thumbnail'),
+      fit: BoxFit.cover,
+      cacheWidth: 144,
+      errorBuilder: (_, _, _) => const Icon(Icons.image_outlined),
+    ),
     position: position,
     actions: [
       const ItemMenuAction(_ImageAction.view, 'View', Icons.open_in_full),
@@ -157,7 +164,13 @@ class _ScreenshotTileState extends State<_ScreenshotTile> {
       onExit: _hasMouse ? (_) => _hover.value = false : null,
       child: Material(
         color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: _mobile ? BorderSide(
+            color: Theme.of(context).colorScheme.outline.withValues(alpha: .65),
+          ) : BorderSide.none,
+        ),
+        borderOnForeground: true,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: _hasMouse ? _view : () => _menu(),

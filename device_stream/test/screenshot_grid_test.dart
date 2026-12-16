@@ -29,8 +29,18 @@ void main() {
     final thumbnail = tester.widget<Image>(find.byType(Image));
     expect(thumbnail.fit, BoxFit.cover);
     expect(thumbnail.image, isA<ResizeImage>());
+    final tile = find.byKey(const ValueKey('one'));
+    final material = tester.widget<Material>(find.descendant(of: tile, matching: find.byType(Material)).first);
+    expect((material.shape! as RoundedRectangleBorder).side.style, BorderStyle.solid);
+    expect((material.shape! as RoundedRectangleBorder).side.width, 1);
+    expect(material.clipBehavior, Clip.antiAlias);
     await tester.tap(find.byKey(const ValueKey('one')));
     await tester.pumpAndSettle();
+    final menuThumbnail = tester.widget<Image>(find.byKey(const ValueKey('screenshot-menu-thumbnail')));
+    expect(menuThumbnail.image, isA<ResizeImage>());
+    final provider = menuThumbnail.image as ResizeImage;
+    expect((provider.imageProvider as FileImage).file.path, item.file!.path);
+    expect(menuThumbnail.fit, BoxFit.cover);
     await tester.tap(find.text('View'));
     await tester.pumpAndSettle();
     final preview = tester.widget<Image>(find.descendant(of: find.byType(Dialog), matching: find.byType(Image)));
