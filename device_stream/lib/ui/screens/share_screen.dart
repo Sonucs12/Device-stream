@@ -17,7 +17,6 @@ import '../widgets/outgoing_transfers.dart';
 import '../widgets/page_body.dart';
 import '../widgets/qr_code.dart';
 import '../widgets/section_card.dart';
-import '../widgets/transfer_actions.dart';
 
 class ShareScreen extends StatelessWidget {
   const ShareScreen({super.key, required this.host});
@@ -172,55 +171,20 @@ class ShareScreen extends StatelessWidget {
         icon: Icons.folder_open,
         title: 'Choose what to share',
         children: [
-          if (Platform.isWindows) ...[
-            ShareDropZone(
-              enabled: !host.busy,
-              onDrop: (paths) => host.startFiles(() async => paths),
-              onFiles: () => host.startFiles(() => pickFilesToSend(FileType.any)),
-              onFolder: () => host.start(FilePicker.getDirectoryPath),
-            ),
-            OutlinedButton.icon(
-              onPressed: host.busy ? null : host.connectFirst,
-              icon: const Icon(Icons.devices),
-              label: const Text('Connect first'),
-            ),
-          ] else
-          TransferActionGrid(
-            minColumnWidth: 1000,
-            children: [
-              BusyButton(
-                label: 'Connect first',
-                icon: Icons.devices,
-                onPressed: host.busy ? null : host.connectFirst,
-              ),
-              BusyButton(
-                label: 'Choose a folder',
-                busyLabel: 'Starting…',
-                icon: Icons.folder,
-                onPressed: host.busy
-                    ? null
-                    : () => host.start(FilePicker.getDirectoryPath),
-              ),
-              BusyButton(
-                kind: ButtonKind.outlined,
-                label: 'Choose files',
-                busyLabel: 'Starting…',
-                icon: Icons.insert_drive_file_outlined,
-                onPressed: host.busy
-                    ? null
-                    : () => host.startFiles(() => pickFilesToSend(FileType.any)),
-              ),
-              // Android's folder picker does not allow the storage root.
-              if (Platform.isAndroid)
-                BusyButton(
-                  kind: ButtonKind.outlined,
-                  label: 'Share all phone files',
-                  busyLabel: 'Starting…',
-                  icon: Icons.phone_android,
-                  onPressed:
-                      host.busy ? null : () => _shareEverything(context),
-                ),
-            ],
+          ShareDropZone(
+            enabled: !host.busy,
+            onDrop: Platform.isWindows
+                ? (paths) => host.startFiles(() async => paths)
+                : null,
+            onFiles: () => host.startFiles(() => pickFilesToSend(FileType.any)),
+            onFolder: () => host.start(FilePicker.getDirectoryPath),
+            // Android's folder picker does not allow the storage root.
+            onAll: Platform.isAndroid ? () => _shareEverything(context) : null,
+          ),
+          OutlinedButton.icon(
+            onPressed: host.busy ? null : host.connectFirst,
+            icon: const Icon(Icons.devices),
+            label: const Text('Connect first'),
           ),
         ],
       );

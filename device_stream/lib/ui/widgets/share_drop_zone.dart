@@ -1,16 +1,34 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 
-/// Windows file/folder drop target. Uses the same callbacks as the pickers.
+import 'options_sheet.dart';
+
+enum _Pick { files, folder, all }
+
+/// The place to start sharing. Windows accepts dropped files and folders; on
+/// a phone, tapping it opens a sheet with the same choices.
 class ShareDropZone extends StatefulWidget {
-  const ShareDropZone({super.key, required this.enabled, required this.onDrop,
-    required this.onFiles, required this.onFolder});
+  const ShareDropZone({
+    super.key,
+    required this.enabled,
+    required this.onFiles,
+    required this.onFolder,
+    this.onDrop,
+    this.onAll,
+  });
+
   final bool enabled;
-  final Future<void> Function(List<String>) onDrop;
   final Future<void> Function() onFiles;
   final Future<void> Function() onFolder;
+
+  /// Windows only.
+  final Future<void> Function(List<String>)? onDrop;
+
+  /// Phone only: share the whole storage.
+  final Future<void> Function()? onAll;
 
   @override
   State<ShareDropZone> createState() => _ShareDropZoneState();
@@ -18,10 +36,97 @@ class ShareDropZone extends StatefulWidget {
 
 class _ShareDropZoneState extends State<ShareDropZone> {
   bool _dragging = false;
+
+  bool get _canDrop => Platform.isWindows && widget.onDrop != null;
+
+  Future<void> _choose() async {
+    final pick = await showOptions<_Pick>(
+      context,
+      title: 'Choose what to share',
+      options: [
+        const Option(_Pick.files, 'Select files', icon: Icons.insert_drive_file_outlined),
+        const Option(_Pick.folder, 'Select folder', icon: Icons.folder_outlined),
+        if (widget.onAll != null)
+          const Option(_Pick.all, 'Share all phone files', icon: Icons.phone_android),
+      ],
+    );
+    if (pick == null || !mounted) return;
+    switch (pick) {
+      case _Pick.files:
+        await widget.onFiles();
+      case _Pick.folder:
+        await widget.onFolder();
+      case _Pick.all:
+        await widget.onAll?.call();
+    }
+  }
+
+  Widget _selectButton() {
+    if (!_canDrop) {
+      // The same button opens the sheet, so the whole card is one target.
+      return FilledButton.tonal(
+        onPressed: widget.enabled ? _choose : null,
+        child: const Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+          Icon(Icons.add, size: 18), Text('Select'),
+        ]),
+      );
+    }
+    return MenuAnchor(
+      menuChildren: [
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.insert_drive_file_outlined),
+          onPressed: widget.enabled ? () => unawaited(widget.onFiles()) : null,
+          child: const Text('Select files'),
+        ),
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.folder_outlined),
+          onPressed: widget.enabled ? () => unawaited(widget.onFolder()) : null,
+          child: const Text('Select folder'),
+        ),
+      ],
+      builder: (context, controller, child) => FilledButton.tonal(
+        onPressed: widget.enabled
+            ? () => controller.isOpen ? controller.close() : controller.open()
+            : null,
+        child: const Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+          Icon(Icons.add, size: 18), Text('Select'), Icon(Icons.expand_more, size: 18),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final c = theme.colorScheme;
+    final box = AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(c.primary.withValues(alpha: _dragging ? .22 : .08), c.surfaceContainer),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _dragging ? c.primary : Colors.transparent, width: 1.5),
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, spacing: 14, children: [
+        SizedBox(width: 144, height: 94, child: CustomPaint(painter: _DropArt(c))),
+        Text(
+          _dragging
+              ? 'Release to share'
+              : _canDrop ? 'Drop files or folders here' : 'Tap to choose what to share',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        _selectButton(),
+      ]),
+    );
+    if (!_canDrop) {
+      return InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: widget.enabled ? _choose : null,
+        child: box,
+      );
+    }
     return DropTarget(
       onDragEntered: (_) { if (widget.enabled) setState(() => _dragging = true); },
       onDragExited: (_) { if (mounted) setState(() => _dragging = false); },
@@ -29,42 +134,9 @@ class _ShareDropZoneState extends State<ShareDropZone> {
         setState(() => _dragging = false);
         if (!widget.enabled) return;
         final paths = details.files.map((file) => file.path).where((p) => p.isNotEmpty).toSet().toList();
-        if (paths.isNotEmpty) unawaited(widget.onDrop(paths));
+        if (paths.isNotEmpty) unawaited(widget.onDrop!(paths));
       },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-        decoration: BoxDecoration(
-          color: Color.alphaBlend(c.primary.withValues(alpha: _dragging ? .22 : .08), c.surfaceContainer),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _dragging ? c.primary : Colors.transparent, width: 1.5),
-        ),
-        child: Column(mainAxisSize: MainAxisSize.min, spacing: 14, children: [
-          SizedBox(width: 144, height: 94, child: CustomPaint(painter: _DropArt(c))),
-          Text(_dragging ? 'Release to share' : 'Drop files or folders here',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-          MenuAnchor(
-            menuChildren: [
-              MenuItemButton(leadingIcon: const Icon(Icons.insert_drive_file_outlined),
-                onPressed: widget.enabled ? () => unawaited(widget.onFiles()) : null,
-                child: const Text('Select files')),
-              MenuItemButton(leadingIcon: const Icon(Icons.folder_outlined),
-                onPressed: widget.enabled ? () => unawaited(widget.onFolder()) : null,
-                child: const Text('Select folder')),
-            ],
-            builder: (context, controller, child) => FilledButton.tonal(
-              onPressed: widget.enabled ? () {
-                if (controller.isOpen) { controller.close(); } else { controller.open(); }
-              } : null,
-              child: const Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-                Icon(Icons.add, size: 18), Text('Select'), Icon(Icons.expand_more, size: 18),
-              ]),
-            ),
-          ),
-        ]),
-      ),
+      child: box,
     );
   }
 }
