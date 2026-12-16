@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'heading_style.dart';
+
 class SectionCard extends StatelessWidget {
   const SectionCard({
     super.key,
@@ -42,10 +44,7 @@ class SectionCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         title,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          height: 1.3,
-                        ),
+                        style: appHeadingStyle(context),
                       ),
                     ),
                     if (overlayAction)

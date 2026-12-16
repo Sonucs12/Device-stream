@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/ecosystem_controller.dart';
 import 'file_name_text.dart';
+import 'heading_style.dart';
 import '../../core/formatters.dart';
 import 'item_action_menu.dart';
 
@@ -249,7 +250,7 @@ Future<void> showImagePreview(
                 padding: const EdgeInsets.all(12),
                 child: Row(
                   children: [
-                    Expanded(child: FileNameText(item.value)),
+                    Expanded(child: FileNameText(item.value, style: appHeadingStyle(context))),
                     _ImageActions(
                       onCopy: onCopy == null ? null : () => onCopy(item),
                       onSave: () => onSave(item),

@@ -3,12 +3,38 @@ import 'dart:async';
 import 'package:device_stream/ui/theme.dart';
 import 'package:device_stream/ui/widgets/dialog_details.dart';
 import 'package:device_stream/ui/widgets/dialogs.dart';
+import 'package:device_stream/ui/widgets/heading_style.dart';
+import 'package:device_stream/ui/widgets/section_card.dart';
 import 'package:flutter/foundation.dart';
 import 'package:device_stream/ui/widgets/receive_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets('dialog and card headings share typography in ${brightness.name}', (tester) async {
+      final theme = appTheme(brightness);
+      await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: Scaffold(body: Builder(builder: (context) => Column(children: [
+          const SectionCard(icon: Icons.folder, title: 'Shared card', children: []),
+          TextButton(onPressed: () => confirmDialog(context,
+            title: 'Shared dialog', message: 'Confirm this action.', action: 'Continue'),
+            child: const Text('Open dialog')),
+        ]))),
+      ));
+      final card = tester.widget<Text>(find.text('Shared card')).style;
+      await tester.tap(find.text('Open dialog'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DialogHeading), findsOneWidget);
+      final heading = tester.widget<Text>(find.text('Shared dialog'));
+      expect(heading.style, card);
+      expect(heading.style, appHeadingStyle(tester.element(find.text('Shared dialog'))));
+      expect(theme.dialogTheme.titleTextStyle, heading.style);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('desktop confirmations stay within the shared width for long filenames', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     tester.view.devicePixelRatio = 1;

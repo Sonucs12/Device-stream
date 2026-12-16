@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'widgets/heading_style.dart';
+
 const _seed = Color(0xFF00897B);
 
 /// A hand pointer over everything that can be clicked.
@@ -33,11 +35,7 @@ ThemeData appTheme(Brightness brightness) {
       constraints: mobile
           ? const BoxConstraints(minWidth: 320, maxWidth: 480)
           : const BoxConstraints(minWidth: 280, maxWidth: 480),
-      titleTextStyle: typography.titleMedium?.copyWith(
-        color: colors.onSurface,
-        fontWeight: FontWeight.w700,
-        height: 1.3,
-      ),
+      titleTextStyle: headingStyle(typography, colors),
       contentTextStyle: typography.bodyMedium?.copyWith(
         color: colors.onSurfaceVariant,
       ),

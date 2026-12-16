@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'dialog_details.dart';
+
 import '../../controllers/update_controller.dart';
 import '../../core/formatters.dart';
 import '../../services/update_service.dart';
@@ -27,7 +29,7 @@ class UpdateCard extends StatelessWidget {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
-          title: const Text('Download using mobile data?'),
+          title: const DialogHeading(title: 'Download using mobile data?'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

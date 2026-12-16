@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_text_field.dart';
+import 'dialog_details.dart';
 
 /// Returns true only if the user presses [action].
 Future<bool> confirmDialog(
@@ -15,7 +16,7 @@ Future<bool> confirmDialog(
     context: context,
     builder: (context) => AlertDialog(
       scrollable: true,
-      title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      title: DialogHeading(title: title),
       content: detail == null ? Text(message) : Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -52,7 +53,7 @@ Future<String?> promptText(
   return showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(title),
+      title: DialogHeading(title: title),
       content: AppTextField(
         initialValue: initial,
         autofocus: true,

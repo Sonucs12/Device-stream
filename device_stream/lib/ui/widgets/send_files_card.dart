@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+
+import 'dialog_details.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -46,7 +48,7 @@ class SendFilesCard extends StatelessWidget {
       final choice = await showDialog<Object>(
         context: context,
         builder: (context) => SimpleDialog(
-          title: const Text('Choose connected device'),
+          title: const DialogHeading(title: 'Choose connected device'),
           children: [
             for (final device in connected)
               ListTile(
@@ -98,7 +100,7 @@ class SendFilesCard extends StatelessWidget {
         final pairing = host.hasPublicSend ? host.pairing : null;
         return AlertDialog(
           scrollable: true,
-          title: const Text('Send files · Sender QR'),
+          title: const DialogHeading(title: 'Send files · Sender QR'),
           content: SizedBox(
             width: 280,
             child: Column(
