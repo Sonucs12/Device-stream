@@ -57,7 +57,12 @@ void main() {
     await tester.pump();
     await short.moveBy(const Offset(0, 55), timeStamp: const Duration(milliseconds: 350));
     await tester.pump();
-    expect(tester.getTopLeft(sheet).dy, greaterThan(top));
+    // Once the gesture is recognized, the sheet travels the same distance
+    // as the finger, not the eased fraction of its opening animation.
+    expect(tester.getTopLeft(sheet).dy - top, closeTo(55, 2));
+    await short.moveBy(const Offset(0, 35), timeStamp: const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(tester.getTopLeft(sheet).dy - top, closeTo(90, 2));
     await short.up(timeStamp: const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(sheet).dy, closeTo(top, 1));

@@ -62,6 +62,7 @@ class _SheetScrollDragState extends State<_SheetScrollDrag> {
   bool _closing = false;
   double _height = 1;
   double _distance = 0;
+  BottomSheet? _nativeSheet;
 
   void _down(PointerDownEvent event) {
     if (_pointer != null || _closing ||
@@ -80,6 +81,8 @@ class _SheetScrollDragState extends State<_SheetScrollDrag> {
 
   void _finish({required bool cancelled, double velocity = 0}) {
     final dragged = _dragging;
+    final sheet = _nativeSheet;
+    _nativeSheet = null;
     _pointer = null;
     _velocity = null;
     _scrollDrag = false;
@@ -88,14 +91,38 @@ class _SheetScrollDragState extends State<_SheetScrollDrag> {
     if (!dragged || _closing || !mounted) return;
     final route = ModalRoute.of(context);
     if (route?.isCurrent != true) return;
-    // Match the native BottomSheet: half the sheet or a downward fling.
+    final controller = widget.controller;
+    // Preserve the existing dismissal rules: a downward fling or a pull
+    // past half the sheet. An upward fling or a cancelled touch restores it.
     final shouldClose = !cancelled && (velocity > 700 ||
-        (velocity >= -700 && widget.controller.value < 0.5));
+        (velocity >= -700 && controller.value < 0.5));
+    final details = DragEndDetails(
+      velocity: Velocity(pixelsPerSecond: Offset(0, cancelled ? 0 : velocity)),
+      primaryVelocity: cancelled ? 0 : velocity,
+    );
+    // Let the actual modal's native callback suspend its easing curve at the
+    // current position. This avoids a jump when switching from drag to settle.
+    sheet?.onDragEnd?.call(details, isClosing: shouldClose);
     if (shouldClose) {
       _closing = true;
-      Navigator.of(context).pop();
+      if (velocity <= 700) {
+        // Retain a smooth exit after a deliberate, slow pull. Flutter scales
+        // the reverse duration by the remaining fraction; avoid a tiny tail.
+        final nativeExit = controller.reverseDuration ??
+            controller.duration ?? const Duration(milliseconds: 200);
+        final remaining = controller.value.clamp(.25, 1.0).toDouble();
+        controller.reverseDuration = Duration(
+          microseconds: (nativeExit.inMicroseconds / remaining).round(),
+        );
+      }
+      // The real modal handles closing, just as for a title/handle drag.
+      if (sheet != null) {
+        sheet.onClosing();
+      } else {
+        Navigator.of(context).pop();
+      }
     } else {
-      widget.controller.forward();
+      controller.forward();
     }
   }
 
@@ -117,9 +144,23 @@ class _SheetScrollDragState extends State<_SheetScrollDrag> {
         notification.dragDetails != null && notification.overscroll < 0 &&
         notification.metrics.pixels <= notification.metrics.minScrollExtent + 0.5) {
       if (!_dragging) {
-        _height = ((context.size?.height ?? 1) + 48).clamp(1.0, double.infinity).toDouble();
+        final nativeState = context.findAncestorStateOfType<State<BottomSheet>>();
+        _nativeSheet = nativeState?.widget ??
+            context.findAncestorWidgetOfExactType<BottomSheet>();
+        // Use the actual whole-sheet height, including its native handle.
+        _height = (nativeState?.context.size?.height ??
+            ((context.size?.height ?? 1) + kMinInteractiveDimension))
+            .clamp(1.0, double.infinity).toDouble();
         _distance = 0;
         _dragging = true;
+        // Flutter's modal normally applies an easing curve to its controller.
+        // Its public drag-start callback switches to linear finger tracking.
+        final details = notification.dragDetails!;
+        _nativeSheet?.onDragStart?.call(DragStartDetails(
+          globalPosition: details.globalPosition,
+          localPosition: details.localPosition,
+          sourceTimeStamp: details.sourceTimeStamp,
+        ));
       }
       _distance = (_distance - notification.overscroll).clamp(0.0, _height).toDouble();
       widget.controller.value = (1 - _distance / _height).clamp(0.001, 1.0).toDouble();
