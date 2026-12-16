@@ -83,6 +83,9 @@ void main() {
     final toggle = find.byKey(const ValueKey('ecosystem-sync-toggle'));
     final element = tester.element(toggle);
     final history = tester.widget(find.text('No screenshots yet'));
+    final graphic = find.byKey(const ValueKey('ecosystem-device-graphic'));
+    final originalPainter = tester.widget<CustomPaint>(graphic).painter!;
+    expect(find.bySemanticsLabel('Synchronization active'), findsOneWidget);
     final clipboardPreference = controller.clipboardSyncSelected;
     final screenshotPreference = controller.screenshotSyncSelected;
     await tester.tap(toggle);
@@ -93,6 +96,9 @@ void main() {
     expect(controller.clipboardSyncSelected, clipboardPreference);
     expect(controller.screenshotSyncSelected, screenshotPreference);
     expect(find.text('Resume sync'), findsOneWidget);
+    expect(find.bySemanticsLabel('Synchronization paused'), findsOneWidget);
+    final pausedPainter = tester.widget<CustomPaint>(graphic).painter!;
+    expect(pausedPainter.shouldRepaint(originalPainter), isTrue);
     expect(find.text('Disconnect'), findsOneWidget);
     expect(tester.element(toggle), same(element));
     expect(tester.widget(find.text('No screenshots yet')), same(history));
@@ -101,6 +107,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.syncPaused, isFalse);
     expect(find.text('Pause sync'), findsOneWidget);
+    expect(find.bySemanticsLabel('Synchronization active'), findsOneWidget);
+    expect(tester.widget<CustomPaint>(graphic).painter!.shouldRepaint(pausedPainter), isTrue);
     expect(controller.connected, isTrue);
     expect(fullNotifications, 0);
     expect(tester.takeException(), isNull);

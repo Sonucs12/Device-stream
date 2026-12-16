@@ -21,6 +21,7 @@ import 'messages.dart';
 import 'muted_text.dart';
 import 'nearby_list.dart';
 import 'receive_dialog.dart';
+import 'receive_files_graphic.dart';
 import 'section_card.dart';
 import 'transfer_actions.dart';
 import 'file_name_text.dart';
@@ -192,6 +193,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
       title: 'Receive files',
       subtitle: _status == null ? null : MutedText(_status!, height: 1.3),
       children: [
+        const ReceiveFilesGraphic(),
         ListenableBuilder(
           listenable: widget.connections,
           builder: (context, _) {

@@ -285,7 +285,12 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
       SectionCard(icon: Icons.devices, title: 'Your devices',
         trailing: IconButton(tooltip: 'Ecosystem settings', onPressed: () => _settings(context), icon: const Icon(Icons.settings_outlined)),
         children: [
-          _DeviceGraphic(connected: c.connected),
+          ValueListenableBuilder<bool>(
+            valueListenable: c.syncPausedListenable,
+            builder: (context, paused, _) => _DeviceGraphic(
+              connected: c.connected, paused: paused,
+            ),
+          ),
           Center(child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
             Icon(c.connected ? Icons.check_circle : Icons.circle_outlined, size: 16,
               color: c.connected ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant),
@@ -330,19 +335,27 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
 }
 
 class _DeviceGraphic extends StatelessWidget {
-  const _DeviceGraphic({required this.connected});
+  const _DeviceGraphic({required this.connected, required this.paused});
   final bool connected;
+  final bool paused;
   @override
-  Widget build(BuildContext context) => SizedBox(height: 124, child: CustomPaint(
-    painter: _DevicePainter(Theme.of(context).colorScheme, connected),
-    size: const Size(double.infinity, 124),
-  ));
+  Widget build(BuildContext context) => Semantics(
+    label: !connected ? 'Devices not connected' : paused ? 'Synchronization paused' : 'Synchronization active',
+    child: RepaintBoundary(
+      child: SizedBox(height: 124, child: CustomPaint(
+        key: const ValueKey('ecosystem-device-graphic'),
+        painter: _DevicePainter(Theme.of(context).colorScheme, connected, paused),
+        size: const Size(double.infinity, 124),
+      )),
+    ),
+  );
 }
 
 class _DevicePainter extends CustomPainter {
-  const _DevicePainter(this.colors, this.connected);
+  const _DevicePainter(this.colors, this.connected, this.paused);
   final ColorScheme colors;
   final bool connected;
+  final bool paused;
   @override
   void paint(Canvas canvas, Size size) {
     final scale = (size.width / 320).clamp(0.0, 1.3).toDouble();
@@ -365,10 +378,15 @@ class _DevicePainter extends CustomPainter {
     canvas.drawCircle(const Offset(143, 48), 15, edge);
     if (connected) {
       final tick = Paint()..color = colors.onPrimary..strokeWidth = 2.5..style = PaintingStyle.stroke..strokeCap = StrokeCap.round;
-      canvas.drawPath(Path()..moveTo(136, 48)..lineTo(141, 53)..lineTo(150, 43), tick);
+      if (paused) {
+        canvas.drawLine(const Offset(139, 42), const Offset(139, 54), tick);
+        canvas.drawLine(const Offset(147, 42), const Offset(147, 54), tick);
+      } else {
+        canvas.drawPath(Path()..moveTo(136, 48)..lineTo(141, 53)..lineTo(150, 43), tick);
+      }
     }
     canvas.restore();
   }
   @override
-  bool shouldRepaint(covariant _DevicePainter oldDelegate) => oldDelegate.connected != connected || oldDelegate.colors != colors;
+  bool shouldRepaint(covariant _DevicePainter oldDelegate) => oldDelegate.connected != connected || oldDelegate.paused != paused || oldDelegate.colors != colors;
 }
