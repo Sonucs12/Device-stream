@@ -60,6 +60,8 @@ Future<void> openBrowser(
     ));
   } on RemoteException catch (e) {
     if (context.mounted) showMessage(context, e.message, error: true);
+  } catch (_) {
+    if (context.mounted) showMessage(context, 'Could not open shared files. Check the connection.', error: true);
   }
 }
 

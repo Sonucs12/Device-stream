@@ -12,6 +12,7 @@ typedef IncomingFilesDecision = ({IncomingFilesChoice choice, List<RemoteEntry> 
 
 class IncomingFilesDialog extends StatefulWidget {
   const IncomingFilesDialog({
+    super.key,
     required this.sender,
     required this.files,
     required this.hasFolders,
@@ -135,7 +136,7 @@ class _IncomingFilesDialogState extends State<IncomingFilesDialog> {
               onPressed: () => Navigator.pop(context, (choice: IncomingFilesChoice.watch, files: <RemoteEntry>[])),
               child: const Text('Open in Watch'),
             ),
-          if (widget.hasFolders && allowDownloads)
+          if (!widget.sharing && widget.hasFolders && allowDownloads)
             OutlinedButton(
               onPressed: () => Navigator.pop(context, (choice: IncomingFilesChoice.browse, files: <RemoteEntry>[])),
               child: const Text('Select from folders'),

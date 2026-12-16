@@ -38,6 +38,7 @@ class HostServer {
     this._publicOffer,
     this._publicItems,
     this._requireAcceptance,
+    this._onDeclined,
   ) {
     _server.listen(_handle);
   }
@@ -53,6 +54,7 @@ class HostServer {
   final bool _allowVpn;
   final bool _rejectSelfConnections;
   final bool _requireAcceptance;
+  final void Function(ClientSession, bool sharing)? _onDeclined;
   bool get hasPublicOffer => _publicOffer != null;
   final _limiter = FailureLimiter();
   bool _asking = false;
@@ -77,6 +79,7 @@ class HostServer {
     bool rejectSelfConnections = false,
     bool forTransfer = false,
     bool requireAcceptance = false,
+    void Function(ClientSession, bool sharing)? onDeclined,
   }) async {
     // Chosen files replace the folder.
     final guard = files.isEmpty
@@ -99,6 +102,7 @@ class HostServer {
       forTransfer ? guard : null,
       forTransfer ? List.unmodifiable(files.map(p.basename)) : const [],
       requireAcceptance,
+      onDeclined,
     );
   }
 
@@ -263,6 +267,7 @@ class HostServer {
         session.shareAccepted = action == 'accept';
         session.shareRequest = '';
         registry.onChanged();
+        if (action == 'decline') _onDeclined?.call(session, true);
         response.write('ok');
       }
       _permissionHeader(response, session);
@@ -509,6 +514,7 @@ class HostServer {
       _publicItems = const [];
     }
     registry.onChanged();
+    if (selected.isEmpty) _onDeclined?.call(session, false);
     response.write('ok');
   }
 

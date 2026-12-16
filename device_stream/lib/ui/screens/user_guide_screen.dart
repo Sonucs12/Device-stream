@@ -58,7 +58,7 @@ const _topics = <_GuideTopic>[
     ('Start sharing', [
       '**Open Share**, tap the box and choose **Select folder** or **Select files**. Select only what you want to make available.',
       '**Share all phone files** on Android exposes accessible phone storage. Use it only if you trust the receiving device.',
-      '**Show the QR code** or **Copy link**, or let the other device find you in **Nearby devices**.',
+      '**Show the QR code** or **Copy link**, or let the other device find you in **Nearby devices**. After pairing, the receiver accepts the incoming share before opening its files. If declined, tap the connected device and choose **Send share request** to try again.',
     ]),
     ('Connect first', [
       '**Open Share > Connect first** to make your device available before choosing files.',
@@ -77,13 +77,13 @@ const _topics = <_GuideTopic>[
       '**Open Transfers > Send files** and tap the selection area to choose files. On Windows, drag files onto the card or the existing selected-files list.',
       'Use **Add files** to include more files, or remove individual selections before sending. Multiple drops add to the same list; folders are skipped in Transfers.',
       'Choose an already **connected device** without pairing again, or tap **Nearby** to find the receiving device. Keep both devices on a reachable network.',
-      'Use **Show sender QR** for an Android receiver to scan, or on Android use **Scan to send** to scan the receiving device’s QR code.',
+      'Use **Show QR** for an Android receiver to scan, or on Android use **Scan to send** to scan the receiving device’s QR code.',
     ]),
     ('On the receiver', [
       'On the receiver, open **Transfers > Receive files**. **Ready to receive** means the device can be discovered. If it says Not discoverable, check the local network.',
       'Use **Show QR** on Android or Windows for a sending phone to scan. On Android, **Scan to receive** scans the sender’s QR code.',
-      'For Nearby pairing, search from **Send files** on the sender. Compare both verification codes before approving. If already connected, tap the sender in the receiving card to review its files.',
-      'Review the incoming files and size. **Select all** or choose individual files. Tap **Accept** to download or **Decline** to cancel. Use **Select from folders** for folders, or **Open in Watch** when offered.',
+      'For Nearby pairing, search from **Send files** on the sender. Compare both verification codes before approving. New file requests open automatically in Transfers. If declined, select the connected receiver again to send a new request.',
+      'Review the incoming files and size. **Select all** or choose individual files. Tap **Accept** to download or **Decline** to clear the request on both devices. Pairing stays connected.'
     ]),
     ('Transfer progress', [
       'Follow **Sending files** and **Receiving files** in Transfers. Each file shows its own progress; completed outgoing files appear in Recent sent files.',

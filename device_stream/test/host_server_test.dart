@@ -380,6 +380,39 @@ void main() {
     expect((await client.list('')).single.name, 'a.mp4');
   });
 
+  test('direct send requires acceptance and decline clears public state for explicit resend', () async {
+    final file = await File(p.join(temp.path, 'strict.pdf')).writeAsString('strict');
+    final declined = <bool>[];
+    final host = await HostServer.start('', identity: identity, files: [file.path],
+      forTransfer: true, requireAcceptance: true,
+      onDeclined: (_, sharing) => declined.add(sharing));
+    addTearDown(host.stop);
+    final invite = PairingInfo(hosts: const ['127.0.0.1'], port: host.port,
+      code: host.registry.inviteCode, name: 'host', fingerprint: identity.fingerprint);
+    final receiver = await RemoteClient.join(invite, 'phone', deviceId: 'strict-phone');
+    addTearDown(receiver.close);
+    final first = (await receiver.listTransferFiles()).single;
+    final revision = receiver.transferOffer;
+    final session = host.registry.sessions.single;
+    final token = session.token;
+    expect(await status(receiver.secureDownloadUri(first.path, offer: true), receiver.headers), 403);
+    await receiver.decideTransferOffer(revision, const []);
+    expect(declined, [false]);
+    expect(host.hasPublicOffer, isFalse);
+    expect(session.transferItems, isEmpty);
+    expect(receiver.transferOffer, isEmpty);
+    await host.offerFiles(session, [file.path], 'again');
+    final next = (await receiver.listTransferFiles()).single;
+    expect(receiver.transferOffer, isNot(revision));
+    await receiver.decideTransferOffer(receiver.transferOffer, [next.path]);
+    final download = FileDownload(uri: receiver.secureDownloadUri(next.path, offer: true),
+      headers: receiver.headers, entry: next, directory: temp, newClient: receiver.newClient);
+    expect(await status(download.uri, {...receiver.headers,
+      'x-devicestream-transfer-id': download.transferId}), 200);
+    expect(await download.control('complete'), 'sent');
+    expect(session.token, token);
+  });
+
   test('declining a public QR offer never restores it on rejoin', () async {
     final chosen = await File(p.join(temp.path, 'public.pdf')).writeAsString('public');
     final public = await HostServer.start('', identity: identity, files: [chosen.path], forTransfer: true);

@@ -224,6 +224,9 @@ class HostController extends ChangeNotifier {
         rejectSelfConnections: true,
         forTransfer: forTransfer,
         requireAcceptance: !connectionOnly,
+        onDeclined: (device, sharing) {
+          if (!_disposed) onEvent?.call('${device.name} declined the ${sharing ? 'share' : 'send'} request.');
+        },
       );
       if (_disposed) {
         await server.stop();
@@ -263,7 +266,7 @@ class HostController extends ChangeNotifier {
       final label = files.length == 1 ? p.basename(files.single) : '${files.length} selected files';
       await server.offerFiles(device, files, label);
       // Keep the original server/share alive; the new send is targeted only.
-      return 'Files ready for ${device.name}. Open Transfers on that device.';
+      return 'Send request sent to ${device.name}.';
     } catch (_) {
       return 'Could not prepare these files.';
     } finally {
@@ -310,7 +313,7 @@ class HostController extends ChangeNotifier {
     if (share == null) return 'Start sharing first.';
     try {
       await sendOffer(target, share, nearby: nearby);
-      return 'Connected. Check the other device.';
+      return 'Invitation sent. Waiting for acceptance.';
     } on RemoteException catch (e) {
       return e.message;
     }
