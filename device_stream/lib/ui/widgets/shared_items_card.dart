@@ -19,7 +19,7 @@ class SharedItemsCard extends StatelessWidget {
     final colors = theme.colorScheme;
     final folderColor = theme.brightness == Brightness.dark
         ? Colors.amber.shade300 : Colors.amber.shade800;
-    return Container(
+    return RepaintBoundary(child: Container(
       decoration: BoxDecoration(
         color: colors.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(16),
@@ -51,6 +51,6 @@ class SharedItemsCard extends StatelessWidget {
             ),
         ],
       ),
-    );
+    ));
   }
 }

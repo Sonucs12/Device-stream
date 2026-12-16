@@ -2,14 +2,20 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../models/shared_item.dart';
+
 /// Exposes only selected roots. Mixed selections use a virtual directory.
 class PathGuard {
-  PathGuard._(this._root, this._files);
+  PathGuard._(this._root, this._files, this.displayItems);
+  final List<SharedItem> displayItems;
   final String? _root;
   final Map<String, FileSystemEntity> _files;
 
-  static Future<PathGuard> folder(String folder) async =>
-      PathGuard._(await Directory(folder).resolveSymbolicLinks(), const {});
+  static Future<PathGuard> folder(String folder) async {
+    final name = p.basename(p.normalize(folder));
+    return PathGuard._(await Directory(folder).resolveSymbolicLinks(), const {},
+      List.unmodifiable([SharedItem(name.isEmpty ? folder : name, isDirectory: true)]));
+  }
 
   static Future<PathGuard> files(List<String> paths) async {
     final files = <String, FileSystemEntity>{};
@@ -33,7 +39,9 @@ class PathGuard {
       if (name.isEmpty) throw FileSystemException('Select a folder rather than a drive root', path);
       files[name] = directory ? Directory(real) : File(real);
     }
-    return PathGuard._(null, files);
+    return PathGuard._(null, files, List.unmodifiable([
+      for (final entry in files.entries) SharedItem(entry.key, isDirectory: entry.value is Directory),
+    ]));
   }
 
   bool _safe(List<String> parts) => !parts.any((s) =>

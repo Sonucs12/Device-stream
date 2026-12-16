@@ -121,7 +121,6 @@ class HostController extends ChangeNotifier {
       if (_server != server || device.revoked) return null;
       final label = selectedFolder ?? (files.length == 1 ? p.basename(files.single) : '${files.length} selected files');
       await server.replaceDeviceShare(device, folder: selectedFolder ?? '', files: files, label: label);
-      _onDevicesChanged();
       return 'Shared files updated for ${device.name}.';
     } catch (_) {
       return 'Could not change the shared files.';
@@ -205,8 +204,6 @@ class HostController extends ChangeNotifier {
         error = 'Storage permission is needed to share files.';
         return;
       }
-      final displayItems = connectionOnly || forTransfer
-          ? const <SharedItem>[] : await SharedItem.describe(picked.folder, picked.files);
       await _shutDown();
       final identity = await IdentityStore.instance.load();
       _fingerprint = identity.fingerprint;
@@ -233,7 +230,7 @@ class HostController extends ChangeNotifier {
       _name = options.deviceName;
       folder = picked.label;
       _sharedItems = connectionOnly ? const [] : List.unmodifiable(picked.files.isEmpty ? [picked.folder] : picked.files.map(p.basename));
-      _shareDisplayItems = displayItems;
+      _shareDisplayItems = connectionOnly || forTransfer ? const [] : server.shareDisplayItems;
       await AndroidBridge.requestNotifications();
       _addressTimer = Timer.periodic(const Duration(seconds: 5), (_) {
         _reportViewers();

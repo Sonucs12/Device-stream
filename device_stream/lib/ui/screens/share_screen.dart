@@ -2,12 +2,14 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../../controllers/host_controller.dart';
 import '../../core/tls_identity.dart';
 import '../../models/nearby_device.dart';
 import '../../models/receive_info.dart';
+import '../../models/shared_item.dart';
 import '../../services/discovery_service.dart';
 import '../widgets/dialog_details.dart';
 import '../widgets/nearby_list.dart';
@@ -25,11 +27,56 @@ import '../widgets/qr_code.dart';
 import '../widgets/section_card.dart';
 import '../widgets/shared_items_card.dart';
 
-class ShareScreen extends StatelessWidget {
+class ShareScreen extends StatefulWidget {
   const ShareScreen({super.key, required this.host, this.activeTab});
   final ValueNotifier<bool>? activeTab;
 
   final HostController host;
+
+  @override
+  State<ShareScreen> createState() => _ShareScreenState();
+}
+
+typedef _SharePageState = ({String? link, bool busy, bool nearby});
+
+class _ShareScreenState extends State<ShareScreen> {
+  HostController get host => widget.host;
+  ValueNotifier<bool>? get activeTab => widget.activeTab;
+  late _SharePageState _page;
+
+  _SharePageState _snapshot() => (
+    link: host.hasBrowsableShare ? host.pairing?.encode() : null,
+    busy: host.busy,
+    nearby: _page.nearby,
+  );
+
+  void _changed() {
+    final next = _snapshot();
+    if (next != _page && mounted) setState(() => _page = next);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _page = _snapshot();
+    host.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(covariant ShareScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.host != host) {
+      oldWidget.host.removeListener(_changed);
+      host.addListener(_changed);
+    }
+    _page = _snapshot();
+  }
+
+  @override
+  void dispose() {
+    host.removeListener(_changed);
+    super.dispose();
+  }
 
   Future<void> _shareEverything(BuildContext context) async {
     final yes = await confirmDialog(
@@ -66,39 +113,16 @@ class ShareScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: host,
-      builder: (context, _) {
-        final pairing = host.hasBrowsableShare ? host.pairing : null;
-        return PageBody(
+    final link = _page.link;
+    return PageBody(
           title: 'Share',
           children: [
-            if (pairing == null) _chooser(context) else ...[
+            if (link == null) _chooser(context) else ...[
               SectionCard(
                 icon: Icons.folder_shared,
                 title: 'Sharing now',
                 children: [
-                  ValueListenableBuilder(
-                    valueListenable: host.devices,
-                    builder: (context, devices, _) {
-                      final active = devices.where((d) => d.isActive && !d.revoked).toList();
-                      final custom = active.where((d) => d.sharedItems != null);
-                      final showDefault = active.isEmpty || active.any((d) => d.sharedItems == null);
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 12,
-                        children: [
-                          if (showDefault)
-                            SharedItemsCard(label: 'Default share', items: host.shareDisplayItems),
-                          for (final device in custom)
-                            SharedItemsCard(label: device.name, items: device.shareDisplayItems ?? const []),
-                          if (!showDefault)
-                            Text('New devices still receive the default share.',
-                              style: Theme.of(context).textTheme.bodySmall),
-                        ],
-                      );
-                    },
-                  ),
+                  _SharedSelections(host: host),
                   OutgoingTransfers(host: host, embedded: true, activeTab: activeTab, direct: false),
                   ActionButtons(
                     children: [
@@ -119,7 +143,7 @@ class ShareScreen extends StatelessWidget {
                 icon: Icons.qr_code,
                 title: 'Invite a device',
                 children: [
-                  QrCode(pairing.encode()),
+                  RepaintBoundary(child: QrCode(link)),
                   const Text(
                     'Anyone with this code or link can view the shared files. '
                     'Removing a device replaces the code.',
@@ -128,7 +152,7 @@ class ShareScreen extends StatelessWidget {
                   ActionButtons(
                     children: [
                       OutlinedButton.icon(
-                        onPressed: () => _copy(context, pairing.encode()),
+                        onPressed: () => _copy(context, link),
                         icon: const Icon(Icons.copy),
                         label: const Text('Copy link'),
                       ),
@@ -147,8 +171,6 @@ class ShareScreen extends StatelessWidget {
             ],
           ],
         );
-      },
-    );
   }
 
   Widget _chooser(BuildContext context) => SectionCard(
@@ -167,6 +189,68 @@ class ShareScreen extends StatelessWidget {
           ),
         ],
       );
+}
+
+typedef _SelectionRow = ({String id, String label, List<SharedItem> items});
+
+/// Only rebuild when the actual visible selection changes, not when a
+/// download starts, finishes or reports progress. Immutable lists are reused.
+class _SharedSelections extends StatefulWidget {
+  const _SharedSelections({required this.host});
+  final HostController host;
+
+  @override
+  State<_SharedSelections> createState() => _SharedSelectionsState();
+}
+
+class _SharedSelectionsState extends State<_SharedSelections> {
+  late List<_SelectionRow> _rows;
+
+  List<_SelectionRow> _snapshot() => [
+    if (widget.host.shareDisplayItems.isNotEmpty)
+      (id: 'default', label: 'Default share', items: widget.host.shareDisplayItems),
+    for (final device in widget.host.devices.value)
+      if (device.isActive && !device.revoked && device.shareDisplayItems != null)
+        (id: device.token, label: device.name, items: device.shareDisplayItems!),
+  ];
+
+  void _changed() {
+    final next = _snapshot();
+    if (!listEquals(next, _rows) && mounted) setState(() => _rows = next);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _rows = _snapshot();
+    widget.host.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SharedSelections oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.host != widget.host) {
+      oldWidget.host.removeListener(_changed);
+      widget.host.addListener(_changed);
+    }
+    _rows = _snapshot();
+  }
+
+  @override
+  void dispose() {
+    widget.host.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 12,
+    children: [
+      for (final row in _rows)
+        SharedItemsCard(key: ValueKey(row.id), label: row.label, items: row.items),
+    ],
+  );
 }
 
 class _NearbyViewers extends StatefulWidget {

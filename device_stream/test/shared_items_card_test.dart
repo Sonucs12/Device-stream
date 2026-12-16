@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:device_stream/models/shared_item.dart';
+import 'package:device_stream/host/path_guard.dart';
 import 'package:device_stream/ui/theme.dart';
 import 'package:device_stream/ui/widgets/shared_items_card.dart';
 import 'package:flutter/material.dart';
@@ -14,12 +15,16 @@ void main() {
     addTearDown(() => root.delete(recursive: true));
     final folder = await Directory(p.join(root.path, 'Movies')).create();
     final file = await File(p.join(root.path, 'Notes.pdf')).writeAsString('test');
-    final defaultItems = await SharedItem.describe(folder.path, const []);
+    final defaultItems = (await PathGuard.folder(folder.path)).displayItems;
     expect(defaultItems.single.name, 'Movies');
     expect(defaultItems.single.isDirectory, isTrue);
-    final items = await SharedItem.describe('', [folder.path, file.path]);
+    final items = (await PathGuard.files([folder.path, file.path, file.path])).displayItems;
     expect(items.map((item) => item.name), ['Movies', 'Notes.pdf']);
     expect(items.map((item) => item.isDirectory), [true, false]);
+    final other = await Directory(p.join(root.path, 'Other')).create();
+    final second = await File(p.join(other.path, 'Notes.pdf')).writeAsString('test');
+    final aliases = (await PathGuard.files([file.path, second.path])).displayItems;
+    expect(aliases.map((item) => item.name), ['Notes.pdf', 'Notes (2).pdf']);
   });
 
   for (final brightness in Brightness.values) {
