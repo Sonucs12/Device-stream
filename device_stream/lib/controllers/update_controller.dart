@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -30,13 +31,17 @@ class UpdateController extends ChangeNotifier {
     Future<File?> Function(UpdateInfo)? cacheLookup,
     Future<bool> Function(String)? apkInstaller,
     bool? isAndroid,
-  })  : _isMetered = isMetered ?? AndroidBridge.isUpdateNetworkMetered,
+    Future<UpdateInfo?> Function()? updateLookup,
+  })  : _updateLookup = updateLookup, _isMetered = isMetered ?? AndroidBridge.isUpdateNetworkMetered,
         _download = downloader ?? downloadUpdate,
         _cacheLookup = cacheLookup ?? cachedUpdate,
         _installApk = apkInstaller ?? AndroidBridge.installApk,
         _isAndroid = isAndroid ?? defaultTargetPlatform == TargetPlatform.android;
 
   final SettingsController _settings;
+  final Future<UpdateInfo?> Function()? _updateLookup;
+  static const _checkTimeout = Duration(minutes: 1);
+  Future<({UpdateInfo? next, File? cached, bool velopackReady})>? _checkWork;
   final Future<bool> Function() _isMetered;
   final UpdateDownloader _download;
   final Future<File?> Function(UpdateInfo) _cacheLookup;
@@ -63,50 +68,62 @@ class UpdateController extends ChangeNotifier {
       status == UpdateStatus.downloading ||
       status == UpdateStatus.installing;
 
+  // Only lookup data here. A late result after a timeout cannot modify UI
+  // state or discard a previously verified package.
+  Future<({UpdateInfo? next, File? cached, bool velopackReady})> _lookupUpdate() async {
+    if (_managedWindows && _updateLookup == null) {
+      final next = await checkVelopackUpdate();
+      return (
+        next: next == null ? null : UpdateInfo(next.build,
+          Uri.parse('https://github.com/Sonucs12/Device-stream/releases'),
+          next.size, null, isVelopack: true),
+        cached: null,
+        velopackReady: next?.ready ?? false,
+      );
+    }
+    final next = await (_updateLookup?.call() ?? findUpdate());
+    final cached = next == null ? null : await _cacheLookup(next);
+    return (next: next, cached: cached, velopackReady: false);
+  }
+
+  // A native Velopack check may still be running after the UI deadline.
+  // Reuse it instead of starting a second concurrent native operation.
+  Future<({UpdateInfo? next, File? cached, bool velopackReady})> _pendingCheck() =>
+      _checkWork ??= _lookupUpdate().whenComplete(() { _checkWork = null; });
+
   /// [quiet] is the check at startup, which shows nothing if it fails.
   Future<void> check({bool quiet = false}) async {
-    if (busy || appBuild == 0) return;
+    if (busy || (appBuild == 0 && _updateLookup == null)) return;
     _set(UpdateStatus.checking);
     try {
-      // Long enough for the spinner to be seen.
       final seen = Future<void>.delayed(
         Duration(milliseconds: quiet ? 0 : 800),
       );
-      if (_managedWindows) {
-        final next = await checkVelopackUpdate();
-        _velopackReady = next?.ready ?? false;
-        update = next == null ? null : UpdateInfo(next.build,
-          Uri.parse('https://github.com/Sonucs12/Device-stream/releases'),
-          next.size, null, isVelopack: true);
+      final result = await _pendingCheck().timeout(_checkTimeout);
+      await seen;
+      final next = result.next;
+      update = next;
+      if (next?.isVelopack == true || (_managedWindows && _updateLookup == null)) {
+        _velopackReady = result.velopackReady;
         progress = _velopackReady ? 1 : 0;
-        await seen;
         _set(next == null ? UpdateStatus.current : _velopackReady
             ? UpdateStatus.readyToInstall : UpdateStatus.available);
         return;
       }
-      update = await findUpdate();
-      _downloadedFile = null;
-      _downloadedUpdate = null;
-      final next = update;
-      if (next != null) {
-        final cached = await _cacheLookup(next);
-        if (cached != null) {
-          _downloadedFile = cached;
-          _downloadedUpdate = next;
-          progress = 1;
-          await seen;
-          _set(UpdateStatus.readyToInstall);
-          return;
-        }
+      _downloadedFile = result.cached;
+      _downloadedUpdate = result.cached == null ? null : next;
+      if (result.cached != null) {
+        progress = 1;
+        _set(UpdateStatus.readyToInstall);
+        return;
       }
-      await seen;
       _set(next == null ? UpdateStatus.current : UpdateStatus.available);
+    } on TimeoutException {
+      _set(quiet ? UpdateStatus.idle : UpdateStatus.failed,
+          quiet ? null : 'Update check timed out. Check your connection and try again.');
     } catch (_) {
-      if (quiet) {
-        _set(UpdateStatus.idle);
-      } else {
-        _set(UpdateStatus.failed, 'Could not check. Connect to the internet.');
-      }
+      _set(quiet ? UpdateStatus.idle : UpdateStatus.failed,
+          quiet ? null : 'Could not check for updates. Check your internet connection and try again.');
     }
   }
 

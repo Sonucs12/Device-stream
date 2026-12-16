@@ -45,7 +45,8 @@ Future<UpdateInfo?> findUpdate({bool allowWindowsPatch = true}) async {
     final request = await client.getUrl(Uri.parse(_latest));
     request.headers.set(HttpHeaders.userAgentHeader, 'DeviceStream');
     final response = await request.close().timeout(const Duration(seconds: 20));
-    final body = await response.transform(utf8.decoder).join();
+    final body = await response.transform(utf8.decoder).join()
+        .timeout(const Duration(minutes: 1));
     if (response.statusCode == HttpStatus.notFound) return null;
     if (response.statusCode != HttpStatus.ok) {
       throw HttpException('GitHub replied ${response.statusCode}.');
