@@ -8,6 +8,8 @@ class OutgoingTransfer {
 
   final String? id;
   final String? sourceKey;
+  /// Immutable origin: explicit Send files offer or normal shared-file download.
+  bool get directTransfer => sourceKey?.startsWith('offer|') ?? false;
   bool paused = false;
   bool streaming = false;
   bool ready = false;

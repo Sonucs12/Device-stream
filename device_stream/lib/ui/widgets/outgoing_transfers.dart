@@ -11,7 +11,8 @@ import 'file_name_text.dart';
 /// Only actual outgoing file requests are included. Media previews are never
 /// reported as transfers. Poll byte counters without rebuilding the host UI.
 class OutgoingTransfers extends StatefulWidget {
-  const OutgoingTransfers({super.key, required this.host, this.embedded = false, this.activeTab});
+  const OutgoingTransfers({super.key, required this.host, this.embedded = false, this.activeTab, this.direct = true});
+  final bool direct;
   final ValueNotifier<bool>? activeTab;
   final HostController host;
   final bool embedded;
@@ -56,12 +57,14 @@ class _OutgoingTransfersState extends State<OutgoingTransfers> {
       final active = [
         for (final device in devices)
           if (!device.revoked)
-            for (final transfer in device.outgoing) (device, transfer),
+            for (final transfer in device.outgoing)
+              if (transfer.directTransfer == widget.direct) (device, transfer),
       ];
       final recent = [
         for (final device in devices)
           if (!device.revoked)
-            for (final transfer in device.recentOutgoing) (device, transfer),
+            for (final transfer in device.recentOutgoing)
+              if (transfer.directTransfer == widget.direct) (device, transfer),
       ].take(20).toList();
       if (active.isEmpty && recent.isEmpty) return const SizedBox.shrink();
       final colors = Theme.of(context).colorScheme;

@@ -6,8 +6,7 @@ import '../../models/remote_entry.dart';
 import 'busy_button.dart';
 import 'messages.dart';
 
-/// Starts a download from Watch; progress and pause/resume controls live in
-/// Transfers, except in its download-only file picker.
+/// Local download progress; pause and cancellation belong to the sender.
 class DownloadButton extends StatelessWidget {
   const DownloadButton({
     super.key,
@@ -39,7 +38,7 @@ class DownloadButton extends StatelessWidget {
         if (transfer != null) {
           if (!showProgress) {
             return Tooltip(
-              message: 'Manage this download in Transfers',
+              message: transfer.directTransfer ? 'View transfer in Transfers' : 'View download in Watch',
               child: Icon(Icons.download_outlined, color: color),
             );
           }
@@ -71,19 +70,22 @@ class DownloadButton extends StatelessWidget {
     if (transfer.cancelling) {
       return const IconButton(onPressed: null, icon: Icon(Icons.hourglass_top), tooltip: 'Cancelling…');
     }
+    if (transfer.status == TransferStatus.done) {
+      return const Icon(Icons.check_circle, color: Colors.green);
+    }
     if (transfer.status != TransferStatus.running) {
-      final waiting = transfer.message == 'Waiting';
+      final failed = transfer.status == TransferStatus.failed;
       return IconButton(
-        onPressed: transfer.start,
+        onPressed: failed ? transfer.start : null,
         color: color,
-        icon: Icon(waiting ? Icons.hourglass_top : Icons.refresh),
-        tooltip: waiting ? 'Waiting' : 'Resume',
+        icon: Icon(failed ? Icons.refresh : Icons.hourglass_top),
+        tooltip: failed ? 'Retry' : transfer.message ?? 'Paused',
       );
     }
     final percent = (transfer.progress * 100).floor();
     return IconButton(
-      onPressed: transfer.pause,
-      tooltip: 'Downloading $percent%. Tap to pause',
+      onPressed: null,
+      tooltip: 'Downloading $percent%',
       icon: SizedBox.square(
         dimension: 30,
         child: Stack(

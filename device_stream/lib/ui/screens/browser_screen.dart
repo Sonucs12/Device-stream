@@ -357,7 +357,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
           transfers: widget.transfers,
           client: widget.client,
           entry: entry,
-          showProgress: widget.downloadOnly,
+          showProgress: true,
         ),
         preview: !widget.downloadOnly && !entry.isDirectory && entry.kind == MediaKind.image
             ? (icon) => RemoteThumbnail(

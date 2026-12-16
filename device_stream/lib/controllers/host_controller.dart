@@ -76,11 +76,13 @@ class HostController extends ChangeNotifier {
   bool get hasTargetedOffers => _server?.registry.sessions.any((s) => s.transferGuard != null) ?? false;
   bool get isSending => isSharing && (_sending || hasTargetedOffers);
   bool get hasPublicSend => isSharing && _sending;
+  bool get hasBrowsableShare => isSharing && ((!_sending && _sharedItems.isNotEmpty) ||
+      devices.value.any((device) => !device.revoked && (device.sharedItems?.isNotEmpty ?? false)));
 
   // An open invitation is not an ongoing send. Paused and interrupted
   // transfers remain stoppable until they finish or are cancelled.
   bool _isSendTransfer(OutgoingTransfer transfer) =>
-      _sending || (transfer.sourceKey?.startsWith('offer|') ?? false);
+      transfer.directTransfer;
   bool get hasActiveSends => _server?.registry.sessions.any((session) =>
       !session.revoked && session.outgoing.any((transfer) =>
         !transfer.finished && !transfer.cancelled && _isSendTransfer(transfer))) ?? false;

@@ -32,11 +32,33 @@ void main() {
     transfer.dispose();
   });
 
+  testWidgets('Share and Transfers show only their own outgoing progress and history', (tester) async {
+    final settings = SettingsController();
+    final host = HostController(settings);
+    final session = SessionRegistry(() {}).add('Phone', '192.168.1.2')!;
+    session.outgoing.add(OutgoingTransfer(name: 'Direct.pdf', total: 100, sent: 50,
+      sourceKey: 'offer|rev|direct|100'));
+    session.outgoing.add(OutgoingTransfer(name: 'Shared.mp4', total: 100, sent: 50,
+      sourceKey: 'share|rev|shared|100'));
+    session.recentOutgoing.add(OutgoingTransfer(name: 'Shared done.mp4', total: 100, sent: 100,
+      sourceKey: 'share|rev|done|100')..finished = true..sentFully = true);
+    host.devices.value = [session];
+    for (final direct in [true, false]) {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: OutgoingTransfers(host: host, direct: direct))));
+      expect(find.text('Direct.pdf'), direct ? findsOneWidget : findsNothing);
+      expect(find.text('Shared.mp4'), direct ? findsNothing : findsOneWidget);
+      expect(find.text('Shared done.mp4'), direct ? findsNothing : findsOneWidget);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    host.dispose();
+    settings.dispose();
+  });
+
   testWidgets('sender retains controls and progress refresh does not rebuild the title', (tester) async {
     final settings = SettingsController();
     final host = HostController(settings);
     final session = SessionRegistry(() {}).add('Phone', '192.168.1.2')!;
-    final transfer = OutgoingTransfer(name: 'Notes.pdf', total: 1024, sent: 256, id: 'test')
+    final transfer = OutgoingTransfer(name: 'Notes.pdf', total: 1024, sent: 256, id: 'test', sourceKey: 'offer|test')
       ..streaming = true;
     session.outgoing.add(transfer);
     host.devices.value = [session];

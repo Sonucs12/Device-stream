@@ -68,7 +68,7 @@ class ShareScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: host,
       builder: (context, _) {
-        final pairing = host.pairing;
+        final pairing = host.hasBrowsableShare ? host.pairing : null;
         return PageBody(
           title: 'Share',
           children: [
@@ -107,15 +107,6 @@ class ShareScreen extends StatelessWidget {
                                 for (final item in host.deviceSharedItems(device)) Text(item),
                               ],
                             ),
-                          for (final device in active.where((d) => d.transferItems.isNotEmpty))
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              spacing: 6,
-                              children: [
-                                Text('Sending to ${device.name}', style: label),
-                                for (final item in device.transferItems) Text(item),
-                              ],
-                            ),
                           if (!showDefault)
                             Text('New devices still receive the default share.',
                               style: Theme.of(context).textTheme.bodySmall),
@@ -123,7 +114,7 @@ class ShareScreen extends StatelessWidget {
                       );
                     },
                   ),
-                  OutgoingTransfers(host: host, embedded: true, activeTab: activeTab),
+                  OutgoingTransfers(host: host, embedded: true, activeTab: activeTab, direct: false),
                   ActionButtons(
                     children: [
                       FilledButton.tonalIcon(

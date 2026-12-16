@@ -89,6 +89,7 @@ class Transfer extends ChangeNotifier {
   String key = '';
 
   RemoteEntry get entry => _download.entry;
+  bool get directTransfer => entry.transferOffer;
   Uri get source => _download.uri;
 
   double get progress => entry.size == 0 ? 0 : received / entry.size;
@@ -237,6 +238,8 @@ class TransferController extends ChangeNotifier {
   int _nextId = 100;
 
   List<Transfer> get items => List.unmodifiable(_items);
+  List<Transfer> itemsFor({required bool direct}) =>
+      _items.where((transfer) => transfer.directTransfer == direct).toList(growable: false);
 
   // Stays true between the files of a batch.
   int _batches = 0;

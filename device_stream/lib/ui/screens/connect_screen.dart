@@ -29,6 +29,7 @@ import '../widgets/page_body.dart';
 import '../widgets/receive_dialog.dart';
 import '../widgets/section_card.dart';
 import '../widgets/viewing_list.dart';
+import '../widgets/incoming_transfers.dart';
 import '../widgets/watch_invitation_listener.dart';
 
 class ConnectScreen extends StatefulWidget {
@@ -203,10 +204,12 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.connections,
+      listenable: Listenable.merge([widget.connections, widget.transfers]),
       builder: (context, _) => PageBody(
       title: 'Watch',
       children: [
+        if (widget.transfers.itemsFor(direct: false).isNotEmpty)
+          IncomingTransfers(transfers: widget.transfers, direct: false),
         if (widget.connections.items.isNotEmpty)
           ViewingList(connections: widget.connections, transfers: widget.transfers),
         PageCardGroup(children: [

@@ -134,7 +134,7 @@ class HostServer {
     }
     for (final session in registry.sessions) {
       for (final transfer in List<OutgoingTransfer>.of(session.outgoing)) {
-        if (transfer.sourceKey?.startsWith('offer|') == true) {
+        if (transfer.directTransfer) {
           registry.cancelOutgoing(session, transfer);
         }
       }
@@ -496,7 +496,7 @@ class HostServer {
     // Keep media preview traffic and actual file transfers separate.
     final outgoing = preview ? null : existing ?? OutgoingTransfer(
       name: p.basename(real), total: length, sent: range?.start ?? 0,
-      id: tracked ? id : null, sourceKey: tracked ? sourceKey : null,
+      id: tracked ? id : null, sourceKey: sourceKey,
     );
     if (outgoing != null) {
       outgoing.sent = range?.start ?? 0;

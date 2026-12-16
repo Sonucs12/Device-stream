@@ -9,7 +9,7 @@ import '../widgets/page_body.dart';
 import '../widgets/receive_files_card.dart';
 import '../widgets/received_files.dart';
 import '../widgets/send_files_card.dart';
-import '../widgets/transfer_tile.dart';
+import '../widgets/incoming_transfers.dart';
 
 class TransfersScreen extends StatelessWidget {
   const TransfersScreen({
@@ -38,13 +38,13 @@ class TransfersScreen extends StatelessWidget {
         title: 'Transfers',
         children: [
           if (host.devices.value.any((device) => !device.revoked &&
-              (device.outgoing.isNotEmpty || device.recentOutgoing.isNotEmpty)) ||
-              transfers.items.isNotEmpty)
+              (device.outgoing.any((t) => t.directTransfer) || device.recentOutgoing.any((t) => t.directTransfer))) ||
+              transfers.itemsFor(direct: true).isNotEmpty)
             PageCardGroup(key: const ValueKey('transfer-activity'), children: [
               if (host.devices.value.any((device) => !device.revoked &&
-                  (device.outgoing.isNotEmpty || device.recentOutgoing.isNotEmpty)))
+                  (device.outgoing.any((t) => t.directTransfer) || device.recentOutgoing.any((t) => t.directTransfer))))
                 OutgoingTransfers(host: host, activeTab: activeTab),
-              if (transfers.items.isNotEmpty) _Downloading(transfers),
+              if (transfers.itemsFor(direct: true).isNotEmpty) IncomingTransfers(transfers: transfers, direct: true),
             ]),
           PageCardGroup(key: const ValueKey('transfer-file-actions'), children: [
             SendFilesCard(host: host, onShowCode: onShowCode),
@@ -60,38 +60,4 @@ class TransfersScreen extends StatelessWidget {
         ],
       ),
   );
-}
-
-class _Downloading extends StatelessWidget {
-  const _Downloading(this.transfers);
-
-  final TransferController transfers;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: transfers,
-        builder: (context, _) {
-          if (transfers.items.isEmpty) return const SizedBox.shrink();
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 4,
-            children: [
-              Text(
-                'Receiving files',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              for (final item in transfers.items)
-                Card(
-                  child: TransferTile(
-                    key: ObjectKey(item),
-                    transfer: item,
-                  ),
-                ),
-            ],
-          );
-        },
-      );
 }
