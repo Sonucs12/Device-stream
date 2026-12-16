@@ -9,12 +9,22 @@ void main() {
         context: context, builder: (_) => AlertDialog(
           title: const Text('Incoming files'),
           contentPadding: EdgeInsets.zero,
-          content: SizedBox(width: 320, child: EdgeScrollArea(
+          content: SizedBox(width: 320, child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Padding(padding: EdgeInsets.all(24), child: Text('Sender')),
+              Flexible(child: MediaQuery(
+                data: const MediaQueryData(padding: EdgeInsets.only(right: 16, top: 12)),
+                child: EdgeScrollArea(
             builder: (context, controller) => ListView.builder(
               controller: controller, primary: false, shrinkWrap: true,
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              itemCount: 30, itemBuilder: (_, index) => ListTile(title: Text('File $index')),
+              padding: EdgeInsets.zero,
+              itemCount: 30, itemBuilder: (_, index) => ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24), title: Text('File $index')),
             ),
+          ))),
+            ],
           )),
           actions: [TextButton(onPressed: () {}, child: const Text('Accept'))],
         ),
@@ -25,6 +35,12 @@ void main() {
     final scroll = find.byType(RawScrollbar);
     final dialog = find.byType(Dialog);
     expect(scroll, findsOneWidget);
+    final bar = tester.widget<RawScrollbar>(scroll);
+    expect(bar.crossAxisMargin, 0);
+    expect(bar.mainAxisMargin, 0);
+    expect(MediaQuery.paddingOf(tester.element(scroll)), EdgeInsets.zero);
+    expect(tester.widget<ListView>(find.byType(ListView)).padding, EdgeInsets.zero);
+    expect(find.byType(Divider), findsNothing);
     expect(tester.getRect(scroll).right, tester.getRect(find.descendant(
       of: dialog, matching: find.byType(Material)).first).right);
     final action = tester.getCenter(find.text('Accept'));

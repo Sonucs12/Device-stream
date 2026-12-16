@@ -274,13 +274,16 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
     if (!widget.inDialog) return content;
     return AlertDialog(
       title: const DialogHeading(icon: LucideIcons.radar, title: 'Nearby devices'),
-      contentPadding: const EdgeInsets.only(top: 16, bottom: 8),
+      contentPadding: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       content: SizedBox(width: 368, child: EdgeScrollArea(
         builder: (context, controller) => SingleChildScrollView(
           controller: controller, primary: false,
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: content,
+          padding: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+            child: content,
+          ),
         ),
       )),
       actions: [

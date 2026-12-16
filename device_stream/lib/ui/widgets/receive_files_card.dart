@@ -494,16 +494,16 @@ class _IncomingFilesDialogState extends State<_IncomingFilesDialog> {
       final size = (allowDownloads ? selected : files).fold<int>(0, (total, file) => total + file.size);
       return AlertDialog(
         title: const DialogHeading(icon: LucideIcons.download, title: 'Incoming files'),
-        contentPadding: const EdgeInsets.only(top: 16, bottom: 8),
+        contentPadding: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
         content: SizedBox(
           width: 408,
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(
                 spacing: 12,
@@ -524,7 +524,6 @@ class _IncomingFilesDialogState extends State<_IncomingFilesDialog> {
               ),
               if (!allowDownloads)
                 const Text('Downloads are disabled by the sharing device. You can still view supported media in Watch.'),
-              const Divider(height: 24),
                 ]),
               ),
               Flexible(
@@ -532,12 +531,12 @@ class _IncomingFilesDialogState extends State<_IncomingFilesDialog> {
                   controller: controller,
                   primary: false,
                   shrinkWrap: true,
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  padding: EdgeInsets.zero,
                   children: [
                     if (allowDownloads && files.isNotEmpty)
                       CheckboxListTile(
                         hoverColor: Colors.transparent,
-                        contentPadding: EdgeInsets.zero,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                         title: const Text('Select all'),
                         value: _selected.length == files.length,
                         onChanged: (all) => setState(() {
@@ -550,7 +549,7 @@ class _IncomingFilesDialogState extends State<_IncomingFilesDialog> {
                         // The checkbox alone indicates selection; don't add
                         // a second visual highlight when the mouse moves over.
                         hoverColor: Colors.transparent,
-                        contentPadding: EdgeInsets.zero,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                         leading: Icon(fileIcon(file.name), color: theme.colorScheme.primary),
                         title: FileNameText(file.name),
                         subtitle: Text(formatBytes(file.size)),
@@ -561,7 +560,8 @@ class _IncomingFilesDialogState extends State<_IncomingFilesDialog> {
                         onTap: allowDownloads ? () => _setSelected(file, !_selected.contains(file.path)) : null,
                       ),
                     if (widget.hasFolders && allowDownloads)
-                      const Text('Open folders to select files for download.'),
+                      const Padding(padding: EdgeInsets.symmetric(horizontal: 24),
+                        child: Text('Open folders to select files for download.')),
                   ],
                 )),
               ),
