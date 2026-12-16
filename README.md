@@ -4,17 +4,17 @@
 
 <h1 align="center">DeviceStream</h1>
 
-<p align="center"><b>Stream files between your own devices. Private, offline, no account.</b></p>
+<p align="center"><b>Stream, transfer and sync between your own devices. Local-first, no account.</b></p>
 
 <p align="center">
-  Android · Windows · Encrypted · Read-only sharing · Works without internet
+  Android · Windows · Encrypted connections · Clipboard & screenshot sync · Works without internet
 </p>
 
 ---
 
 **Watch files from your phone on your laptop — without copying the whole video first.**
 
-DeviceStream is a personal file-streaming and file-sharing application for Android and Windows. It connects devices directly over a local network, so you can browse, watch or download files without uploading them to a cloud service.
+DeviceStream is a personal file-streaming and file-sharing application for Android and Windows. It connects devices directly over a local network, so you can browse, watch or download files without uploading them to a cloud service. Ecosystem also lets paired devices exchange copied text, links and images.
 
 [Download the latest release](https://github.com/Sonucs12/Device-stream/releases/latest) · [Report a problem](https://github.com/Sonucs12/Device-stream/issues) · [License](LICENSE)
 
@@ -34,8 +34,12 @@ I built this project for my own everyday use and am sharing it for others who ha
 - **Watch:** browse shared folders, search, view photos and stream video or music without first saving the entire file.
 - **Play media:** seek, change playback speed, use subtitles, resume playback, and use hardware-accelerated decoding where supported. HD and 4K playback depend on the source format, device decoder and network speed; no artificial quality upgrade is promised.
 - **Transfer files:** select photos, videos, music or other files. Send to an already connected device without pairing again, or connect a new device. Review and select incoming files before accepting them; pause, resume or cancel downloads.
+- **Connect first:** pair a device before choosing the files or folders it should see. Assign a share from its connected-device settings when ready.
+- **Ecosystem:** exchange copied text, HTTP(S) links and screenshots/images with one approved peer, view sent and received history, copy text, open links, preview or save images. Automatic text/image sync and reconnection are optional.
 - **Manage connections:** see connected devices and their activity, change the shared files or folders and download permission for an individual device, remove access or stop sharing. Saved downloads remain on the receiving device.
-- **Received files:** open a saved file or use its three-dot menu to locate it, share it on Android or delete the local copy.
+- **Received files:** open a saved file or use its three-dot menu to locate it, share it on Android or delete the local copy. Open supported remote files in the system's default app; on Windows, received images can be copied to the clipboard.
+- **Nearby discovery:** shared discovery logic checks local network interfaces and searches in short rounds while the screen or dialog is visible. The list refreshes when the network changes; closing the dialog stops its scan.
+- **Interface:** light, dark and system themes, shared settings and draggable bottom sheets. Scroll to the top and pull down to dismiss a sheet.
 - **Connect locally:** use a shared Wi-Fi network or phone hotspot, or Bluetooth tethering for lighter files. An optional VPN mode supports remote networks.
 - **Update:** check for new builds in Settings. Android uses the compatible APK and system installer. Windows Setup installations use Velopack with differential updates when available.
 
@@ -96,6 +100,34 @@ In **Share > Connected devices**, tap a device or its settings icon to see its c
 
 Stop sending or sharing once you are finished. Removing access prevents future requests; it cannot delete copies a receiver has already saved.
 
+## Pair first, choose files later
+
+1. On the device that will share files, open **Share > Connect first**.
+2. On the other device, open **Watch > Nearby devices**, select the first device, compare the six-digit code and approve the request.
+3. On the sharing device, open **Connected devices**, select the paired device and choose **Choose another folder** or **Choose other files**. Adjust **Allow downloads** if needed.
+4. Browse the assigned files on the receiving device. Pairing first does not grant access to all phone storage.
+
+## Ecosystem: clipboard, links and screenshots
+
+Ecosystem is a separate one-to-one connection for small pieces of content, not another file-sharing session.
+
+1. Open **Ecosystem** on both devices and select **Enable Ecosystem**.
+2. On one device, tap **Nearby**, choose the other device, compare the six-digit verification codes and approve on the other screen.
+3. Once connected, use the following controls:
+
+| Feature | How to use |
+| --- | --- |
+| Copied text | Copy text in another app and tap **Send clipboard** in Copied text, or enable automatic text sync. |
+| Shared links | Send a copied HTTP(S) link. Find it under Shared links; copy it or open it in your browser. |
+| Screenshots and images | Tap **Send image** in Screenshots to select an image (up to 8 MB). Preview or save received images; Windows also supports copying the image itself. |
+| History | Switch between Sent and Received in each section. Use Clear history in Ecosystem settings to remove local history and cached screenshots; saved files are kept. |
+| Automatic sync | Open the settings icon beside Your devices. Turn on Auto-sync copied text or Auto-sync screenshots as desired. Grant Android photo permission when requested. |
+| Reconnection | Enable Automatically reconnect to retry an approved connection if the network drops. Disconnect or Pause sync when finished. |
+
+**Platform limitations:** Android 10 and later restrict clipboard access when an app is not focused. Return to DeviceStream to let it check the clipboard, or use Send clipboard / Android's Share menu. Automatic screenshot detection depends on photo permissions, device behavior and the app remaining active. On Windows, screenshot sync observes images placed on the clipboard, rather than recording the screen. Auto-sync sends supported content to the approved peer; enable it only with a trusted device. Common OTP/password patterns are filtered on automatic text sync, but the filter cannot identify every secret. Avoid copying sensitive information while it is enabled.
+
+Ecosystem uses an encrypted local connection and a separate nearby discovery service. It does not grant access to folders. Both devices must enable Ecosystem and be on a reachable local network. Internet/VPN file-sharing settings do not enable remote Ecosystem pairing.
+
 ## Connection options
 
 | Mode | Setup | Best for |
@@ -113,6 +145,7 @@ For Bluetooth on Windows, the system may offer **Join a Personal Area Network** 
 - Nearby pairing requests display a six-digit verification code. Compare both screens and allow only devices you trust.
 - QR codes and pairing links are access credentials. Anyone who obtains a valid invitation may be able to access the shared files while sharing is active. Keep them private.
 - Connected devices receive separate access tokens. You can remove a device or stop sharing; the invitation is replaced when a device is removed.
+- Ecosystem uses separate approval and a separate connection from file sharing. Auto-sync can transmit copied content, so enable it only for a trusted peer and turn it off when not needed.
 - The file server is read-only. Remote clients can browse or download shared files but cannot edit, upload or delete the original files through the app.
 - Requested paths are checked against the shared folder or selected files. Local address restrictions and failed-authentication rate limits reduce unwanted access.
 - There is no cloud upload step in normal local streaming. The app does contact GitHub for updates and can use a configured VPN for remote access.
@@ -125,6 +158,8 @@ Share only what you intend to expose. Prefer a selected folder rather than all a
 | --- | --- |
 | No network / no QR code | Connect both devices to the same Wi-Fi or hotspot and reopen the QR dialog. |
 | Nearby device not found | Start sharing, enable Show in Nearby devices, check the same network and allow private-network firewall access. Some guest networks isolate clients; try a hotspot or pairing link if discovery alone fails. |
+| Ecosystem device not found | Enable Ecosystem on both devices, open Nearby, check the local connection and firewall. Ecosystem searches separately from file sharing. |
+| Copied text or screenshots not syncing | Confirm the Ecosystem connection and auto-sync switches. On Android return to the app, allow photo access for screenshots, or use manual Send clipboard / Send image. On Windows copy an image to the clipboard. |
 | Pairing rejected / timed out | Compare the verification codes, allow the request on the host and try a fresh QR or link if access was removed. |
 | Storage / camera permission denied | Grant the requested permission in Android settings; use the pairing link if you do not want to use the camera. |
 | Video buffering or stuttering | Move closer to the router, use a faster Wi-Fi connection, avoid Bluetooth for HD, or download the original for local playback. Codec support and available RAM also matter. |

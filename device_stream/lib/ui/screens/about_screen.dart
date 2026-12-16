@@ -31,9 +31,21 @@ class AboutScreen extends StatelessWidget {
           icon: Icons.info_outline,
           title: 'About the app',
           children: [
-            const GuideText('A personal **file-streaming and sharing app** for Android and Windows.'),
+            const GuideText('A personal **file-streaming, sharing and cross-device sync app** for Android and Windows.'),
             const GuideText('**Watch videos**, listen to music, view photos or transfer files from another device. A local **Wi-Fi or hotspot** connection works without internet or cloud uploads.'),
-            const GuideText('**Streaming** transfers data as you watch, without first copying the whole file. Remote VPN connections and app updates use internet data.'),
+            const GuideText('**Streaming** transfers data as you watch, without first copying the whole file. **Ecosystem** lets paired devices exchange copied text, links and screenshots. Remote VPN file sharing and app updates use internet data.'),
+          ],
+        ),
+        const SectionCard(
+          icon: Icons.apps_outlined,
+          title: 'Features',
+          children: [
+            GuideText('**Share** - Select files or folders, or connect first and assign files to each paired device. Manage download permissions and remove access.'),
+            GuideText('**Watch** - Browse photos, play music and stream videos directly, with player controls, subtitles and playback speed.'),
+            GuideText('**Transfers** - Send to new or already connected devices, review incoming files, pause or resume downloads and manage saved copies.'),
+            GuideText('**Ecosystem** - Send copied text, open shared links, exchange screenshots and images, view sent/received history and optionally enable automatic sync and reconnection.'),
+            GuideText('**Local connections** - Nearby discovery, QR codes and pairing links over Wi-Fi or hotspot; Bluetooth tethering for lighter transfers. Optional VPN mode for file sharing.'),
+            GuideText('**App experience** - Light/dark themes, shared draggable sheets, Android updates and managed Windows updates.'),
           ],
         ),
         SectionCard(
@@ -75,6 +87,7 @@ class AboutScreen extends StatelessWidget {
           children: [
             GuideText('Device-to-device connections use **TLS encryption** and verified certificate fingerprints. Compare both **six-digit codes** before approving nearby requests.'),
             GuideText('Sharing is **read-only**. Manage shared files and **Allow downloads** for each connected device. Remote devices cannot change or delete your originals. **Remove** a device or **Stop sharing** to revoke access.'),
+            GuideText('Ecosystem has separate pairing and does not grant access to folders. Enable automatic clipboard or screenshot sync only with a trusted peer; Android background clipboard access is restricted.'),
             GuideText('Keep **QR codes and pairing links private**. Share only trusted files and devices. Authorized receivers can keep downloaded copies.'),
           ],
         ),

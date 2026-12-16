@@ -60,6 +60,11 @@ const _topics = <_GuideTopic>[
       '**Share all phone files** on Android exposes accessible phone storage. Use it only if you trust the receiving device.',
       '**Show the QR code** or **Copy link**, or let the other device find you in **Nearby devices**.',
     ]),
+    ('Connect first', [
+      '**Open Share > Connect first** to make your device available before choosing files.',
+      'On the other device, select it in **Watch > Nearby devices** and approve the matching verification codes.',
+      'Back on Share, choose the device in **Connected devices** and assign files or a folder. No full-storage access is granted just by connecting.',
+    ]),
     ('Manage access', [
       '**Compare both six-digit codes** before tapping **Allow**. Keep pairing links and QR codes private.',
       'Open **Connected devices** and tap a device or its settings icon. Review **Shared files**, use **Choose another folder** or **Choose other files**, and change **Allow downloads**. The global download setting overrides individual permissions.',
@@ -83,6 +88,25 @@ const _topics = <_GuideTopic>[
       '**Tap a saved file** to open it. Use the **three-dot menu** for **Locate file**, **Share** (Android) or **Delete**. Delete removes the local copy after confirmation.',
     ]),
   ]),
+  _GuideTopic(Icons.devices_other, 'Ecosystem', 'Share copied text, links and screenshots.', [
+    ('Pair your devices', [
+      '**Enable Ecosystem** on both devices on the same Wi-Fi or hotspot.',
+      'Tap **Nearby**, select the other device and compare the **six-digit codes** before approving.',
+      'Ecosystem is separate from file sharing. Connecting here does not grant folder access.',
+    ]),
+    ('Send text, links and images', [
+      'Copy text or a link and tap **Send clipboard** in Copied text. HTTP(S) links appear in Shared links, where you can copy or open them.',
+      'Tap **Send image** in Screenshots to pick an image up to 8 MB. Preview or save received images; Windows supports copying the image itself.',
+      'Switch between **Sent** and **Received** to see each type of activity.',
+    ]),
+    ('Automatic sync and reconnect', [
+      'Tap the settings icon next to Your devices. Enable **Auto-sync copied text**, **Auto-sync screenshots** or **Automatically reconnect** as needed.',
+      'On Android 10 and later, clipboard access is restricted in the background. Return to the app, use Send clipboard or share from the Android Share menu.',
+      'Android screenshot sync requires photo access and depends on the device keeping the app active. Windows sync detects images copied to the clipboard; it does not record your screen.',
+      'Enable automatic sync only with a trusted peer. Avoid copying sensitive text; the automatic filter cannot detect every secret.',
+      'Use **Clear history** to remove local activity and cached screenshots without deleting saved files. Use **Disconnect** or **Pause sync** when finished.',
+    ]),
+  ]),
   _GuideTopic(Icons.wifi, 'Connection methods', 'Wi-Fi, hotspot, Bluetooth and VPN.', [
     ('Wi-Fi or hotspot', [
       '**Connect both devices** to the same local network. A router with no internet or a phone hotspot can still carry local file traffic.',
@@ -102,6 +126,7 @@ const _topics = <_GuideTopic>[
     ('Network and permissions', [
       'Change the device name, nearby visibility, simultaneous connection limit and port in Settings. Use automatic port unless you need a specific one.',
       'Grant Android storage access when sharing or receiving files, camera access for QR scanning, and notification access for background activity.',
+      'Switch between system, light and dark themes under Appearance. In bottom sheets, scroll to the top and pull down to dismiss.',
       'On Windows, allow the app through the firewall on private networks when prompted. Restart sharing after changing the port or VPN setting.',
     ]),
     ('Data use and updates', [
@@ -124,8 +149,13 @@ const _topics = <_GuideTopic>[
   _GuideTopic(Icons.help_outline, 'Fix common problems', 'Connection errors, buffering and update issues.', [
     ('No network or nearby devices', [
       '**Connect** both devices to the same Wi-Fi or hotspot. Start sharing first, enable **Show in Nearby devices** and retry.',
-      'Nearby search stops after three attempts. Tap **Search again** after connecting or starting sharing.',
+      'Nearby checks local interfaces and searches in rounds while visible. Connect to a local network or start sharing on the other device; the list refreshes automatically. Closing the dialog stops its scan.',
       'Check Windows private-network firewall access. Guest networks may isolate devices; try a hotspot. If only discovery fails, try a QR or pairing link.',
+    ]),
+    ('Ecosystem not syncing', [
+      'Enable Ecosystem on both devices and open **Nearby**. File-sharing discovery and Ecosystem discovery are separate.',
+      'Check the connection and automatic sync switches. For Android, return to the app for clipboard access and grant photo permission for screenshot sync.',
+      'Use **Send clipboard** or **Send image** to send manually if automatic sync is unavailable.',
     ]),
     ('Pairing failed or access removed', [
       '**Compare the six-digit codes** and approve on the host. Use a **new QR or link** if sharing was restarted or access removed.',

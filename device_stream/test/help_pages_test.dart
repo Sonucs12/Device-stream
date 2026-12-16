@@ -13,6 +13,17 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('guide includes Ecosystem pairing and automatic sync', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: UserGuideScreen()));
+    await tester.ensureVisible(find.text('Ecosystem'));
+    await tester.tap(find.text('Ecosystem'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pair your devices'), findsOneWidget);
+    expect(find.text('Automatic sync and reconnect'), findsOneWidget);
+    expect(find.textContaining('Auto-sync copied text', findRichText: true), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('about describes the app and developer', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: AboutScreen()));
     await tester.pumpAndSettle();
