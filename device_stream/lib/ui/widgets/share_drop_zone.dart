@@ -113,7 +113,7 @@ class _ShareDropZoneState extends State<ShareDropZone> {
         Text(
           _dragging
               ? 'Release to share'
-              : _canDrop ? 'Drop files or folders here' : 'Tap to choose what to share',
+              : _canDrop ? 'Drop files or folders here' : 'Tap to select files or folders',
           textAlign: TextAlign.center,
           style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
         ),
