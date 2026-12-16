@@ -6,10 +6,11 @@ import 'dart:ui' as ui;
 
 import 'package:ffi/ffi.dart';
 
-/// Copies image pixels, not a path or filename. Only invoked by a user action.
-Future<void> copyImageToWindowsClipboard(File file) async {
+/// Copies image pixels, not a path or filename, without activating the app.
+Future<void> copyImageToWindowsClipboard(File file, {bool Function()? allowed}) async {
   if (!Platform.isWindows) throw UnsupportedError('Windows only');
-  final owner = _foregroundAppWindow();
+  if (allowed?.call() == false) return;
+  final owner = _appWindow();
   if (await file.length() > 32 * 1024 * 1024) {
     throw const FormatException('Image exceeds clipboard size limit');
   }
@@ -28,6 +29,7 @@ Future<void> copyImageToWindowsClipboard(File file) async {
     final rgba = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
     final png = await image.toByteData(format: ui.ImageByteFormat.png);
     if (rgba == null || png == null) throw StateError('Image decode failed');
+    if (allowed?.call() == false) return;
     await _copyPixels(
       owner, image.width, image.height,
       rgba.buffer.asUint8List(rgba.offsetInBytes, rgba.lengthInBytes),
@@ -76,24 +78,37 @@ Uint8List encodeClipboardDib(int width, int height, Uint8List rgba) {
   return result;
 }
 
-/// Use a window owned by this app, not NULL (which prevents SetClipboardData
-/// after EmptyClipboard), and never take another application's window.
-int _foregroundAppWindow() {
+/// Clipboard ownership requires a real HWND from our process. Use an
+/// existing app window even if minimized or behind another application.
+int _appWindow() {
   final user = DynamicLibrary.open('user32.dll');
   final kernel = DynamicLibrary.open('kernel32.dll');
   final foreground = user.lookupFunction<Pointer<Void> Function(),
       Pointer<Void> Function()>('GetForegroundWindow')();
+  final top = user.lookupFunction<Pointer<Void> Function(Pointer<Void>),
+      Pointer<Void> Function(Pointer<Void>)>('GetTopWindow');
+  final next = user.lookupFunction<Pointer<Void> Function(Pointer<Void>, Uint32),
+      Pointer<Void> Function(Pointer<Void>, int)>('GetWindow');
+  final getProcess = user.lookupFunction<Uint32 Function(Pointer<Void>, Pointer<Uint32>),
+      int Function(Pointer<Void>, Pointer<Uint32>)>('GetWindowThreadProcessId');
+  final current = kernel.lookupFunction<Uint32 Function(),
+      int Function()>('GetCurrentProcessId')();
   final process = calloc<Uint32>();
   try {
-    if (foreground == nullptr) throw StateError('No foreground window');
-    user.lookupFunction<Uint32 Function(Pointer<Void>, Pointer<Uint32>),
-        int Function(Pointer<Void>, Pointer<Uint32>)>('GetWindowThreadProcessId')(
-      foreground, process,
-    );
-    final current = kernel.lookupFunction<Uint32 Function(),
-        int Function()>('GetCurrentProcessId')();
-    if (process.value != current) throw StateError('App is not active');
-    return foreground.address;
+    bool owns(Pointer<Void> window) {
+      if (window == nullptr) return false;
+      process.value = 0;
+      return getProcess(window, process) != 0 && process.value == current;
+    }
+    if (owns(foreground)) return foreground.address;
+    // GW_HWNDNEXT = 2. Never take ownership using another process's HWND.
+    var window = top(nullptr);
+    final visited = <int>{};
+    while (window != nullptr && visited.length < 10000 && visited.add(window.address)) {
+      if (owns(window)) return window.address;
+      window = next(window, 2);
+    }
+    throw StateError('DeviceStream window unavailable');
   } finally {
     calloc.free(process);
   }

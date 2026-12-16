@@ -221,6 +221,12 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
           onChanged: controller.enabled && !controller.busy ? controller.setClipboardSync : null,
         ),
         SettingSwitch(
+          title: 'Copy received items to clipboard',
+          description: 'Paste text, links and images directly in other apps.',
+          value: controller.copyReceived,
+          onChanged: controller.setCopyReceived,
+        ),
+        SettingSwitch(
           title: 'Automatically reconnect',
           value: controller.autoReconnect,
           onChanged: controller.setAutoReconnect,

@@ -13,6 +13,7 @@ class AppSettings {
     this.ecosystemClipboardSync = true,
     this.ecosystemScreenshotSync = true,
     this.ecosystemAutoReconnect = true,
+    this.ecosystemCopyReceived = true,
   });
 
   factory AppSettings.fromJson(Map<String, dynamic> json, AppSettings base) {
@@ -37,6 +38,7 @@ class AppSettings {
       ecosystemClipboardSync: json['ecosystemClipboardSync'] as bool? ?? base.ecosystemClipboardSync,
       ecosystemScreenshotSync: json['ecosystemScreenshotSync'] as bool? ?? base.ecosystemScreenshotSync,
       ecosystemAutoReconnect: json['ecosystemAutoReconnect'] as bool? ?? base.ecosystemAutoReconnect,
+      ecosystemCopyReceived: json['ecosystemCopyReceived'] as bool? ?? base.ecosystemCopyReceived,
     );
   }
 
@@ -75,6 +77,7 @@ class AppSettings {
   final bool ecosystemClipboardSync;
   final bool ecosystemScreenshotSync;
   final bool ecosystemAutoReconnect;
+  final bool ecosystemCopyReceived;
 
   AppSettings copyWith({
     String? deviceName,
@@ -90,6 +93,7 @@ class AppSettings {
     bool? ecosystemClipboardSync,
     bool? ecosystemScreenshotSync,
     bool? ecosystemAutoReconnect,
+    bool? ecosystemCopyReceived,
   }) =>
       AppSettings(
         deviceName: deviceName ?? this.deviceName,
@@ -105,6 +109,7 @@ class AppSettings {
         ecosystemClipboardSync: ecosystemClipboardSync ?? this.ecosystemClipboardSync,
         ecosystemScreenshotSync: ecosystemScreenshotSync ?? this.ecosystemScreenshotSync,
         ecosystemAutoReconnect: ecosystemAutoReconnect ?? this.ecosystemAutoReconnect,
+        ecosystemCopyReceived: ecosystemCopyReceived ?? this.ecosystemCopyReceived,
       );
 
   Map<String, dynamic> toJson() => {
@@ -121,5 +126,6 @@ class AppSettings {
         'ecosystemClipboardSync': ecosystemClipboardSync,
         'ecosystemScreenshotSync': ecosystemScreenshotSync,
         'ecosystemAutoReconnect': ecosystemAutoReconnect,
+        'ecosystemCopyReceived': ecosystemCopyReceived,
       };
 }

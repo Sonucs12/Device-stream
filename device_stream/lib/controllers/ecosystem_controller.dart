@@ -72,6 +72,17 @@ class EcosystemController extends ChangeNotifier {
   bool _clipboardPreference = true;
   bool _screenshotPreference = true;
   bool _reconnectPreference = true;
+  bool _copyReceivedPreference = true;
+  bool get copyReceived => _settings?.value.ecosystemCopyReceived ?? _copyReceivedPreference;
+
+  Future<void> setCopyReceived(bool value) async {
+    _copyReceivedPreference = value;
+    final settings = _settings;
+    if (settings != null) {
+      await settings.update(settings.value.copyWith(ecosystemCopyReceived: value));
+    }
+    _changed();
+  }
   bool get _wantClipboard => _settings?.value.ecosystemClipboardSync ?? _clipboardPreference;
   bool get _wantScreenshots => _settings?.value.ecosystemScreenshotSync ?? _screenshotPreference;
   bool get clipboardSyncSelected => enabled ? clipboardSync : _wantClipboard;
@@ -98,6 +109,8 @@ class EcosystemController extends ChangeNotifier {
   int _clipboardSequence = 0;
   String? _lastClipboard;
   bool _readingClipboard = false;
+  bool _writingClipboard = false;
+  Future<void> _clipboardWrites = Future<void>.value();
   bool _disposed = false;
   bool _stopping = false;
   bool _opening = false;
@@ -591,16 +604,59 @@ class EcosystemController extends ChangeNotifier {
 
   /// Copying an item locally must not send it straight back to its source.
   /// Puts the picture itself on this device's clipboard.
-  Future<void> copyImage(EcosystemItem item) async {
-    final file = item.file;
-    if (file == null) throw StateError('Not an image');
-    if (Platform.isWindows) {
-      await copyImageToWindowsClipboard(file);
-      ignoreCurrentClipboard();
-    } else if (!(Platform.isAndroid &&
-        await _native.invokeMethod<bool>('copyImage', file.path) == true)) {
-      throw StateError('Could not copy image');
-    }
+  Future<void> copyImage(EcosystemItem item, {bool Function()? allowed}) =>
+      _writeClipboard(() async {
+        final file = item.file;
+        if (file == null) throw StateError('Not an image');
+        if (allowed?.call() == false) return;
+        if (Platform.isWindows) {
+          await copyImageToWindowsClipboard(file, allowed: allowed);
+        } else if (Platform.isAndroid) {
+          // Keep the clipboard's URI separate from the ten-item history.
+          // Otherwise clearing history or receiving more images breaks paste.
+          final root = await getTemporaryDirectory();
+          final folder = Directory(p.join(root.path, 'ecosystem-clipboard'));
+          await folder.create(recursive: true);
+          final target = await file.copy(p.join(folder.path,
+            '${randomToken()}${p.extension(file.path)}'));
+          try {
+            if (allowed?.call() == false) {
+              await target.delete();
+              return;
+            }
+            if (await _native.invokeMethod<bool>('copyImage', target.path) != true) {
+              throw StateError('Could not copy image');
+            }
+          } catch (_) {
+            try { await target.delete(); } catch (_) {}
+            rethrow;
+          }
+          // Only the most recently published image remains in this cache.
+          await for (final old in folder.list()) {
+            if (old is File && old.path != target.path) {
+              try { await old.delete(); } catch (_) {}
+            }
+          }
+        } else {
+          throw UnsupportedError('Image clipboard unavailable');
+        }
+      });
+
+  // Serialize manual and automatic clipboard writes. Windows polling must
+  // not observe our own writes before the sequence number is acknowledged.
+  Future<void> _writeClipboard(Future<void> Function() write) {
+    final next = _clipboardWrites.then((_) async {
+      if (_disposed) return;
+      _writingClipboard = true;
+      try {
+        await write();
+      } finally {
+        ignoreCurrentClipboard();
+        _writingClipboard = false;
+      }
+    });
+    _clipboardWrites = next.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return next;
   }
 
   void ignoreCurrentClipboard() {
@@ -608,7 +664,7 @@ class EcosystemController extends ChangeNotifier {
   }
 
   Future<void> _pollClipboard() async {
-    if ((!clipboardSync && !screenshots) || _readingClipboard || _sequence == null) return;
+    if ((!clipboardSync && !screenshots) || _readingClipboard || _writingClipboard || _sequence == null) return;
     final now = _sequence!();
     if (now == _clipboardSequence) return;
     _clipboardSequence = now;
@@ -617,6 +673,7 @@ class EcosystemController extends ChangeNotifier {
     try {
       if (clipboardSync) {
         final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+        if (_writingClipboard || _sequence!() != now || !connected || !clipboardSync) return;
         if (text != null && text.isNotEmpty) {
           if (text != _lastClipboard && !isSensitiveClipboard(text)) sendText(text);
           return;
@@ -624,17 +681,47 @@ class EcosystemController extends ChangeNotifier {
       }
       if (screenshots) {
         final bytes = await readWindowsClipboardImage();
-        if (bytes != null && _sequence!() == now && connected && screenshots) {
+        if (bytes != null && !_writingClipboard && _sequence!() == now && connected && screenshots) {
           await sendScreenshot('Screenshot_${DateTime.now().millisecondsSinceEpoch}.png', bytes);
         }
       }
     } catch (_) {} finally { _readingClipboard = false; }
   }
 
-  Future<void> copyText(String text) async {
-    _lastClipboard = text;
-    await Clipboard.setData(ClipboardData(text: text));
-    if (_sequence != null) _clipboardSequence = _sequence!();
+  Future<void> copyText(String text, {bool Function()? allowed}) =>
+      _writeClipboard(() async {
+        if (allowed?.call() == false) return;
+        _lastClipboard = text;
+        if (Platform.isAndroid) {
+          // Mark the value in the native observer BEFORE writing, so a later
+          // focus change cannot re-send this received text to its source.
+          if (await _native.invokeMethod<bool>('copyText', text) != true) {
+            throw StateError('Could not copy text');
+          }
+        } else {
+          await Clipboard.setData(ClipboardData(text: text));
+        }
+      });
+
+  Future<void> _copyReceivedItem(EcosystemItem item, WebSocket socket) async {
+    bool allowed() => !_disposed && enabled && _socket == socket && copyReceived;
+    if (!allowed() || item.sent) return;
+    try {
+      if (item.kind == EcosystemKind.screenshot) {
+        await copyImage(item, allowed: allowed);
+      } else {
+        // Never automatically propagate likely passwords or OTPs, even
+        // when an older peer sends one explicitly.
+        if (isSensitiveClipboard(item.value)) return;
+        await copyText(item.value, allowed: allowed);
+      }
+    } catch (_) {
+      // The history is the fallback if the OS or clipboard denies a write.
+      if (allowed()) {
+        status = 'Could not copy received item automatically. Copy it from history.';
+        _changed();
+      }
+    }
   }
 
   Future<void> _takeShare() async {
@@ -673,7 +760,7 @@ class EcosystemController extends ChangeNotifier {
       _changed();
       return;
     }
-    if (call.method == 'clipboard' && clipboardSync && connected) {
+    if (call.method == 'clipboard' && clipboardSync && connected && !_writingClipboard) {
       final text = call.arguments;
       if (text is String && text != _lastClipboard && !isSensitiveClipboard(text)) sendText(text);
     }
@@ -747,22 +834,25 @@ class EcosystemController extends ChangeNotifier {
       if (kind == 'text' || kind == 'link') {
         final text = data['text'];
         if (text is! String || text.trim().isEmpty || text.length > 16000) return;
-        _add(EcosystemItem(id, isEcosystemLink(text) ? EcosystemKind.link : EcosystemKind.text, text, source, DateTime.now()));
+        final item = EcosystemItem(id, isEcosystemLink(text) ? EcosystemKind.link : EcosystemKind.text, text, source, DateTime.now());
+        _add(item);
+        await _copyReceivedItem(item, socket);
       } else if (kind == 'screenshot') {
         final encoded = data['data'];
         final name = data['name'];
         if (encoded is! String || name is! String || encoded.length > (_maxImage * 4 ~/ 3 + 4)) return;
         final bytes = await Isolate.run(() => base64Decode(encoded));
         if (_socket != socket || !enabled || bytes.length > _maxImage || _imageExtension(bytes) == null) return;
-        await _storeImage(id, name, bytes, source);
+        final item = await _storeImage(id, name, bytes, source);
+        if (item != null) await _copyReceivedItem(item, socket);
       }
     } catch (_) {}
   }
 
   Directory? _cache;
-  Future<void> _storeImage(String id, String name, Uint8List bytes, String source, {bool sent = false}) async {
+  Future<EcosystemItem?> _storeImage(String id, String name, Uint8List bytes, String source, {bool sent = false}) async {
     final extension = _imageExtension(bytes);
-    if (extension == null || _disposed) return;
+    if (extension == null || _disposed) return null;
     final epoch = _epoch;
     final root = await getTemporaryDirectory();
     final folder = _cache ??= Directory(p.join(root.path, 'ecosystem-${randomToken()}'));
@@ -771,8 +861,10 @@ class EcosystemController extends ChangeNotifier {
     final label = safe.isEmpty || safe.length > 150 ? 'Screenshot$extension' : '${p.basenameWithoutExtension(safe)}$extension';
     final file = File(p.join(folder.path, '$id$extension'));
     await file.writeAsBytes(bytes, flush: true);
-    if (_disposed || epoch != _epoch) { await file.delete(); return; }
-    _add(EcosystemItem(id, EcosystemKind.screenshot, label, source, DateTime.now(), file: file, size: bytes.length, sent: sent));
+    if (_disposed || epoch != _epoch) { await file.delete(); return null; }
+    final item = EcosystemItem(id, EcosystemKind.screenshot, label, source, DateTime.now(), file: file, size: bytes.length, sent: sent);
+    _add(item);
+    return item;
   }
 
   void _add(EcosystemItem item) {

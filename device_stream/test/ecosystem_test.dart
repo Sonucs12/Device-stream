@@ -26,20 +26,33 @@ void main() {
     expect(initial.ecosystemClipboardSync, isTrue);
     expect(initial.ecosystemScreenshotSync, isTrue);
     expect(initial.ecosystemAutoReconnect, isTrue);
+    expect(initial.ecosystemCopyReceived, isTrue);
     final off = initial.copyWith(ecosystemClipboardSync: false,
-      ecosystemScreenshotSync: false, ecosystemAutoReconnect: false);
+      ecosystemScreenshotSync: false, ecosystemAutoReconnect: false, ecosystemCopyReceived: false);
     final loaded = AppSettings.fromJson(off.toJson(), defaults);
     expect(loaded.ecosystemClipboardSync, isFalse);
     expect(loaded.ecosystemScreenshotSync, isFalse);
     expect(loaded.ecosystemAutoReconnect, isFalse);
+    expect(loaded.ecosystemCopyReceived, isFalse);
     final controller = EcosystemController(() => 'Test');
     expect(controller.enabled, isFalse);
     expect(controller.connected, isFalse);
     expect(controller.clipboardSyncSelected, isTrue);
     expect(controller.screenshotSyncSelected, isTrue);
     expect(controller.autoReconnect, isTrue);
+    expect(controller.copyReceived, isTrue);
     expect(controller.clipboardSync, isFalse);
     expect(controller.screenshots, isFalse);
+    controller.dispose();
+  });
+
+  testWidgets('received clipboard preference can be switched off independently', (tester) async {
+    final controller = EcosystemController(() => 'Test');
+    expect(controller.copyReceived, isTrue);
+    await controller.setCopyReceived(false);
+    expect(controller.copyReceived, isFalse);
+    expect(controller.clipboardSyncSelected, isTrue);
+    expect(controller.screenshotSyncSelected, isTrue);
     controller.dispose();
   });
 

@@ -43,7 +43,7 @@ class AboutScreen extends StatelessWidget {
             GuideText('**Share** - Select files or folders, or connect first and assign files to each paired device. Manage download permissions and remove access.'),
             GuideText('**Watch** - Browse photos, play music and stream videos directly, with player controls, subtitles and playback speed.'),
             GuideText('**Transfers** - Send to new or already connected devices, review incoming files, pause or resume downloads and manage saved copies.'),
-            GuideText('**Ecosystem** - Send copied text, open shared links, exchange screenshots and images, view sent/received history, with automatic sync and reconnection on by default when Ecosystem is enabled.'),
+            GuideText('**Ecosystem** - Send copied text, open shared links, exchange screenshots and images, view sent/received history, and paste received content directly in other apps. Automatic sync, clipboard copying and reconnection default to on when Ecosystem is enabled.'),
             GuideText('**Local connections** - Nearby discovery, QR codes and pairing links over Wi-Fi or hotspot; Bluetooth tethering for lighter transfers. Optional VPN mode for file sharing.'),
             GuideText('**App experience** - Light/dark themes, shared draggable sheets, Android updates and managed Windows updates.'),
           ],

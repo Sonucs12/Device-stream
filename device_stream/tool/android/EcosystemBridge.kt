@@ -86,6 +86,7 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
                 "takeSharedImage" -> { result.success(pendingImage); pendingImage = null }
                 "checkClipboard" -> { checkClipboard(); result.success(null) }
                 "refreshScreenshots" -> { refreshScreenshots?.invoke(); result.success(null) }
+                "copyText" -> result.success(copyText(call.arguments as? String ?: ""))
                 "copyImage" -> result.success(copyImage(call.arguments as? String ?: ""))
                 "openLink" -> {
                     val uri = Uri.parse(call.arguments as? String ?: "")
@@ -288,6 +289,19 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
         observer = null
         thread?.quitSafely()
         thread = null
+    }
+
+    /** Writing is separate from Android's foreground-only clipboard reads. */
+    private fun copyText(text: String): Boolean = try {
+        if (text.isBlank() || text.length > 16000) {
+            false
+        } else {
+            lastReportedClipboard = text
+            clipboard.setPrimaryClip(ClipData.newPlainText("DeviceStream", text))
+            true
+        }
+    } catch (_: Exception) {
+        false
     }
 
     /** Puts one received picture on the clipboard. Only files of this feature. */
