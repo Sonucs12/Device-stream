@@ -18,9 +18,13 @@ class ShareDropZone extends StatefulWidget {
     this.onFolder,
     this.onDrop,
     this.onAll,
+    this.externalDrop = false,
+    this.externalDragging = false,
   });
 
   final bool enabled;
+  final bool externalDrop;
+  final bool externalDragging;
   final Future<void> Function() onFiles;
   final Future<void> Function()? onFolder;
   bool get filesOnly => onFolder == null;
@@ -38,7 +42,8 @@ class ShareDropZone extends StatefulWidget {
 class _ShareDropZoneState extends State<ShareDropZone> {
   bool _dragging = false;
 
-  bool get _canDrop => Platform.isWindows && widget.onDrop != null;
+  bool get _canDrop => Platform.isWindows && (widget.onDrop != null || widget.externalDrop);
+  bool get _dragActive => _dragging || widget.externalDragging;
 
   Future<void> _choose() async {
     if (widget.filesOnly) {
@@ -110,7 +115,7 @@ class _ShareDropZoneState extends State<ShareDropZone> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       decoration: BoxDecoration(
-        color: Color.alphaBlend(c.primary.withValues(alpha: _dragging ? .22 : .08), c.surfaceContainer),
+        color: Color.alphaBlend(c.primary.withValues(alpha: _dragActive ? .22 : .08), c.surfaceContainer),
         borderRadius: BorderRadius.circular(16),
         border: _canDrop ? null : Border.all(color: Colors.transparent, width: 1.5),
       ),
@@ -119,7 +124,7 @@ class _ShareDropZoneState extends State<ShareDropZone> {
           duration: const Duration(milliseconds: 120),
           // AnimatedSwitcher lays out its children loosely. Give the vector
           // artwork an explicit size so it cannot collapse to zero.
-          child: _dragging && _canDrop
+          child: _dragActive && _canDrop
               ? Center(key: const ValueKey('drop-pointer'),
                   child: Icon(Icons.file_download_outlined, size: 58, color: c.primary))
               : CustomPaint(
@@ -129,7 +134,7 @@ class _ShareDropZoneState extends State<ShareDropZone> {
                 ),
         )),
         Text(
-          _dragging
+          _dragActive
               ? (widget.filesOnly ? 'Release to select' : 'Release to share')
               : widget.filesOnly
                   ? (_canDrop ? 'Drop files here' : 'Tap to select files')
@@ -147,6 +152,13 @@ class _ShareDropZoneState extends State<ShareDropZone> {
         child: box,
       );
     }
+    if (widget.externalDrop) {
+      return CustomPaint(
+        foregroundPainter: DashedDropBorder(_dragActive ? c.primary : c.outline),
+        child: InkWell(borderRadius: BorderRadius.circular(16),
+          onTap: widget.enabled ? _choose : null, child: box),
+      );
+    }
     return DropTarget(
       onDragEntered: (_) { if (widget.enabled) setState(() => _dragging = true); },
       onDragExited: (_) { if (mounted) setState(() => _dragging = false); },
@@ -157,7 +169,7 @@ class _ShareDropZoneState extends State<ShareDropZone> {
         if (paths.isNotEmpty) unawaited(widget.onDrop!(paths));
       },
       child: CustomPaint(
-        foregroundPainter: DashedDropBorder(_dragging ? c.primary : c.outline),
+        foregroundPainter: DashedDropBorder(_dragActive ? c.primary : c.outline),
         child: widget.filesOnly ? InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: widget.enabled ? _choose : null,

@@ -76,6 +76,14 @@ class HostController extends ChangeNotifier {
   bool get hasTargetedOffers => _server?.registry.sessions.any((s) => s.transferGuard != null) ?? false;
   bool get isSending => isSharing && (_sending || hasTargetedOffers);
   bool get hasPublicSend => isSharing && _sending;
+
+  // An open invitation is not an ongoing send. Paused and interrupted
+  // transfers remain stoppable until they finish or are cancelled.
+  bool _isSendTransfer(OutgoingTransfer transfer) =>
+      _sending || (transfer.sourceKey?.startsWith('offer|') ?? false);
+  bool get hasActiveSends => _server?.registry.sessions.any((session) =>
+      !session.revoked && session.outgoing.any((transfer) =>
+        !transfer.finished && !transfer.cancelled && _isSendTransfer(transfer))) ?? false;
   String get sendingLabel {
     final targeted = _server?.registry.sessions.where((s) => s.transferLabel != null).toList() ?? [];
     if (targeted.isNotEmpty) {
@@ -255,6 +263,15 @@ class HostController extends ChangeNotifier {
   }
 
   Future<void> stopSending() async {
+    final server = _server;
+    if (server == null) return;
+    // Cancel transfer state as well as the invitation, so a paused send does
+    // not linger and the receiving queue sees cancellation.
+    for (final session in server.registry.sessions) {
+      for (final transfer in List<OutgoingTransfer>.of(session.outgoing)) {
+        if (_isSendTransfer(transfer)) server.registry.cancelOutgoing(session, transfer);
+      }
+    }
     // Targeted offers must never shut down the server used by Watch.
     if (hasTargetedOffers) {
       _server?.clearOffers();

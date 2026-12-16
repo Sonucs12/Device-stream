@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -18,7 +19,6 @@ import '../../host/session_registry.dart';
 import '../../services/storage_service.dart';
 import '../navigation.dart';
 import 'busy_button.dart';
-import 'connected_devices.dart';
 import 'dialog_details.dart';
 import 'dialogs.dart';
 import 'file_name_text.dart';
@@ -46,6 +46,8 @@ class _SendFilesCardState extends State<SendFilesCard> {
   final _selected = <String>{};
   List<String> _publicSelection = const [];
   bool _picking = false;
+  bool _dragging = false;
+  Future<void> _pendingAdds = Future<void>.value();
 
   Future<void> _pick() async {
     if (_picking || host.busy) return;
@@ -59,7 +61,16 @@ class _SendFilesCardState extends State<SendFilesCard> {
     }
   }
 
-  Future<void> _add(List<String> paths) async {
+  Future<void> _add(List<String> paths) {
+    // A rapid second drop must finish validation before the send snapshot.
+    final next = _pendingAdds.then((_) => _appendFiles(paths));
+    _pendingAdds = next.catchError((Object _) {
+      if (mounted) showMessage(context, 'Could not add files.', error: true);
+    });
+    return _pendingAdds;
+  }
+
+  Future<void> _appendFiles(List<String> paths) async {
     final files = <String>[];
     for (final path in paths) {
       if (await FileSystemEntity.type(path) == FileSystemEntityType.file) {
@@ -68,10 +79,17 @@ class _SendFilesCardState extends State<SendFilesCard> {
     }
     if (!mounted) return;
     if (files.length != paths.length) showMessage(context, 'Only files can be sent. Folders were skipped.');
-    setState(() => _selected.addAll(files));
+    setState(() {
+      for (final file in files) {
+        if (Platform.isWindows && _selected.any((old) => old.toLowerCase() == file.toLowerCase())) continue;
+        _selected.add(file);
+      }
+    });
   }
 
   Future<void> _sendTo(ClientSession device) async {
+    await _pendingAdds;
+    if (!mounted) return;
     final files = List<String>.of(_selected);
     if (files.isEmpty || host.busy) return;
     final message = await host.offerToConnected(device, () async => files);
@@ -83,6 +101,8 @@ class _SendFilesCardState extends State<SendFilesCard> {
       _selected.containsAll(_publicSelection);
 
   Future<bool> _preparePublic() async {
+    await _pendingAdds;
+    if (!mounted) return false;
     if (_selected.isEmpty || host.busy) return false;
     if (_publicMatches) return true;
     if (!await ensurePairingNetwork(context, allowVpn: host.settings.value.allowVpn) || !mounted) return false;
@@ -95,6 +115,8 @@ class _SendFilesCardState extends State<SendFilesCard> {
       );
       if (!replace || !mounted) return false;
     }
+    await _pendingAdds;
+    if (!mounted) return false;
     final files = List<String>.of(_selected);
     if (files.isEmpty) return false;
     await host.startFiles(() async => files, forTransfer: true);
@@ -200,6 +222,34 @@ class _SendFilesCardState extends State<SendFilesCard> {
     ),
   );
 
+  Widget _selection(bool enabled) {
+    final desktop = Platform.isWindows;
+    final child = _selected.isEmpty ? ShareDropZone(
+      enabled: enabled, onFiles: _pick,
+      externalDrop: desktop, externalDragging: _dragging && enabled,
+    ) : SelectedSendFiles(
+      paths: _selected.toList(), enabled: enabled, onAdd: _pick,
+      externalDragging: _dragging && enabled,
+      onRemove: (path) => setState(() => _selected.remove(path)),
+    );
+    if (!desktop) return child;
+    // Keep the plugin target mounted when the first file changes the list UI.
+    return DropTarget(
+      key: const ValueKey('send-file-drop-target'),
+      onDragEntered: (_) { if (enabled && mounted) setState(() => _dragging = true); },
+      onDragExited: (_) { if (mounted) setState(() => _dragging = false); },
+      onDragDone: (details) {
+        if (!mounted) return;
+        setState(() => _dragging = false);
+        if (!enabled) return;
+        final paths = details.files.map((file) => file.path)
+            .where((path) => path.isNotEmpty).toSet().toList();
+        if (paths.isNotEmpty) unawaited(_add(paths));
+      },
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([host, host.devices]),
@@ -210,20 +260,8 @@ class _SendFilesCardState extends State<SendFilesCard> {
         icon: LucideIcons.send,
         title: 'Send files',
         children: [
-          if (_selected.isEmpty)
-            ShareDropZone(
-              enabled: enabled,
-              onFiles: _pick,
-              onDrop: Platform.isWindows ? _add : null,
-            )
-          else ...[
-            SelectedSendFiles(
-              paths: _selected.toList(),
-              enabled: enabled,
-              onAdd: _pick,
-              onDrop: Platform.isWindows ? _add : null,
-              onRemove: (path) => setState(() => _selected.remove(path)),
-            ),
+          _selection(enabled),
+          if (_selected.isNotEmpty) ...[
             if (connected.isNotEmpty)
               TransferDeviceList(
                 children: [
@@ -246,18 +284,11 @@ class _SendFilesCardState extends State<SendFilesCard> {
               ],
             ),
           ],
-          if (host.isSending)
-            Wrap(
-              alignment: WrapAlignment.end,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                BusyButton(kind: ButtonKind.outlined, label: 'Stop sending', busyLabel: 'Stopping…', icon: Icons.stop, onPressed: host.busy ? null : host.stopSending),
-                IconButton.outlined(tooltip: 'Manage connected devices', onPressed: widget.onShowCode, icon: const Icon(Icons.devices_other)),
-                ShareDownloadSwitch(host: host, iconOnly: true),
-              ],
-            ),
+          if (host.hasActiveSends)
+            Center(child: BusyButton(
+              kind: ButtonKind.outlined, label: 'Stop sending', busyLabel: 'Stopping…',
+              icon: Icons.stop, onPressed: host.busy ? null : host.stopSending,
+            )),
         ],
       );
     },
@@ -267,12 +298,13 @@ class _SendFilesCardState extends State<SendFilesCard> {
 /// Compact file-only selection, with the same one-line filename treatment as
 /// incoming files. Removing a draft file never deletes it from storage.
 class SelectedSendFiles extends StatefulWidget {
-  const SelectedSendFiles({super.key, required this.paths, required this.enabled, required this.onAdd, required this.onRemove, this.onDrop});
+  const SelectedSendFiles({super.key, required this.paths, required this.enabled, required this.onAdd, required this.onRemove, this.onDrop, this.externalDragging = false});
   final List<String> paths;
   final bool enabled;
   final VoidCallback onAdd;
   final ValueChanged<String> onRemove;
   final Future<void> Function(List<String>)? onDrop;
+  final bool externalDragging;
 
   @override
   State<SelectedSendFiles> createState() => _SelectedSendFilesState();
@@ -333,24 +365,10 @@ class _SelectedSendFilesState extends State<SelectedSendFiles> {
         ],
       ),
     );
-    final drop = widget.onDrop;
-    if (drop == null) return list;
-    // Keep the compact selection UI. Dropping adds to the draft only; the
-    // parent validates regular files and deduplicates the normalized paths.
-    return DropTarget(
-      onDragEntered: (_) { if (widget.enabled) _setDragging(true); },
-      onDragExited: (_) => _setDragging(false),
-      onDragDone: (details) async {
-        _setDragging(false);
-        if (!widget.enabled) return;
-        final dropped = details.files.map((file) => file.path)
-            .where((path) => path.isNotEmpty).toSet().toList();
-        if (dropped.isNotEmpty) await drop(dropped);
-      },
-      child: Stack(
+    final content = Stack(
         children: [
           list,
-          if (_dragging && widget.enabled)
+          if ((_dragging || widget.externalDragging) && widget.enabled)
             Positioned.fill(
               child: IgnorePointer(
                 child: CustomPaint(
@@ -376,7 +394,20 @@ class _SelectedSendFilesState extends State<SelectedSendFiles> {
               ),
             ),
         ],
-      ),
+    );
+    final drop = widget.onDrop;
+    if (drop == null) return content;
+    return DropTarget(
+      onDragEntered: (_) { if (widget.enabled) _setDragging(true); },
+      onDragExited: (_) => _setDragging(false),
+      onDragDone: (details) async {
+        _setDragging(false);
+        if (!widget.enabled) return;
+        final dropped = details.files.map((file) => file.path)
+            .where((path) => path.isNotEmpty).toSet().toList();
+        if (dropped.isNotEmpty) await drop(dropped);
+      },
+      child: content,
     );
   }
 }
