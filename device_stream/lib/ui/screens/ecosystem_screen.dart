@@ -113,10 +113,24 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
 
   Future<void> _paste(BuildContext context) async {
     if (controller.syncPaused) return;
-    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-    if (!context.mounted || controller.syncPaused) return;
-    if (text == null || !controller.sendText(text)) {
-      showMessage(context, 'Connect a device and copy some text first.', error: true);
+    if (!controller.connected) {
+      showMessage(context, 'Connect a device first.', error: true);
+      return;
+    }
+    try {
+      final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+      if (!context.mounted || controller.syncPaused) return;
+      if (!controller.connected) {
+        showMessage(context, 'Connect a device first.', error: true);
+      } else if (text == null || text.trim().isEmpty) {
+        showMessage(context, 'No text in clipboard. Copy some text first.');
+      } else if (text.length > 16000) {
+        showMessage(context, 'Clipboard text is too long to send (16,000 character limit).', error: true);
+      } else if (!controller.sendText(text)) {
+        showMessage(context, 'Could not send clipboard text. Try again.', error: true);
+      }
+    } catch (_) {
+      if (context.mounted) showMessage(context, 'Could not read clipboard text.', error: true);
     }
   }
 

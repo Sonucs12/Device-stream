@@ -2,6 +2,7 @@ import 'package:device_stream/controllers/ecosystem_controller.dart';
 import 'package:device_stream/models/app_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:device_stream/ui/screens/ecosystem_screen.dart';
 import 'package:device_stream/ui/widgets/screenshot_grid.dart';
 
@@ -53,6 +54,24 @@ void main() {
     expect(controller.copyReceived, isFalse);
     expect(controller.clipboardSyncSelected, isTrue);
     expect(controller.screenshotSyncSelected, isTrue);
+    controller.dispose();
+  });
+
+  testWidgets('connected device with empty clipboard receives only the clipboard notice', (tester) async {
+    final controller = _ConnectionUiController();
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.getData') return {'text': '   '};
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: EcosystemScreen(controller: controller))));
+    await tester.tap(find.byTooltip('Send clipboard'));
+    await tester.pumpAndSettle();
+    expect(find.text('No text in clipboard. Copy some text first.'), findsOneWidget);
+    expect(find.text('Connect a device first.'), findsNothing);
+    expect(find.text('Connected · Other device'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });
 
