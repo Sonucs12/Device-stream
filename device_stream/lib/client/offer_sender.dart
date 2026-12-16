@@ -7,7 +7,7 @@ import '../models/receive_info.dart';
 import 'remote_client.dart';
 
 /// Sends this device's share to a device whose receive code was scanned.
-Future<void> sendOffer(ReceiveInfo target, PairingInfo share) async {
+Future<void> sendOffer(ReceiveInfo target, PairingInfo share, {bool nearby = false}) async {
   if (target.fingerprint == share.fingerprint) {
     throw const RemoteException('You cannot send files to this device itself.');
   }
@@ -20,14 +20,14 @@ Future<void> sendOffer(ReceiveInfo target, PairingInfo share) async {
           scheme: 'https',
           host: host,
           port: target.port,
-          path: '/offer',
-          queryParameters: {'key': target.key},
+          path: nearby ? '/nearby-offer' : '/offer',
+          queryParameters: nearby ? null : {'key': target.key},
         ),
       );
       request.contentLength = body.length;
       request.add(body);
       final response =
-          await request.close().timeout(const Duration(seconds: 5));
+          await request.close().timeout(Duration(seconds: nearby ? 45 : 5));
       await response.drain<void>();
       if (response.statusCode == HttpStatus.ok) return;
     } catch (_) {

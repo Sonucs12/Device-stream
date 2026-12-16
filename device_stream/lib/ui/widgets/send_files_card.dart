@@ -7,6 +7,11 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path/path.dart' as p;
 
 import '../../controllers/host_controller.dart';
+import '../../core/tls_identity.dart';
+import '../../models/receive_info.dart';
+import '../../services/discovery_service.dart';
+import '../../services/identity_store.dart';
+import 'nearby_list.dart';
 import '../../host/session_registry.dart';
 import '../../services/storage_service.dart';
 import '../navigation.dart';
@@ -79,7 +84,7 @@ class _SendFilesCardState extends State<SendFilesCard> {
     if (_selected.isEmpty || host.busy) return false;
     if (_publicMatches) return true;
     if (!await ensurePairingNetwork(context, allowVpn: host.settings.value.allowVpn) || !mounted) return false;
-    if (host.isSharing) {
+    if (host.hasLiveViewers) {
       final replace = await confirmDialog(
         context,
         title: 'Replace the current share?',
@@ -99,9 +104,23 @@ class _SendFilesCardState extends State<SendFilesCard> {
   }
 
   Future<void> _nearby() async {
-    if (await _preparePublic() && mounted) {
-      showMessage(context, 'On the receiving device, open Transfers and tap Nearby.');
-    }
+    if (_selected.isEmpty || host.busy) return;
+    if (!await ensurePairingNetwork(context, allowVpn: host.settings.value.allowVpn) || !mounted) return;
+    final identity = await IdentityStore.instance.load();
+    if (!mounted) return;
+    final device = await showNearbyDialog(context, port: receiverDiscoveryPort,
+      emptyMessage: 'On the receiving device, open Transfers and Show QR code.');
+    if (!mounted || device == null) return;
+    final verified = await confirmDialog(context,
+      title: 'Send files to ${device.name}?',
+      message: 'Match the receiver code: ${verificationCode(device.fingerprint)}. Your sender code is ${verificationCode(identity.fingerprint)}.',
+      action: 'Send',
+    );
+    if (!verified || !mounted || !await _preparePublic() || !mounted) return;
+    final target = ReceiveInfo(hosts: [device.address], port: device.port,
+      key: '', fingerprint: device.fingerprint);
+    final message = await host.sendTo(target, nearby: true);
+    if (mounted) showMessage(context, message);
   }
 
   Future<void> _qr() async {

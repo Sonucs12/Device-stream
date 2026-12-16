@@ -71,6 +71,7 @@ class HostController extends ChangeNotifier {
   bool _startingResponder = false;
 
   bool get isSharing => _server != null;
+  bool get hasLiveViewers => _server?.registry.hasLiveViewers ?? false;
   bool _sending = false;
   bool get hasTargetedOffers => _server?.registry.sessions.any((s) => s.transferGuard != null) ?? false;
   bool get isSending => isSharing && (_sending || hasTargetedOffers);
@@ -281,11 +282,11 @@ class HostController extends ChangeNotifier {
   }
 
   /// Sends the current share to a device showing a receive code.
-  Future<String> sendTo(ReceiveInfo target) async {
+  Future<String> sendTo(ReceiveInfo target, {bool nearby = false}) async {
     final share = pairing;
     if (share == null) return 'Start sharing first.';
     try {
-      await sendOffer(target, share);
+      await sendOffer(target, share, nearby: nearby);
       return 'Connected. Check the other device.';
     } on RemoteException catch (e) {
       return e.message;

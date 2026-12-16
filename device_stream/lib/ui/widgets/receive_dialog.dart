@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../host/offer_receiver.dart';
+import '../../core/tls_identity.dart';
+import '../../services/discovery_service.dart';
+import 'dialogs.dart';
 import '../../models/pairing_info.dart';
 import '../../services/identity_store.dart';
 import '../../services/network_service.dart';
@@ -16,6 +19,7 @@ class ReceiveDialog extends StatefulWidget {
   const ReceiveDialog({
     super.key,
     this.forFiles = false,
+    this.deviceName = 'Device',
     this.allowVpn = false,
     this.addressLookup = localAddresses,
   });
@@ -25,11 +29,13 @@ class ReceiveDialog extends StatefulWidget {
     final flags = arguments as List<Object?>;
     return DialogRoute<PairingInfo>(
       context: context,
-      builder: (_) => ReceiveDialog(forFiles: flags[0] == true, allowVpn: flags[1] == true),
+      builder: (_) => ReceiveDialog(forFiles: flags[0] == true, allowVpn: flags[1] == true,
+        deviceName: flags.length > 2 ? flags[2] as String : 'Device'),
     );
   }
 
   final bool forFiles;
+  final String deviceName;
   final bool allowVpn;
   final Future<List<String>> Function({bool allowVpn}) addressLookup;
 
@@ -40,6 +46,9 @@ class ReceiveDialog extends StatefulWidget {
 class _ReceiveDialogState extends State<ReceiveDialog>
     with WidgetsBindingObserver {
   OfferReceiver? _receiver;
+  DiscoveryResponder? _discovery;
+  String? _verification;
+  bool _foreground = true;
   String? _code;
   String? _error;
   bool _noNetwork = false;
@@ -55,6 +64,13 @@ class _ReceiveDialogState extends State<ReceiveDialog>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground) {
+      _discovery?.stop();
+      _discovery = null;
+    } else if (_receiver != null && widget.forFiles) {
+      _advertise(_receiver!);
+    }
     if (state == AppLifecycleState.resumed && !_openingSettings && _receiver == null && _noNetwork) {
       _start(waitForNetwork: true);
     }
@@ -82,15 +98,20 @@ class _ReceiveDialogState extends State<ReceiveDialog>
         });
         return;
       }
-      final receiver = await OfferReceiver.start(
-        await IdentityStore.instance.load(),
+      final identity = await IdentityStore.instance.load();
+      final receiver = await OfferReceiver.start(identity,
+        approveNearby: widget.forFiles ? _approveNearby : null,
       );
       if (!mounted) {
         await receiver.stop();
         return;
       }
       _receiver = receiver;
-      setState(() => _code = receiver.info(addresses).encode());
+      setState(() {
+        _code = receiver.info(addresses).encode();
+        _verification = verificationCode(identity.fingerprint);
+      });
+      if (widget.forFiles) await _advertise(receiver);
       final PairingInfo share = await receiver.offer;
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
         Navigator.pop(context, share);
@@ -98,6 +119,8 @@ class _ReceiveDialogState extends State<ReceiveDialog>
     } catch (_) {
       final receiver = _receiver;
       _receiver = null;
+      _discovery?.stop();
+      _discovery = null;
       await receiver?.stop();
       if (mounted) {
         setState(() {
@@ -108,6 +131,32 @@ class _ReceiveDialogState extends State<ReceiveDialog>
     } finally {
       if (mounted) setState(() => _starting = false);
     }
+  }
+
+  Future<void> _advertise(OfferReceiver receiver) async {
+    if (!mounted || !_foreground || _discovery != null) return;
+    try {
+      final info = receiver.info(const []);
+      final responder = await DiscoveryResponder.start(name: widget.deviceName,
+        serverPort: info.port, fingerprint: info.fingerprint, listenPort: receiverDiscoveryPort);
+      if (!mounted || !_foreground || _receiver != receiver || _discovery != null) {
+        responder.stop();
+      } else {
+        _discovery = responder;
+      }
+    } catch (_) {
+      // QR pairing remains available if UDP discovery cannot start.
+    }
+  }
+
+  Future<bool> _approveNearby(PairingInfo share) async {
+    if (!mounted || !_foreground || ModalRoute.isCurrentOf(context) != true) return false;
+    final accepted = await confirmDialog(context,
+      title: 'Receive files from ${share.name}?',
+      message: 'Check that the sender shows this verification code before accepting: ${verificationCode(share.fingerprint)}',
+      action: 'Accept',
+    );
+    return accepted && mounted && _foreground;
   }
 
   Future<void> _connectionSettings() async {
@@ -126,6 +175,7 @@ class _ReceiveDialogState extends State<ReceiveDialog>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _discovery?.stop();
     _receiver?.stop();
     super.dispose();
   }
@@ -163,11 +213,13 @@ class _ReceiveDialogState extends State<ReceiveDialog>
             ] else ...[
               Text(
                 widget.forFiles
-                    ? 'On the sending phone, select files in Transfers and choose Scan to send. You will be asked to review the incoming files.'
+                    ? 'On the sending device, select files in Transfers and choose Nearby or Scan to send.'
                     : 'Ask the other device to scan this QR code.',
                 textAlign: TextAlign.start,
               ),
               QrCode(code, size: 240),
+              if (widget.forFiles && _verification != null)
+                VerificationCodePanel(code: _verification!),
             ],
           ],
         ),

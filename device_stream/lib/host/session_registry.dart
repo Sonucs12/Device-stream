@@ -103,6 +103,9 @@ class SessionRegistry {
 
   int get activeCount => _sessions.where((s) => s.isActive).length;
 
+  /// A running listener alone does not mean anyone is using the share.
+  bool get hasLiveViewers => _sessions.any((s) => !s.revoked && (s.isActive || s.streams > 0));
+
   /// Whether [session] may use the share now. A connected device always may;
   /// a new or returning one needs a free place.
   bool admits(ClientSession? session) =>

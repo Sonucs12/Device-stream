@@ -157,6 +157,38 @@ void main() {
     expect(session.recentOutgoing.single.sentFully, isTrue);
   });
 
+  test('idle server and disconnected viewers do not require replacement confirmation', () {
+    final registry = server.registry;
+    final session = registry.sessions.single;
+    expect(registry.hasLiveViewers, isTrue);
+    registry.leave(session);
+    expect(registry.hasLiveViewers, isFalse);
+    session.streams = 1;
+    expect(registry.hasLiveViewers, isTrue);
+    session.streams = 0;
+    expect(registry.hasLiveViewers, isFalse);
+  });
+
+  test('nearby offers require explicit receiver approval', () async {
+    final receiverIdentity = TlsIdentity.generate();
+    var approved = false;
+    var attempts = 0;
+    final receiver = await OfferReceiver.start(receiverIdentity, approveNearby: (_) async {
+      attempts++;
+      return approved;
+    });
+    addTearDown(receiver.stop);
+    final share = PairingInfo(hosts: const ['127.0.0.1'], port: server.port,
+      code: server.registry.inviteCode, name: 'sender', fingerprint: identity.fingerprint);
+    final target = receiver.info(const ['127.0.0.1']);
+    await expectLater(sendOffer(target, share, nearby: true), throwsA(isA<RemoteException>()));
+    expect(attempts, 1);
+    approved = true;
+    await sendOffer(target, share, nearby: true);
+    expect((await receiver.offer).fingerprint, identity.fingerprint);
+    expect(attempts, 2);
+  });
+
   test('sending to the same certificate is rejected before networking', () async {
     final receiver = await OfferReceiver.start(identity);
     addTearDown(receiver.stop);

@@ -9,6 +9,8 @@ import 'network_service.dart';
 /// Finds sharing devices with UDP broadcast. It works on any local network or
 /// hotspot and needs neither internet nor location.
 const discoveryPort = 45454;
+// Separate from sharing and Ecosystem discovery; only waiting receivers reply.
+const receiverDiscoveryPort = 45456;
 const _query = 'devicestream?';
 
 /// Host side: answers "who is sharing?" questions.

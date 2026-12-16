@@ -102,7 +102,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
 
   void _showCode() {
     if (!_busy && !_receiveRoute.isPresent) {
-      _receiveRoute.present([true, widget.settings.value.allowVpn]);
+      _receiveRoute.present([true, widget.settings.value.allowVpn, _myName]);
     }
   }
 
