@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../controllers/ecosystem_controller.dart';
@@ -11,6 +12,9 @@ import 'item_action_menu.dart';
 typedef ImageTask = Future<void> Function(EcosystemItem item);
 
 enum _ImageAction { view, open, copy, save }
+
+bool get _mobile => defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.iOS;
 
 /// Shared screenshot actions, presented as a cursor menu or a touch sheet.
 Future<void> showScreenshotMenu(BuildContext context, EcosystemItem item, {
@@ -66,13 +70,14 @@ class ScreenshotGrid extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
-          final columns = width >= 640 ? 3 : width >= 300 ? 2 : 1;
+          final columns = _mobile ? 2 : width >= 640 ? 3 : width >= 300 ? 2 : 1;
           return GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
-              mainAxisExtent: 200,
+              mainAxisExtent: _mobile ? null : 200,
+              childAspectRatio: 1,
               crossAxisSpacing: 8,
               mainAxisSpacing: 8,
             ),
@@ -142,8 +147,9 @@ class _ScreenshotTileState extends State<_ScreenshotTile> {
         ? const Icon(Icons.broken_image)
         : Image.file(
             file,
-            fit: BoxFit.contain,
+            fit: _mobile ? BoxFit.cover : BoxFit.contain,
             cacheWidth: 360,
+            gaplessPlayback: true,
             errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
           );
     return MouseRegion(
@@ -239,36 +245,58 @@ Future<void> showImagePreview(
   ImageTask? onCopy,
 }) => showDialog<void>(
       context: context,
-      builder: (context) => Dialog(
-        constraints: const BoxConstraints(minWidth: 280, maxWidth: 800),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 800, maxHeight: 650),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+      builder: (context) {
+        final toolbar = Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
             children: [
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  children: [
-                    Expanded(child: FileNameText(item.value, style: appHeadingStyle(context))),
-                    _ImageActions(
-                      onCopy: onCopy == null ? null : () => onCopy(item),
-                      onSave: () => onSave(item),
-                      onClose: () => Navigator.pop(context),
-                    ),
-                  ],
-                ),
-              ),
-              Flexible(
-                child: InteractiveViewer(
-                  child: item.file == null
-                      ? const Text('Image unavailable')
-                      : Image.file(item.file!,
-                          errorBuilder: (_, _, _) => const Text('Image unavailable')),
-                ),
+              Expanded(child: FileNameText(item.value, style: appHeadingStyle(context))),
+              _ImageActions(
+                onCopy: onCopy == null ? null : () => onCopy(item),
+                onSave: () => onSave(item),
+                onClose: () => Navigator.pop(context),
               ),
             ],
           ),
-        ),
-      ),
+        );
+        // Decode the original cached file, not the resized grid thumbnail.
+        final picture = InteractiveViewer(
+          minScale: 1,
+          maxScale: 5,
+          child: Center(
+            child: item.file == null
+                ? const Text('Image unavailable')
+                : Image.file(
+                    item.file!,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const Text('Image unavailable'),
+                  ),
+          ),
+        );
+        if (_mobile) {
+          return Dialog.fullscreen(
+            child: SafeArea(
+              child: Column(
+                children: [
+                  toolbar,
+                  Expanded(child: picture),
+                ],
+              ),
+            ),
+          );
+        }
+        return Dialog(
+          constraints: const BoxConstraints(minWidth: 280, maxWidth: 800),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 800, maxHeight: 650),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                toolbar,
+                Flexible(child: picture),
+              ],
+            ),
+          ),
+        );
+      },
     );
