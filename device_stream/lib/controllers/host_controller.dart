@@ -304,11 +304,16 @@ class HostController extends ChangeNotifier {
   /// Sends the current share to a device showing a receive code.
   Future<String> sendTo(ReceiveInfo target, {bool nearby = false}) async {
     final share = pairing;
-    if (share == null) return 'Start sharing first.';
+    final server = _server;
+    if (share == null || server == null) return 'Start sharing first.';
+    final code = server.createOutgoingInvite();
+    final invite = PairingInfo(hosts: share.hosts, port: share.port,
+      code: code, name: share.name, fingerprint: share.fingerprint);
     try {
-      await sendOffer(target, share, nearby: nearby);
-      return 'Connected. Check the other device.';
+      await sendOffer(target, invite, nearby: nearby);
+      return 'Request accepted. Check the other device.';
     } on RemoteException catch (e) {
+      server.revokeOutgoingInvite(code);
       return e.message;
     }
   }

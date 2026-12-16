@@ -100,6 +100,9 @@ class _ReceiveDialogState extends State<ReceiveDialog>
       final identity = await IdentityStore.instance.load();
       final receiver = await OfferReceiver.start(identity,
         approveNearby: widget.forFiles ? _approveNearby : null,
+        // Direct Transfers already asks which files to accept after pairing.
+        // Watch has no file review, so confirm the incoming share here.
+        approveQr: widget.forFiles ? null : _approveNearby,
       );
       if (!mounted) {
         await receiver.stop();
@@ -152,6 +155,7 @@ class _ReceiveDialogState extends State<ReceiveDialog>
     if (!mounted || !_foreground || ModalRoute.isCurrentOf(context) != true) return false;
     final accepted = await approveFileOffer(context,
       deviceName: share.name, code: verificationCode(share.fingerprint),
+      description: widget.forFiles ? 'Wants to send you files.' : 'Wants to share files with you.',
     );
     return accepted && mounted && _foreground;
   }

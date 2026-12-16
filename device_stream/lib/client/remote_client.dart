@@ -120,7 +120,7 @@ class RemoteClient {
           ),
           fingerprint: invite.fingerprint,
           auth: 'Invite ${invite.code}',
-          limit: const Duration(seconds: 8),
+          limit: const Duration(seconds: 40),
         );
         return RemoteClient._(
           host,
@@ -133,6 +133,9 @@ class RemoteClient {
           grant.kind,
         )._withProxy();
       } on RemoteException catch (e) {
+        if (e.status == HttpStatus.forbidden) {
+          throw const RemoteException('The other device did not allow the connection.');
+        }
         refused = true;
         full = full || e.limitReached;
       } catch (_) {

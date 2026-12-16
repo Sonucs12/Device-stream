@@ -38,6 +38,7 @@ void main() {
       final name = tester.widget<Text>(find.text('Movies'));
       final pdf = tester.widget<Text>(find.text('Notes.pdf'));
       expect(label.style?.color, appTheme(brightness).colorScheme.onSurfaceVariant);
+      expect(label.style?.fontWeight, FontWeight.w600);
       // MaterialApp resolves missing typography fields against its runtime theme.
       final listStyle = Theme.of(tester.element(find.text('Notes.pdf'))).textTheme.bodyLarge;
       expect(name.style?.fontWeight ?? FontWeight.normal, listStyle?.fontWeight ?? FontWeight.normal);

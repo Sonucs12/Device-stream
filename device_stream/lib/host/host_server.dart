@@ -59,6 +59,28 @@ class HostServer {
   bool _pairCancelled = false;
 
   int get port => _server.port;
+  // A sender has already chosen the receiver explicitly. Deliver a private,
+  // expiring one-use invite instead of bypassing approval on the public QR.
+  final _outgoingInvites = <String, ({DateTime expires, String generation})>{};
+
+  String createOutgoingInvite() {
+    final now = DateTime.now();
+    _outgoingInvites.removeWhere((_, invite) =>
+      !invite.expires.isAfter(now) || invite.generation != registry.inviteCode);
+    if (_outgoingInvites.length >= 8) _outgoingInvites.remove(_outgoingInvites.keys.first);
+    final token = randomToken();
+    _outgoingInvites[token] = (expires: now.add(const Duration(seconds: 90)),
+      generation: registry.inviteCode);
+    return token;
+  }
+
+  void revokeOutgoingInvite(String token) => _outgoingInvites.remove(token);
+
+  bool _consumeOutgoingInvite(String token) {
+    final invite = _outgoingInvites.remove(token);
+    return invite != null && invite.expires.isAfter(DateTime.now()) &&
+      invite.generation == registry.inviteCode;
+  }
 
   static Future<HostServer> start(
     String folder, {
@@ -196,8 +218,15 @@ class HostServer {
     }
 
     if (request.method == 'POST' && path == '/join') {
-      if (registry.isInvite(auth.replaceFirst('Invite ', ''))) {
+      final code = auth.replaceFirst('Invite ', '');
+      if (_consumeOutgoingInvite(code)) {
         _grant(request, address);
+      } else if (registry.isInvite(code)) {
+        if (_approve == null || registry.isKnownDevice(_nameOf(request), address, _idOf(request))) {
+          _grant(request, address);
+        } else {
+          await _pair(request, address, inviteCode: code);
+        }
       } else {
         _limiter.fail(address);
         response.statusCode = HttpStatus.unauthorized;
@@ -320,7 +349,7 @@ class HostServer {
     }
   }
 
-  Future<void> _pair(HttpRequest request, String address) async {
+  Future<void> _pair(HttpRequest request, String address, {String? inviteCode}) async {
     final ask = _approve;
     // One question at a time, so nobody can flood the screen with dialogs.
     if (ask == null || _asking) {
@@ -336,7 +365,8 @@ class HostServer {
       // No point asking the user when there is no place left.
       if (!registry.hasRoom(name, address, _idOf(request))) {
         request.response.statusCode = HttpStatus.serviceUnavailable;
-      } else if (await ask(name, address) && !_pairCancelled) {
+      } else if (await ask(name, address) && !_pairCancelled &&
+          (inviteCode == null || registry.isInvite(inviteCode))) {
         _grant(request, address);
       } else {
         if (!_pairCancelled) _limiter.fail(address);

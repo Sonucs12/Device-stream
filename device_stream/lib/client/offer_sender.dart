@@ -27,9 +27,14 @@ Future<void> sendOffer(ReceiveInfo target, PairingInfo share, {bool nearby = fal
       request.contentLength = body.length;
       request.add(body);
       final response =
-          await request.close().timeout(Duration(seconds: nearby ? 45 : 5));
+          await request.close().timeout(const Duration(seconds: 45));
       await response.drain<void>();
       if (response.statusCode == HttpStatus.ok) return;
+      if (response.statusCode == HttpStatus.forbidden) {
+        throw const RemoteException('The other device did not accept the request.');
+      }
+    } on RemoteException {
+      rethrow;
     } catch (_) {
       // Try the next address.
     } finally {

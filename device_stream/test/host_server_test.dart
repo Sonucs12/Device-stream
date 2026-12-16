@@ -64,6 +64,43 @@ void main() {
     return response.statusCode;
   }
 
+  test('public QR requires approval for a new viewer but not an existing pairing', () async {
+    var allowed = false;
+    var approvals = 0;
+    final guarded = await HostServer.start(shared.path, identity: identity,
+      approve: (_, _) async { approvals++; return allowed; });
+    addTearDown(guarded.stop);
+    final qr = PairingInfo(hosts: const ['127.0.0.1'], port: guarded.port,
+      code: guarded.registry.inviteCode, name: 'host', fingerprint: identity.fingerprint);
+    await expectLater(RemoteClient.join(qr, 'phone', deviceId: 'phone-id'),
+      throwsA(isA<RemoteException>()));
+    expect(guarded.registry.sessions, isEmpty);
+    allowed = true;
+    final accepted = await RemoteClient.join(qr, 'phone', deviceId: 'phone-id');
+    addTearDown(accepted.close);
+    expect(approvals, 2);
+    final again = await RemoteClient.join(qr, 'phone', deviceId: 'phone-id');
+    addTearDown(again.close);
+    expect(approvals, 2);
+    expect(guarded.registry.sessions, hasLength(1));
+    expect(await again.list(''), isNotEmpty);
+  });
+
+  test('sender-initiated invite is one-use and does not prompt twice', () async {
+    var approvals = 0;
+    final guarded = await HostServer.start(shared.path, identity: identity,
+      approve: (_, _) async { approvals++; return false; });
+    addTearDown(guarded.stop);
+    final invite = PairingInfo(hosts: const ['127.0.0.1'], port: guarded.port,
+      code: guarded.createOutgoingInvite(), name: 'host', fingerprint: identity.fingerprint);
+    final accepted = await RemoteClient.join(invite, 'phone', deviceId: 'phone-id');
+    addTearDown(accepted.close);
+    expect(approvals, 0);
+    await expectLater(RemoteClient.join(invite, 'other', deviceId: 'other-id'),
+      throwsA(isA<RemoteException>()));
+    expect(guarded.registry.sessions, hasLength(1));
+  });
+
   test('authenticated host reports its actual platform type', () async {
     expect(client.deviceKind, DeviceKind.local);
     await client.ping();

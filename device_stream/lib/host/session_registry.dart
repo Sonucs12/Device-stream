@@ -162,6 +162,9 @@ class SessionRegistry {
   bool hasRoom(String name, String address, [String? deviceId]) =>
       admits(_known(name, address, deviceId));
 
+  bool isKnownDevice(String name, String address, String? deviceId) =>
+      _known(name, address, deviceId) != null;
+
   /// A known device keeps its session, and with it any restrictions. Older
   /// viewers send no id and are matched by name and address.
   ClientSession? _known(String name, String address, String? deviceId) {

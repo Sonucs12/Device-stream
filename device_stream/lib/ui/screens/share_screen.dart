@@ -145,8 +145,8 @@ class _ShareScreenState extends State<ShareScreen> {
                 children: [
                   RepaintBoundary(child: QrCode(link)),
                   const Text(
-                    'Anyone with this code or link can view the shared files. '
-                    'Removing a device replaces the code.',
+                    'Scan this code or use the link to request access. '
+                    'Approve new devices before they can view shared files.',
                     textAlign: TextAlign.center,
                   ),
                   ActionButtons(

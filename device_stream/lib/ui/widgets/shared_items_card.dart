@@ -29,7 +29,8 @@ class SharedItemsCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
         children: [
-          Text(label, style: theme.textTheme.bodyMedium?.copyWith(
+          Text(label, style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w600,
             color: colors.onSurfaceVariant,
           )),
           if (items.isEmpty)
