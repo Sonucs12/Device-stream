@@ -142,7 +142,7 @@ const _topics = <_GuideTopic>[
       'On Windows, allow the app through the firewall on private networks when prompted. Restart sharing after changing the port or VPN setting.',
     ]),
     ('Data use and updates', [
-      'Mobile data for downloads controls file downloads over VPN. The separate mobile data for updates setting controls app-update consent.',
+      'Mobile data for downloads controls file downloads over VPN. Auto download updates checks and downloads new builds on launch, using available internet including mobile data. Install the downloaded update when ready.',
       '**Open Settings > App update** to check for or install the latest build. Android may request installation permission and a **Play Protect** scan.',
       'On Windows, use **DeviceStream-Setup.exe** for managed updates. See **Install on Windows** for Setup and portable instructions.',
     ]),

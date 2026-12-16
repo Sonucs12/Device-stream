@@ -47,7 +47,7 @@ class SettingsScreen extends StatelessWidget {
       title: 'Devices that can connect at once',
       selected: settings.value.maxDevices,
       options: [
-        for (final n in const [1, 2, 3, 5, 10, AppSettings.maxLimit])
+        for (final n in const [1, 2, 3, AppSettings.maxLimit])
           Option(n, n == 1 ? '1 device' : '$n devices'),
       ],
     );
@@ -141,11 +141,11 @@ class SettingsScreen extends StatelessWidget {
                         settings.update(value.copyWith(mobileData: on)),
                   ),
                   SettingSwitch(
-                    title: 'Mobile data for updates',
-                    description: 'Allow app updates without a metered-data prompt.',
-                    value: value.mobileDataForUpdates,
+                    title: 'Auto download updates',
+                    description: 'Download new updates on launch using available internet, including mobile data.',
+                    value: value.autoDownloadUpdates,
                     onChanged: (on) => settings.update(
-                      settings.value.copyWith(mobileDataForUpdates: on),
+                      settings.value.copyWith(autoDownloadUpdates: on),
                     ),
                   ),
                 ],

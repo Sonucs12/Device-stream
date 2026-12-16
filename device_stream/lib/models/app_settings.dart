@@ -5,9 +5,9 @@ class AppSettings {
     this.allowVpn = false,
     this.bluetooth = false,
     this.mobileData = false,
-    this.mobileDataForUpdates = false,
+    this.autoDownloadUpdates = false,
     this.port = 0,
-    this.maxDevices = 5,
+    this.maxDevices = maxLimit,
     this.theme = 'system',
     this.installationAnalytics = false,
     this.ecosystemClipboardSync = true,
@@ -25,14 +25,10 @@ class AppSettings {
       allowVpn: json['allowVpn'] as bool? ?? base.allowVpn,
       bluetooth: json['bluetooth'] as bool? ?? base.bluetooth,
       mobileData: json['mobileData'] as bool? ?? base.mobileData,
-      // Preserve the old shared preference when upgrading existing installs.
-      mobileDataForUpdates: json['mobileDataForUpdates'] as bool? ??
-          json['mobileData'] as bool? ??
-          base.mobileDataForUpdates,
+      // An old metered-data permission is not consent to automatic downloads.
+      autoDownloadUpdates: json['autoDownloadUpdates'] as bool? ?? base.autoDownloadUpdates,
       port: port is int && port >= 0 && port <= 65535 ? port : base.port,
-      maxDevices: limit is int && limit >= 1 && limit <= maxLimit
-          ? limit
-          : base.maxDevices,
+      maxDevices: limit is int ? limit.clamp(1, maxLimit).toInt() : base.maxDevices,
       theme: json['theme'] as String? ?? base.theme,
       installationAnalytics: json['installationAnalytics'] == true,
       ecosystemClipboardSync: json['ecosystemClipboardSync'] as bool? ?? base.ecosystemClipboardSync,
@@ -42,7 +38,7 @@ class AppSettings {
     );
   }
 
-  static const maxLimit = 20;
+  static const maxLimit = 4;
 
   /// How many devices may be connected to this one at the same time.
   final int maxDevices;
@@ -61,8 +57,8 @@ class AppSettings {
   /// Whether file downloads over a VPN may use mobile data.
   final bool mobileData;
 
-  /// Whether app updates may use mobile or metered data without asking.
-  final bool mobileDataForUpdates;
+  /// Automatically download newer app builds on launch; installation is manual.
+  final bool autoDownloadUpdates;
 
   /// 0 picks a free port each time.
   final int port;
@@ -85,7 +81,7 @@ class AppSettings {
     bool? allowVpn,
     bool? bluetooth,
     bool? mobileData,
-    bool? mobileDataForUpdates,
+    bool? autoDownloadUpdates,
     int? port,
     int? maxDevices,
     String? theme,
@@ -101,9 +97,9 @@ class AppSettings {
         allowVpn: allowVpn ?? this.allowVpn,
         bluetooth: bluetooth ?? this.bluetooth,
         mobileData: mobileData ?? this.mobileData,
-        mobileDataForUpdates: mobileDataForUpdates ?? this.mobileDataForUpdates,
+        autoDownloadUpdates: autoDownloadUpdates ?? this.autoDownloadUpdates,
         port: port ?? this.port,
-        maxDevices: maxDevices ?? this.maxDevices,
+        maxDevices: (maxDevices ?? this.maxDevices).clamp(1, maxLimit).toInt(),
         theme: theme ?? this.theme,
         installationAnalytics: installationAnalytics ?? this.installationAnalytics,
         ecosystemClipboardSync: ecosystemClipboardSync ?? this.ecosystemClipboardSync,
@@ -118,7 +114,7 @@ class AppSettings {
         'allowVpn': allowVpn,
         'bluetooth': bluetooth,
         'mobileData': mobileData,
-        'mobileDataForUpdates': mobileDataForUpdates,
+        'autoDownloadUpdates': autoDownloadUpdates,
         'port': port,
         'maxDevices': maxDevices,
         'theme': theme,

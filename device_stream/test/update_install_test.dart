@@ -12,7 +12,6 @@ void main() {
   late UpdateController controller;
   late int downloads;
   late int installs;
-  late int prompts;
   late bool allowed;
   late bool cached;
   late bool online;
@@ -24,7 +23,6 @@ void main() {
     settings = SettingsController();
     downloads = 0;
     installs = 0;
-    prompts = 0;
     allowed = false;
     cached = false;
     online = true;
@@ -32,9 +30,8 @@ void main() {
       settings,
       isAndroid: true,
       internetCheck: () async => online,
-      isMetered: () async => true,
       cacheLookup: (_) async => cached ? apk : null,
-      downloader: (_, progress, {required mobileData}) async {
+      downloader: (_, progress) async {
         downloads++;
         return apk;
       },
@@ -51,21 +48,15 @@ void main() {
     await temp.delete(recursive: true);
   });
 
-  Future<UpdateDataConsent> consent(UpdateInfo _) async {
-    prompts++;
-    return UpdateDataConsent.once;
-  }
-
-  test('permission retry does not download or ask for data again', () async {
-    await controller.install(confirmMobileData: consent);
+  test('permission retry does not download again', () async {
+    await controller.install();
     expect(controller.status, UpdateStatus.permissionRequired);
     expect(controller.hasDownloadedUpdate, isTrue);
     allowed = true;
     final states = <UpdateStatus>[];
     controller.addListener(() => states.add(controller.status));
-    await controller.install(confirmMobileData: consent);
+    await controller.install();
     expect(downloads, 1);
-    expect(prompts, 1);
     expect(installs, 2);
     expect(states, isNot(contains(UpdateStatus.downloading)));
     expect(controller.status, UpdateStatus.readyToInstall);
@@ -73,7 +64,7 @@ void main() {
 
   test('system cancellation and blocking preserve the verified APK', () async {
     allowed = true;
-    await controller.install(confirmMobileData: consent);
+    await controller.install();
     controller.onInstallerStatus('pending');
     expect(controller.message, contains('Play Protect'));
     controller.onInstallerStatus('cancelled');
@@ -81,13 +72,13 @@ void main() {
     expect(controller.message, contains('cancelled'));
     controller.onInstallerStatus('blocked');
     expect(controller.message, contains('blocked'));
-    await controller.install(confirmMobileData: consent);
+    await controller.install();
     expect(downloads, 1);
     expect(installs, 2);
   });
 
   test('permission handoff can continue without another download or tap', () async {
-    await controller.install(confirmMobileData: consent);
+    await controller.install();
     expect(controller.status, UpdateStatus.permissionRequired);
     controller.onInstallerStatus('pending');
     expect(controller.status, UpdateStatus.readyToInstall);
@@ -98,7 +89,7 @@ void main() {
   });
 
   test('denied permission keeps the downloaded APK ready for retry', () async {
-    await controller.install(confirmMobileData: consent);
+    await controller.install();
     controller.onInstallerStatus('permissionDenied');
     expect(controller.status, UpdateStatus.permissionRequired);
     expect(controller.hasDownloadedUpdate, isTrue);
@@ -106,37 +97,36 @@ void main() {
     expect(downloads, 1);
   });
 
-  test('verified cache skips internet check, mobile-data confirmation and download', () async {
+  test('verified cache skips internet check and download', () async {
     online = false;
     cached = true;
     allowed = true;
-    await controller.install(confirmMobileData: consent);
+    await controller.install();
     expect(downloads, 0);
-    expect(prompts, 0);
     expect(installs, 1);
   });
 
-  test('offline download does not prompt or start and can retry', () async {
+  test('offline download does not start and can retry', () async {
     online = false;
-    await controller.install(confirmMobileData: consent);
+    await controller.install();
     expect(controller.status, UpdateStatus.failed);
     expect(controller.message, contains('No internet connection'));
     expect(controller.busy, isFalse);
-    expect(prompts, 0);
     expect(downloads, 0);
     expect(installs, 0);
     online = true;
-    await controller.install(confirmMobileData: consent);
+    await controller.install();
     expect(downloads, 1);
   });
 
   test('a missing APK requires a fresh download', () async {
-    await controller.install(confirmMobileData: consent);
+    await controller.install();
     await apk.delete();
-    await controller.install(confirmMobileData: (_) async => UpdateDataConsent.cancel);
-    expect(controller.status, UpdateStatus.available);
-    expect(controller.hasDownloadedUpdate, isFalse);
-    expect(downloads, 1);
-    expect(installs, 1);
+    await apk.writeAsString('test');
+    // A cached file with a mismatched length must be downloaded again.
+    await apk.writeAsString('wrong size');
+    await controller.install();
+    expect(downloads, 2);
+    expect(installs, 2);
   });
 }

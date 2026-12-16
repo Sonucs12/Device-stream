@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'dialog_details.dart';
-
 import '../../controllers/update_controller.dart';
 import '../../core/formatters.dart';
 import '../../services/update_service.dart';
@@ -18,52 +16,6 @@ class UpdateCard extends StatelessWidget {
   });
 
   final UpdateController updates;
-
-  Future<UpdateDataConsent> _confirmMobileData(
-    BuildContext context,
-    UpdateInfo update,
-  ) async {
-    if (!context.mounted) return UpdateDataConsent.cancel;
-    var always = false;
-    final choice = await showDialog<UpdateDataConsent>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: const DialogHeading(title: 'Download using mobile data?'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Build ${update.build} requires ${formatBytes(update.size)}. '
-                'Your mobile or metered connection may use your data plan.',
-              ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Always allow app updates using mobile data'),
-                value: always,
-                onChanged: (value) => setState(() => always = value ?? false),
-              ),
-            ],
-          ),
-          scrollable: true,
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, UpdateDataConsent.cancel),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(
-                context,
-                always ? UpdateDataConsent.always : UpdateDataConsent.once,
-              ),
-              child: const Text('Download now'),
-            ),
-          ],
-        ),
-      ),
-    );
-    return choice ?? UpdateDataConsent.cancel;
-  }
 
   Future<void> _runUpdate(BuildContext context, Future<void> Function() action) async {
     await action();
@@ -132,10 +84,7 @@ class UpdateCard extends StatelessWidget {
                     busy: updates.busy,
                     onPressed: updates.busy
                         ? null
-                        : () => _runUpdate(context, () => updates.install(
-                              confirmMobileData: (next) =>
-                                  _confirmMobileData(context, next),
-                            )),
+                        : () => _runUpdate(context, updates.install),
                   )
                 else
                   BusyButton(

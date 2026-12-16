@@ -142,7 +142,6 @@ class MainActivity : FlutterActivity() {
                 "showInFolder" -> result.success(showInFolder(call.arguments as String))
                 "onMobileData" -> result.success(onMobileData())
                 "playbackCacheCap" -> result.success(playbackCacheCap())
-                "isUpdateNetworkMetered" -> result.success(isUpdateNetworkMetered())
                 "getBrightness" -> result.success(brightness())
                 "setBrightness" -> {
                     val value = (call.arguments as Double).toFloat()
@@ -167,7 +166,6 @@ class MainActivity : FlutterActivity() {
                     startUpdateDownload(
                         call.argument<String>("url")!!,
                         call.argument<String>("name")!!,
-                        call.argument<Boolean>("mobileData") ?: false,
                     ),
                 )
                 "updateDownload" ->
@@ -364,7 +362,7 @@ class MainActivity : FlutterActivity() {
 
     private fun downloads() = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
 
-    private fun startUpdateDownload(url: String, name: String, mobileData: Boolean): Long {
+    private fun startUpdateDownload(url: String, name: String): Long {
         // Keep this update's download if the system is still working on it or
         // has finished it, so closing the app never restarts it. Drop the rest.
         var existing = -1L
@@ -392,10 +390,6 @@ class MainActivity : FlutterActivity() {
             // Progress while it runs, and a notice when it is done.
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(this, null, name)
-        if (!mobileData) {
-            request.setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)
-            request.setAllowedOverMetered(false)
-        }
         return downloads().enqueue(request)
     }
 
@@ -439,11 +433,7 @@ class MainActivity : FlutterActivity() {
         return active?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
     }
 
-    private fun isUpdateNetworkMetered(): Boolean {
-        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        if (manager.activeNetwork == null) return false
-        return onMobileData() || manager.isActiveNetworkMetered
-    }
+
 
     private fun openProjectLink(page: String): Boolean {
         val url = when (page) {

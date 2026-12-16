@@ -159,14 +159,13 @@ Future<File?> cachedUpdate(UpdateInfo update) async {
 /// Fetches the update, or reuses a verified file.
 Future<File> downloadUpdate(
   UpdateInfo update,
-  void Function(double progress) onProgress, {
-  required bool mobileData,
-}) async {
+  void Function(double progress) onProgress,
+) async {
   final cached = await cachedUpdate(update);
   if (cached != null) return cached;
   final file = await _updateFile(update);
   final result = Platform.isAndroid
-      ? await _downloadBySystem(update, onProgress, mobileData)
+      ? await _downloadBySystem(update, onProgress)
       : await _downloadDirectly(update, onProgress, file);
   final expected = update.digest;
   if ((update.size > 0 && await result.length() != update.size) ||
@@ -185,12 +184,10 @@ Future<bool> _matches(File file, String digest) async =>
 Future<File> _downloadBySystem(
   UpdateInfo update,
   void Function(double progress) onProgress,
-  bool mobileData,
 ) async {
   final id = await AndroidBridge.startUpdateDownload(
     '${update.url}',
     _assetName,
-    mobileData: mobileData,
   );
   if (id == null) throw const HttpException('Could not start the download.');
   var waited = 0;

@@ -15,18 +15,14 @@ enum UpdateStatus {
   permissionRequired, readyToInstall, failed,
 }
 
-enum UpdateDataConsent { cancel, once, always }
-
 typedef UpdateDownloader = Future<File> Function(
   UpdateInfo update,
-  void Function(double) onProgress, {
-  required bool mobileData,
-});
+  void Function(double) onProgress,
+);
 
 class UpdateController extends ChangeNotifier {
   UpdateController(
     this._settings, {
-    Future<bool> Function()? isMetered,
     UpdateDownloader? downloader,
     Future<File?> Function(UpdateInfo)? cacheLookup,
     Future<bool> Function(String)? apkInstaller,
@@ -34,7 +30,7 @@ class UpdateController extends ChangeNotifier {
     Future<UpdateInfo?> Function()? updateLookup,
     Future<bool> Function()? internetCheck,
   })  : _internetCheck = internetCheck ?? canReachUpdateServer,
-        _updateLookup = updateLookup, _isMetered = isMetered ?? AndroidBridge.isUpdateNetworkMetered,
+        _updateLookup = updateLookup,
         _download = downloader ?? downloadUpdate,
         _cacheLookup = cacheLookup ?? cachedUpdate,
         _installApk = apkInstaller ?? AndroidBridge.installApk,
@@ -54,7 +50,6 @@ class UpdateController extends ChangeNotifier {
   }
   static const _checkTimeout = Duration(minutes: 5);
   Future<({UpdateInfo? next, File? cached, bool velopackReady})>? _checkWork;
-  final Future<bool> Function() _isMetered;
   final UpdateDownloader _download;
   final Future<File?> Function(UpdateInfo) _cacheLookup;
   final Future<bool> Function(String) _installApk;
@@ -121,16 +116,13 @@ class UpdateController extends ChangeNotifier {
         progress = _velopackReady ? 1 : 0;
         _set(next == null ? UpdateStatus.current : _velopackReady
             ? UpdateStatus.readyToInstall : UpdateStatus.available);
-        return;
+      } else {
+        _downloadedFile = result.cached;
+        _downloadedUpdate = result.cached == null ? null : next;
+        progress = result.cached == null ? 0 : 1;
+        _set(next == null ? UpdateStatus.current : result.cached != null
+            ? UpdateStatus.readyToInstall : UpdateStatus.available);
       }
-      _downloadedFile = result.cached;
-      _downloadedUpdate = result.cached == null ? null : next;
-      if (result.cached != null) {
-        progress = 1;
-        _set(UpdateStatus.readyToInstall);
-        return;
-      }
-      _set(next == null ? UpdateStatus.current : UpdateStatus.available);
     } on TimeoutException {
       _set(quiet ? UpdateStatus.idle : UpdateStatus.failed,
           quiet ? null : 'Update check timed out. Check your connection and try again.');
@@ -138,21 +130,24 @@ class UpdateController extends ChangeNotifier {
       _set(quiet ? UpdateStatus.idle : UpdateStatus.failed,
           quiet ? null : 'Could not check for updates. Check your internet connection and try again.');
     }
+    if (quiet && _settings.value.autoDownloadUpdates && status == UpdateStatus.available) {
+      await _prepareUpdate(downloadOnly: true);
+    }
   }
 
-  Future<void> install({
-    required Future<UpdateDataConsent> Function(UpdateInfo) confirmMobileData,
-  }) async {
+  Future<void> install() => _prepareUpdate(downloadOnly: false);
+
+  Future<void> _prepareUpdate({required bool downloadOnly}) async {
     final next = update;
     if (next == null || busy) return;
     _set(UpdateStatus.preparing);
     if (_managedWindows) {
-      await _installVelopack(next);
+      await _installVelopack(next, downloadOnly: downloadOnly);
       return;
     }
     try {
-      // An APK already downloaded in this session must not require new data
-      // consent or a fake second download. When GitHub provides a checksum,
+      // Reuse an already downloaded package rather than downloading again.
+      // When GitHub provides a checksum,
       // reverify it; otherwise only reuse this session's completed file.
       File? file;
       if (hasDownloadedUpdate && next.digest == null) {
@@ -167,25 +162,9 @@ class UpdateController extends ChangeNotifier {
         _downloadedFile = null;
         _downloadedUpdate = null;
         if (!await _ensureInternet()) return;
-        var allowData = _settings.value.mobileDataForUpdates;
-        if (!allowData && await _isMetered()) {
-          // Re-read after the async network check.
-          allowData = _settings.value.mobileDataForUpdates;
-          if (!allowData) {
-            final consent = await confirmMobileData(next);
-            if (consent == UpdateDataConsent.cancel) {
-              _set(UpdateStatus.available);
-              return;
-            }
-            // The connection may have changed while the consent dialog was open.
-            if (!await _ensureInternet()) return;
-            allowData = true;
-            if (consent == UpdateDataConsent.always) {
-              await _settings.update(
-                _settings.value.copyWith(mobileDataForUpdates: true),
-              );
-            }
-          }
+        if (downloadOnly && !_settings.value.autoDownloadUpdates) {
+          _set(UpdateStatus.available);
+          return;
         }
         progress = 0;
         _set(UpdateStatus.downloading);
@@ -195,12 +174,15 @@ class UpdateController extends ChangeNotifier {
             progress = value;
             notifyListeners();
           },
-          mobileData: allowData,
         );
       }
       _downloadedFile = file;
       _downloadedUpdate = next;
       progress = 1;
+      if (downloadOnly) {
+        _set(UpdateStatus.readyToInstall);
+        return;
+      }
       _set(UpdateStatus.installing);
       if (_isAndroid) {
         final eventVersion = _installerEventVersion;
@@ -237,11 +219,15 @@ class UpdateController extends ChangeNotifier {
     }
   }
 
-  Future<void> _installVelopack(UpdateInfo next) async {
+  Future<void> _installVelopack(UpdateInfo next, {required bool downloadOnly}) async {
     try {
       if (!next.isVelopack) throw StateError('Check for updates again.');
       if (!_velopackReady) {
         if (!await _ensureInternet()) return;
+        if (downloadOnly && !_settings.value.autoDownloadUpdates) {
+          _set(UpdateStatus.available);
+          return;
+        }
         windowsDownloadBytes = null;
         progress = 0;
         _set(UpdateStatus.downloading);
@@ -255,6 +241,10 @@ class UpdateController extends ChangeNotifier {
         _velopackReady = true;
       }
       progress = 1;
+      if (downloadOnly) {
+        _set(UpdateStatus.readyToInstall);
+        return;
+      }
       _set(UpdateStatus.installing);
       await applyVelopackUpdate(next.build);
       exit(0);

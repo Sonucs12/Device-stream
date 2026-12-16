@@ -89,11 +89,11 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> with WidgetsBindingOb
     _ecosystem.addListener(_applyService);
     _transfers.addListener(_applyService);
     AndroidBridge.onInstallerStatus(_updates.onInstallerStatus);
-    _updates.check(quiet: true);
     if (!isVelopackInstallation) ensureWindowsDesktopShortcut();
     unawaited(_settings.load().then((_) {
       if (!mounted) return;
       _settingsLoaded = true;
+      unawaited(_updates.check(quiet: true));
       _applyRouting();
       _reportInstallation();
     }));

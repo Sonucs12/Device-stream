@@ -2,6 +2,7 @@ import '../core/random_token.dart';
 import '../core/transfer_speed.dart';
 import 'path_guard.dart';
 import '../models/shared_item.dart';
+import '../models/app_settings.dart';
 
 /// Bytes supplied by the host for one actual file transfer, not media preview.
 class OutgoingTransfer {
@@ -70,7 +71,7 @@ class ClientSession {
 /// The devices allowed to read the current share.
 class SessionRegistry {
   SessionRegistry(this.onChanged, {int Function()? limit})
-      : _limit = limit ?? (() => 20);
+      : _limit = limit ?? (() => AppSettings.maxLimit);
 
   /// Devices that disconnected are remembered up to this many.
   static const _remembered = 40;
@@ -113,7 +114,7 @@ class SessionRegistry {
   /// Whether [session] may use the share now. A connected device always may;
   /// a new or returning one needs a free place.
   bool admits(ClientSession? session) =>
-      (session?.isActive ?? false) || activeCount < _limit();
+      (session?.isActive ?? false) || activeCount < _limit().clamp(1, AppSettings.maxLimit);
 
   /// The same check before a device has a token.
   bool hasRoom(String name, String address, [String? deviceId]) =>

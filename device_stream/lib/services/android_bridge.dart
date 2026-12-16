@@ -93,9 +93,6 @@ class AndroidBridge {
   static Future<bool> onMobileData() async =>
       await _query<bool>('onMobileData') ?? false;
 
-  /// App updates also need consent on metered Wi-Fi (for example a hotspot).
-  static Future<bool> isUpdateNetworkMetered() async =>
-      await _query<bool>('isUpdateNetworkMetered') ?? await onMobileData();
 
   /// Conservative forward-cache allowance in MiB, not total player RAM.
   static Future<int> playbackCacheCap() async {
@@ -127,13 +124,11 @@ class AndroidBridge {
   /// Returns the id of a download by Android's download manager.
   static Future<int?> startUpdateDownload(
     String url,
-    String name, {
-    required bool mobileData,
-  }) =>
+    String name,
+  ) =>
       _query<int>('startUpdateDownload', {
         'url': url,
         'name': name,
-        'mobileData': mobileData,
       });
 
   /// Its "state", bytes "received" and "total", and saved "path".
