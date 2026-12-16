@@ -11,7 +11,8 @@ import 'file_name_text.dart';
 /// Only actual outgoing file requests are included. Media previews are never
 /// reported as transfers. Poll byte counters without rebuilding the host UI.
 class OutgoingTransfers extends StatefulWidget {
-  const OutgoingTransfers({super.key, required this.host, this.embedded = false});
+  const OutgoingTransfers({super.key, required this.host, this.embedded = false, this.activeTab});
+  final ValueNotifier<bool>? activeTab;
   final HostController host;
   final bool embedded;
 
@@ -91,7 +92,7 @@ class _OutgoingTransfersState extends State<OutgoingTransfers> {
                     Row(
                       spacing: 8,
                       children: [
-                        Expanded(child: _OutgoingProgress(transfer: transfer)),
+                        Expanded(child: _OutgoingProgress(transfer: transfer, activeTab: widget.activeTab)),
                         if (!transfer.finished && transfer.id != null && !transfer.cancelled)
                           IconButton(
                             tooltip: transfer.streaming ? 'Pause' : 'Resume',
@@ -111,7 +112,7 @@ class _OutgoingTransfersState extends State<OutgoingTransfers> {
                         alignment: Alignment.centerRight,
                         child: TextButton.icon(
                           onPressed: transfer.cancelled ? null : () => _cancel(device, transfer),
-                          icon: const Icon(Icons.close),
+                          icon: const Icon(Icons.delete_outline),
                           label: const Text('Cancel transfer'),
                           style: TextButton.styleFrom(foregroundColor: colors.error),
                         ),
@@ -129,7 +130,8 @@ class _OutgoingTransfersState extends State<OutgoingTransfers> {
 /// Only this progress subtree refreshes as bytes change. The rest of the
 /// card, completed history and other pages do not rebuild on each tick.
 class _OutgoingProgress extends StatefulWidget {
-  const _OutgoingProgress({required this.transfer});
+  const _OutgoingProgress({required this.transfer, this.activeTab});
+  final ValueNotifier<bool>? activeTab;
   final OutgoingTransfer transfer;
 
   @override
@@ -143,18 +145,28 @@ class _OutgoingProgressState extends State<_OutgoingProgress> {
   @override
   void initState() {
     super.initState();
+    widget.activeTab?.addListener(_visibilityChanged);
     _sync();
   }
 
   @override
   void didUpdateWidget(covariant _OutgoingProgress oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.activeTab != widget.activeTab) {
+      oldWidget.activeTab?.removeListener(_visibilityChanged);
+      widget.activeTab?.addListener(_visibilityChanged);
+    }
     _sync();
+  }
+
+  void _visibilityChanged() {
+    _sync();
+    if (mounted && (widget.activeTab?.value ?? true)) setState(() {});
   }
 
   void _sync() {
     final transfer = widget.transfer;
-    if (!transfer.streaming || transfer.finished || transfer.cancelled) {
+    if (!(widget.activeTab?.value ?? true) || !transfer.streaming || transfer.finished || transfer.cancelled) {
       _timer?.cancel();
       _timer = null;
       return;
@@ -174,6 +186,7 @@ class _OutgoingProgressState extends State<_OutgoingProgress> {
 
   @override
   void dispose() {
+    widget.activeTab?.removeListener(_visibilityChanged);
     _timer?.cancel();
     super.dispose();
   }

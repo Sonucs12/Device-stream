@@ -43,7 +43,7 @@ class TransfersScreen extends StatelessWidget {
             PageCardGroup(key: const ValueKey('transfer-activity'), children: [
               if (host.devices.value.any((device) => !device.revoked &&
                   (device.outgoing.isNotEmpty || device.recentOutgoing.isNotEmpty)))
-                OutgoingTransfers(host: host),
+                OutgoingTransfers(host: host, activeTab: activeTab),
               if (transfers.items.isNotEmpty) _Downloading(transfers),
             ]),
           PageCardGroup(key: const ValueKey('transfer-file-actions'), children: [

@@ -123,7 +123,7 @@ class ShareScreen extends StatelessWidget {
                       );
                     },
                   ),
-                  OutgoingTransfers(host: host, embedded: true),
+                  OutgoingTransfers(host: host, embedded: true, activeTab: activeTab),
                   ActionButtons(
                     children: [
                       FilledButton.tonalIcon(
