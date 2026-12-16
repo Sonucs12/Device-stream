@@ -88,6 +88,7 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
                 "refreshScreenshots" -> { refreshScreenshots?.invoke(); result.success(null) }
                 "copyText" -> result.success(copyText(call.arguments as? String ?: ""))
                 "copyImage" -> result.success(copyImage(call.arguments as? String ?: ""))
+                "openImage" -> result.success(openImage(call.arguments as? String ?: ""))
                 "openLink" -> {
                     val uri = Uri.parse(call.arguments as? String ?: "")
                     try {
@@ -298,6 +299,31 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
         } else {
             lastReportedClipboard = text
             clipboard.setPrimaryClip(ClipData.newPlainText("DeviceStream", text))
+            true
+        }
+    } catch (_: Exception) {
+        false
+    }
+
+    /** Only this feature's cached images may be passed to an installed viewer. */
+    private fun openImage(path: String): Boolean = try {
+        val file = File(path).canonicalFile
+        val folder = file.parentFile
+        val mime = when (file.extension.lowercase(Locale.ROOT)) {
+            "png" -> "image/png"
+            "jpg" -> "image/jpeg"
+            "webp" -> "image/webp"
+            else -> null
+        }
+        if (folder == null || folder.parentFile != activity.cacheDir.canonicalFile ||
+            !folder.name.startsWith("ecosystem-") || !file.isFile || mime == null) {
+            false
+        } else {
+            val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.updates", file)
+            val intent = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, mime)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            activity.startActivity(intent)
             true
         }
     } catch (_: Exception) {

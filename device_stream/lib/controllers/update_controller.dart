@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/update_errors.dart';
 import '../services/android_bridge.dart';
 import '../services/update_service.dart';
 import '../services/windows_update.dart';
@@ -197,9 +198,9 @@ class UpdateController extends ChangeNotifier {
           // Keep the original error if the release lookup is unavailable.
         }
       }
-      _set(UpdateStatus.failed, !_isAndroid && hasDownloadedUpdate
-          ? 'Installation failed: $e\nThe downloaded update is kept. Tap Install update to retry.'
-          : 'Update failed: $e');
+      debugPrint('Update failed: $e');
+      _set(UpdateStatus.failed, updateErrorMessage(e,
+        installing: status == UpdateStatus.installing, cached: hasDownloadedUpdate));
     }
   }
 
@@ -224,9 +225,9 @@ class UpdateController extends ChangeNotifier {
       await applyVelopackUpdate(next.build);
       exit(0);
     } catch (e) {
-      _set(UpdateStatus.failed, _velopackReady
-        ? 'Installation failed: $e. The cached update can be retried.'
-        : 'Update failed: $e. Check for updates and try again.');
+      debugPrint('Windows update failed: $e');
+      _set(UpdateStatus.failed, updateErrorMessage(e,
+        installing: _velopackReady, cached: _velopackReady));
     }
   }
 

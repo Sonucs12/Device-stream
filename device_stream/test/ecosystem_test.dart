@@ -72,6 +72,30 @@ void main() {
     controller.dispose();
   });
 
+  for (final desktop in [false, true]) {
+    testWidgets('screenshot menu opens the external viewer (desktop: $desktop)', (tester) async {
+      final item = EcosystemItem('id', EcosystemKind.screenshot, 'Screenshot.png', 'Test', DateTime(2026), size: 1024);
+      var opened = 0;
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showScreenshotMenu(context, item,
+            onView: () {}, onSave: (_) async {}, onCopy: (_) async {},
+            onOpen: (_) async { opened++; },
+            position: desktop ? const Offset(200, 150) : null),
+          child: const Text('Actions'),
+        ),
+      ))));
+      await tester.tap(find.text('Actions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Screenshot.png'), findsOneWidget);
+      expect(find.text('Copy image'), findsOneWidget);
+      await tester.tap(find.text(desktop ? 'Open in default app' : 'Open in gallery'));
+      await tester.pumpAndSettle();
+      expect(opened, 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('image preview uses the compact tonal copy and save controls', (tester) async {
     final item = EcosystemItem('id', EcosystemKind.screenshot, 'Screenshot.png', 'Test', DateTime(2026));
     var saved = 0;

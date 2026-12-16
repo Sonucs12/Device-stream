@@ -21,6 +21,7 @@ import '../services/identity_store.dart';
 import '../services/network_service.dart';
 import '../services/android_bridge.dart';
 import '../services/storage_service.dart';
+import '../services/download_library.dart';
 import '../services/image_clipboard.dart';
 import '../services/windows_clipboard_image.dart';
 import 'settings_controller.dart';
@@ -886,6 +887,18 @@ class EcosystemController extends ChangeNotifier {
     sharedText = null;
     _changed();
     for (final item in old) { try { await item.file?.delete(); } catch (_) {} }
+  }
+
+  /// Open a cached screenshot without saving a second copy to Downloads.
+  Future<bool> openImage(EcosystemItem item) async {
+    final file = item.file;
+    if (item.kind != EcosystemKind.screenshot || file == null || !await file.exists()) return false;
+    if (!const ['.png', '.jpg', '.webp'].contains(p.extension(file.path).toLowerCase())) return false;
+    if (Platform.isAndroid) {
+      return await _native.invokeMethod<bool>('openImage', file.path) ?? false;
+    }
+    if (Platform.isWindows) return await openDownload(file.path) == null;
+    return false;
   }
 
   Future<File> save(EcosystemItem item) async {

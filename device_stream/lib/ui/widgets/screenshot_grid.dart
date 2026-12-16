@@ -4,11 +4,44 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/ecosystem_controller.dart';
 import 'file_name_text.dart';
-import 'options_sheet.dart';
+import '../../core/formatters.dart';
+import 'item_action_menu.dart';
 
 typedef ImageTask = Future<void> Function(EcosystemItem item);
 
-enum _ImageAction { view, copy, save }
+enum _ImageAction { view, open, copy, save }
+
+/// Shared screenshot actions, presented as a cursor menu or a touch sheet.
+Future<void> showScreenshotMenu(BuildContext context, EcosystemItem item, {
+  required VoidCallback onView,
+  required ImageTask onSave,
+  ImageTask? onCopy,
+  ImageTask? onOpen,
+  Offset? position,
+}) async {
+  final action = await showItemActionMenu<_ImageAction>(context,
+    title: item.value,
+    subtitle: 'Image · ${formatBytes(item.size)}',
+    icon: Icons.image_outlined,
+    position: position,
+    actions: [
+      const ItemMenuAction(_ImageAction.view, 'View', Icons.open_in_full),
+      if (onOpen != null)
+        ItemMenuAction(_ImageAction.open, position == null ? 'Open in gallery' : 'Open in default app',
+          Icons.open_in_new),
+      if (onCopy != null)
+        const ItemMenuAction(_ImageAction.copy, 'Copy image', Icons.copy),
+      const ItemMenuAction(_ImageAction.save, 'Save', Icons.download),
+    ],
+  );
+  if (!context.mounted || action == null) return;
+  switch (action) {
+    case _ImageAction.view: onView();
+    case _ImageAction.open: await onOpen?.call(item);
+    case _ImageAction.copy: await onCopy?.call(item);
+    case _ImageAction.save: await onSave(item);
+  }
+}
 
 /// Only the pictures. Windows shows the actions on hover; on a phone a tap
 /// opens a sheet with them.
@@ -18,6 +51,7 @@ class ScreenshotGrid extends StatelessWidget {
     required this.items,
     required this.onSave,
     this.onCopy,
+    this.onOpen,
   });
 
   final List<EcosystemItem> items;
@@ -25,6 +59,7 @@ class ScreenshotGrid extends StatelessWidget {
 
   /// Null where the image cannot be put on the clipboard.
   final ImageTask? onCopy;
+  final ImageTask? onOpen;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -46,6 +81,7 @@ class ScreenshotGrid extends StatelessWidget {
               item: items[index],
               onSave: onSave,
               onCopy: onCopy,
+              onOpen: onOpen,
             ),
           );
         },
@@ -58,11 +94,13 @@ class _ScreenshotTile extends StatefulWidget {
     required this.item,
     required this.onSave,
     required this.onCopy,
+    required this.onOpen,
   });
 
   final EcosystemItem item;
   final ImageTask onSave;
   final ImageTask? onCopy;
+  final ImageTask? onOpen;
 
   @override
   State<_ScreenshotTile> createState() => _ScreenshotTileState();
@@ -81,27 +119,14 @@ class _ScreenshotTileState extends State<_ScreenshotTile> {
         onCopy: widget.onCopy,
       );
 
-  Future<void> _menu() async {
-    final action = await showOptions<_ImageAction>(
-      context,
-      title: 'Screenshot',
-      options: [
-        const Option(_ImageAction.view, 'View', icon: Icons.open_in_full),
-        if (widget.onCopy != null)
-          const Option(_ImageAction.copy, 'Copy image', icon: Icons.copy),
-        const Option(_ImageAction.save, 'Save', icon: Icons.download),
-      ],
-    );
-    if (action == null || !mounted) return;
-    switch (action) {
-      case _ImageAction.view:
-        _view();
-      case _ImageAction.copy:
-        await widget.onCopy?.call(widget.item);
-      case _ImageAction.save:
-        await widget.onSave(widget.item);
-    }
-  }
+  Future<void> _menu([Offset? position]) => showScreenshotMenu(
+    context, widget.item,
+    onView: _view,
+    onSave: widget.onSave,
+    onCopy: widget.onCopy,
+    onOpen: widget.onOpen,
+    position: position,
+  );
 
   @override
   void dispose() {
@@ -128,7 +153,9 @@ class _ScreenshotTileState extends State<_ScreenshotTile> {
         borderRadius: BorderRadius.circular(12),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: _hasMouse ? _view : _menu,
+          onTap: _hasMouse ? _view : () => _menu(),
+          onSecondaryTapUp: _hasMouse ? (details) => _menu(details.globalPosition) : null,
+          onLongPress: _hasMouse ? null : () => _menu(),
           child: Stack(
             fit: StackFit.expand,
             children: [

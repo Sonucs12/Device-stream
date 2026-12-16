@@ -124,6 +124,13 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
     }
   }
 
+  Future<void> _openImage(EcosystemItem item) async {
+    try {
+      if (await controller.openImage(item)) return;
+    } catch (_) {}
+    if (mounted) showMessage(context, 'No image viewer could open this screenshot.', error: true);
+  }
+
   Future<void> _save(EcosystemItem item) async {
     try {
       final saved = await controller.save(item);
@@ -196,6 +203,7 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
             items: entries,
             onSave: _save,
             onCopy: _copyImage,
+            onOpen: _openImage,
           ),
       ],
     );

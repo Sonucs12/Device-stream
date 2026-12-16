@@ -6,6 +6,7 @@ import '../../services/update_service.dart';
 import 'action_buttons.dart';
 import 'busy_button.dart';
 import 'section_card.dart';
+import 'messages.dart';
 
 /// Update status and buttons shown in Settings.
 class UpdateCard extends StatelessWidget {
@@ -62,6 +63,13 @@ class UpdateCard extends StatelessWidget {
     return choice ?? UpdateDataConsent.cancel;
   }
 
+  Future<void> _runUpdate(BuildContext context, Future<void> Function() action) async {
+    await action();
+    if (context.mounted && updates.status == UpdateStatus.failed) {
+      showMessage(context, updates.message ?? 'Could not update. Try again.', error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -93,7 +101,7 @@ class UpdateCard extends StatelessWidget {
 
             if (downloaded && !downloading)
               const Text('Download complete. Ready to install.'),
-            if (updates.message != null && !(current && next == null)) Text(updates.message!),
+            if (updates.message != null && updates.status != UpdateStatus.failed && !(current && next == null)) Text(updates.message!),
             if (downloading) ...[
               LinearProgressIndicator(value: preparing ? null : total > 0 ? fraction : null),
               Text(preparing
@@ -119,10 +127,10 @@ class UpdateCard extends StatelessWidget {
                     busy: updates.busy,
                     onPressed: updates.busy
                         ? null
-                        : () => updates.install(
+                        : () => _runUpdate(context, () => updates.install(
                               confirmMobileData: (next) =>
                                   _confirmMobileData(context, next),
-                            ),
+                            )),
                   )
                 else
                   BusyButton(
@@ -131,7 +139,7 @@ class UpdateCard extends StatelessWidget {
                     busyLabel: 'Checking…',
                     icon: Icons.refresh,
                     busy: updates.status == UpdateStatus.checking,
-                    onPressed: appBuild == 0 ? null : updates.check,
+                    onPressed: appBuild == 0 ? null : () => _runUpdate(context, updates.check),
                   ),
               ],
             ),
