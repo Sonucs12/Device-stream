@@ -405,12 +405,29 @@ class EcosystemController extends ChangeNotifier {
     }
     _cancelReconnectWork();
     socket.listen((message) {
-      if (_socket != socket || _queued >= 12) return;
+      if (_socket != socket) return;
+      // Tiny control frames bypass the bounded image/data queue. Applying
+      // them before the next payload arrives also preserves resume ordering.
+      if (_handleSyncState(message)) return;
+      if (_queued >= 12) return;
       _queued++;
       final syncEpoch = _syncEpoch;
       _incoming = _incoming.then((_) => _receive(message, socket, syncEpoch)).whenComplete(() { _queued--; });
     }, onDone: () => _lost(socket), onError: (Object _) => _lost(socket), cancelOnError: true);
     _changed();
+  }
+
+  bool _handleSyncState(dynamic message) {
+    if (message is! String || message.length > 128) return false;
+    try {
+      final data = jsonDecode(message);
+      if (data is Map && data['kind'] == 'sync-state') {
+        final paused = data['paused'];
+        if (paused is bool) _setSyncPaused(paused);
+        return true;
+      }
+    } catch (_) {}
+    return false;
   }
 
   void _lost(WebSocket socket) {
@@ -863,11 +880,7 @@ class EcosystemController extends ChangeNotifier {
         http?.close(force: true);
         return;
       }
-      if (kind == 'sync-state') {
-        final paused = data['paused'];
-        if (paused is bool) _setSyncPaused(paused);
-        return;
-      }
+      if (kind == 'sync-state') return;
       if (syncPaused || syncEpoch != _syncEpoch) return;
       final id = data['id'];
       if (id is! String || !RegExp(r'^[A-Za-z0-9_-]{32}$').hasMatch(id) || _items.any((x) => x.id == id)) return;

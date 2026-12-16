@@ -64,12 +64,15 @@ void main() {
     final toggle = find.byKey(const ValueKey('ecosystem-sync-toggle'));
     final element = tester.element(toggle);
     final history = tester.widget(find.text('No screenshots yet'));
+    final clipboardPreference = controller.clipboardSyncSelected;
+    final screenshotPreference = controller.screenshotSyncSelected;
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(controller.syncPaused, isTrue);
     expect(controller.connected, isTrue);
     expect(controller.enabled, isTrue);
-    expect(controller.clipboardSyncSelected, isFalse);
+    expect(controller.clipboardSyncSelected, clipboardPreference);
+    expect(controller.screenshotSyncSelected, screenshotPreference);
     expect(find.text('Resume sync'), findsOneWidget);
     expect(find.text('Disconnect'), findsOneWidget);
     expect(tester.element(toggle), same(element));
