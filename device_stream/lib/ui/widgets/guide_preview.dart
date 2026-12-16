@@ -50,10 +50,16 @@ class GuidePreview extends StatelessWidget {
               const DialogHeading(icon: Icons.wifi_tethering, title: 'Share'),
               _action(context, Icons.folder_open, 'Select folder'),
               _action(context, Icons.file_present, 'Select files'),
+            ] else if (section == 'On the sender') ...[
+              const DialogHeading(icon: LucideIcons.send, title: 'Send files'),
+              _action(context, Icons.add, 'Add files'),
+              _action(context, LucideIcons.qrCode, 'Show sender QR'),
+              _action(context, LucideIcons.radar, 'Nearby'),
+              _action(context, LucideIcons.scanLine, 'Scan to send (Android)'),
             ] else if (section == 'On the receiver') ...[
               const DialogHeading(icon: LucideIcons.download, title: 'Receive files'),
-              _action(context, LucideIcons.qrCode, 'Show QR code'),
-              _action(context, LucideIcons.radar, 'Nearby'),
+              const Text('Ready to receive', textAlign: TextAlign.center),
+              _action(context, LucideIcons.qrCode, 'Show QR'),
               _action(context, LucideIcons.scanLine, 'Scan to receive (Android)'),
             ] else ...[
               const DialogHeading(icon: LucideIcons.shieldCheck, title: 'Allow this device?'),

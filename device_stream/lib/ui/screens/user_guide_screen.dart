@@ -72,23 +72,31 @@ const _topics = <_GuideTopic>[
       'Remote devices can read and download shared files, not edit or delete originals. Removing access does not delete existing copies.',
     ]),
   ]),
-  _GuideTopic(Icons.swap_vert, 'Send & receive files', 'Transfer selected files and review incoming files.', [
+  _GuideTopic(Icons.swap_vert, 'Send & receive files', 'Select, send and receive files with transfer controls.', [
     ('On the sender', [
-      '**Open Transfers > Send files**. Choose **Photos**, **Videos**, **Music** or **Any files** and select what to send.',
-      'If devices are already connected, **select the connected device** or **Send to a new device**. Keep sending active until the transfer finishes.',
+      '**Open Transfers > Send files** and tap the selection area to choose files. On Windows, drag files onto the card or the existing selected-files list.',
+      'Use **Add files** to include more files, or remove individual selections before sending. Multiple drops add to the same list; folders are skipped in Transfers.',
+      'Choose an already **connected device** without pairing again, or tap **Nearby** to find the receiving device. Keep both devices on a reachable network.',
+      'Use **Show sender QR** for an Android receiver to scan, or on Android use **Scan to send** to scan the receiving device’s QR code.',
     ]),
     ('On the receiver', [
-      '**Open Transfers > Receive files > Nearby** and select the sender. Compare verification codes and **Allow** the connection. Already connected? Tap the sender under **Connected devices**.',
-      'On Android, use **Scan to receive** with the sender QR. A laptop can use **Show QR code** for the sending phone to scan with **Scan to send**.',
+      'On the receiver, open **Transfers > Receive files**. **Ready to receive** means the device can be discovered. If it says Not discoverable, check the local network.',
+      'Use **Show QR** on Android or Windows for a sending phone to scan. On Android, **Scan to receive** scans the sender’s QR code.',
+      'For Nearby pairing, search from **Send files** on the sender. Compare both verification codes before approving. If already connected, tap the sender in the receiving card to review its files.',
       'Review the incoming files and size. **Select all** or choose individual files. Tap **Accept** to download or **Decline** to cancel. Use **Select from folders** for folders, or **Open in Watch** when offered.',
     ]),
+    ('Transfer progress', [
+      'Follow **Sending files** and **Receiving files** in Transfers. Each file shows its own progress; completed outgoing files appear in Recent sent files.',
+      'Use **Pause** or **Resume** when available on either side. If a connection is lost, restore it and use Resume to continue an interrupted transfer.',
+      '**Cancel transfer** stops an individual file without stopping other transfers. Cancelling a download removes its incomplete copy.',
+      '**Stop sending** stops active sending. The button disappears when there are no active sends.',
+    ]),
     ('Saved files', [
-      'Check progress in **Transfers**. Use **Pause**, **Resume** or the **Cancel transfer** icon for unfinished downloads; cancelling removes the partial file.',
       'Completed downloads appear in **Received files**. Android saves in Download/DeviceStream; Windows normally saves in Downloads/DeviceStream.',
       '**Tap a saved file** to open it. Use the **three-dot menu** for **Locate file**, **Share** (Android) or **Delete**. Delete removes the local copy after confirmation.',
     ]),
   ]),
-  _GuideTopic(Icons.devices_other, 'Ecosystem', 'Share copied text, links and screenshots.', [
+  _GuideTopic(Icons.devices_other, 'Ecosystem', 'Sync clipboard, links and screenshots between devices.', [
     ('Pair your devices', [
       '**Enable Ecosystem** on both devices on the same Wi-Fi or hotspot.',
       'Tap **Nearby**, select the other device and compare the **six-digit codes** before approving.',
@@ -96,8 +104,9 @@ const _topics = <_GuideTopic>[
     ]),
     ('Send text, links and images', [
       'Copy text or a link and tap **Send clipboard** in Copied text. HTTP(S) links appear in Shared links, where you can copy or open them.',
-      'Tap **Send image** in Screenshots to pick an image up to 8 MB. Preview or save received images; Windows supports copying the image itself.',
-      'Switch between **Sent** and **Received** to see each type of activity.',
+      'Tap **Send image** in Screenshots to pick an image up to 8 MB. Switch between **Sent** and **Received** to see each type of activity.',
+      'On Windows, click a screenshot to preview it or right-click to open its action menu. Use **Open in default app**, **Copy image** or **Save** when available.',
+      'On Android, tap or long-press a screenshot to open its action sheet. Choose **View**, **Open in gallery** or **Save** when available.',
     ]),
     ('Automatic sync and reconnect', [
       'Tap the settings icon next to Your devices. Enable **Auto-sync copied text**, **Auto-sync screenshots** or **Automatically reconnect** as needed.',
@@ -105,7 +114,8 @@ const _topics = <_GuideTopic>[
       'Android 10 and later restrict reading the clipboard while DeviceStream is in the background. Return to the app or use the Android Share menu to send text. Receiving into the clipboard is subject to device restrictions; image paste needs a compatible app.',
       'Android screenshot sync requires photo access and depends on the device keeping the app active. Windows sync detects images copied to the clipboard; it does not record your screen.',
       'Automatic copied text, screenshot sync and reconnection default to on when you enable Ecosystem. Android still requires photo access. Turn individual options off in settings whenever you prefer. Pair only with a trusted peer and avoid copying sensitive text.',
-      'Use **Clear history** to remove local activity and cached screenshots without deleting saved files. Use **Disconnect** or **Pause sync** when finished.',
+      'Use **Pause sync** to temporarily stop sending and syncing without disconnecting; choose **Resume sync** when ready. Use **Disconnect** to end the connection.',
+      'Use **Clear history** in Ecosystem settings to remove local activity and cached screenshots without deleting saved files.',
     ]),
   ]),
   _GuideTopic(Icons.wifi, 'Connection methods', 'Wi-Fi, hotspot, Bluetooth and VPN.', [
@@ -192,9 +202,11 @@ class UserGuideScreen extends StatelessWidget {
     appBar: AppBar(title: const Text('User guide')),
     body: PageBody(
       title: 'How to use DeviceStream',
+      spacing: PageBody.cardGap,
       children: [
         for (final topic in _topics)
           Card(
+            margin: EdgeInsets.zero,
             clipBehavior: Clip.antiAlias,
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -225,7 +237,7 @@ class _GuideTopicScreen extends StatelessWidget {
             icon: topic.icon,
             title: title,
             children: [
-              if (title == 'Start sharing' || title == 'On the receiver' || title == 'Secure connections')
+              if (title == 'Start sharing' || title == 'On the sender' || title == 'On the receiver' || title == 'Secure connections')
                 GuidePreview(section: title),
               for (var i = 0; i < paragraphs.length; i++)
                 Row(
