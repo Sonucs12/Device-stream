@@ -47,6 +47,21 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
     onSelectionChanged: (value) => setState(() => _sent[kind] = value.first),
   );
 
+  /// The Sent/Received switch, with an optional send button before it.
+  Widget _header(EcosystemKind kind, {Widget? action}) => Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: [if (action != null) action, _direction(kind)],
+      );
+
+  Widget _sendButton(String tooltip, IconData icon, VoidCallback onPressed) =>
+      IconButton.filledTonal(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        icon: Icon(icon, size: 20),
+        visualDensity: VisualDensity.compact,
+      );
+
   Future<void> _sendImage(BuildContext context) async {
     try {
       final picked = await FilePicker.pickFiles(type: FileType.image);
@@ -102,19 +117,15 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
     final entries = _entries(kind);
     final links = kind == EcosystemKind.link;
     return SectionCard(
-      title: '${links ? 'Shared links' : 'Copied text'} (${entries.length})',
+      title: links ? 'Shared links' : 'Copied text',
       icon: links ? Icons.link : Icons.content_paste,
-      trailing: _direction(kind),
+      trailing: _header(
+        kind,
+        action: !links && controller.connected
+            ? _sendButton('Send clipboard', Icons.content_paste_go, () => _paste(context))
+            : null,
+      ),
       children: [
-        if (!links && controller.connected)
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: TextButton.icon(
-              onPressed: () => _paste(context),
-              icon: const Icon(Icons.content_paste),
-              label: const Text('Send clipboard'),
-            ),
-          ),
         if (entries.isEmpty) MutedText(links ? 'No shared links' : 'No copied text'),
         for (final item in entries)
           ListTile(
@@ -139,19 +150,16 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
     final entries = _entries(EcosystemKind.screenshot);
     final error = controller.screenshotStatus;
     return SectionCard(
-      title: 'Screenshots (${entries.length})',
+      title: 'Screenshots',
       icon: Icons.image_outlined,
-      trailing: _direction(EcosystemKind.screenshot),
+      trailing: _header(
+        EcosystemKind.screenshot,
+        action: controller.connected
+            ? _sendButton('Send image', Icons.add_photo_alternate_outlined,
+                () => _sendImage(context))
+            : null,
+      ),
       children: [
-        if (controller.connected)
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: TextButton.icon(
-              onPressed: () => _sendImage(context),
-              icon: const Icon(Icons.add_photo_alternate_outlined),
-              label: const Text('Send image'),
-            ),
-          ),
         if (error != null)
           Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         if (entries.isEmpty)
