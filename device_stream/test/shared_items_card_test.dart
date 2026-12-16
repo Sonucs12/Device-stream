@@ -28,7 +28,7 @@ void main() {
   });
 
   for (final brightness in Brightness.values) {
-    testWidgets('shared item card uses muted label and bold names in $brightness', (tester) async {
+    testWidgets('shared item card uses muted label and regular list filenames in $brightness', (tester) async {
       await tester.pumpWidget(MaterialApp(theme: appTheme(brightness),
         home: const Scaffold(body: SharedItemsCard(label: 'Default share', items: [
           SharedItem('Movies', isDirectory: true),
@@ -36,8 +36,13 @@ void main() {
         ]))));
       final label = tester.widget<Text>(find.text('Default share'));
       final name = tester.widget<Text>(find.text('Movies'));
+      final pdf = tester.widget<Text>(find.text('Notes.pdf'));
       expect(label.style?.color, appTheme(brightness).colorScheme.onSurfaceVariant);
-      expect(name.style?.fontWeight, FontWeight.w700);
+      final listStyle = appTheme(brightness).textTheme.bodyLarge;
+      expect(name.style?.fontWeight, listStyle?.fontWeight);
+      expect(pdf.style?.fontWeight, listStyle?.fontWeight);
+      expect(pdf.style?.fontSize, listStyle?.fontSize);
+      expect(pdf.style?.letterSpacing, listStyle?.letterSpacing);
       expect(name.style?.color, appTheme(brightness).colorScheme.onSurface);
       expect(find.byIcon(LucideIcons.folder), findsOneWidget);
       expect(find.byIcon(Icons.picture_as_pdf), findsOneWidget);

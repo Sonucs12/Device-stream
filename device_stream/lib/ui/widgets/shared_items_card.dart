@@ -43,8 +43,7 @@ class SharedItemsCard extends StatelessWidget {
                 Icon(item.isDirectory ? LucideIcons.folder : fileIcon(item.name),
                   size: 22, color: item.isDirectory ? folderColor : colors.primary),
                 Expanded(child: FileNameText(item.name,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+                  style: theme.textTheme.bodyLarge?.copyWith(
                     color: colors.onSurface,
                   ))),
               ],
