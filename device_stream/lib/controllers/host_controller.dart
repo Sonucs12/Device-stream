@@ -57,6 +57,7 @@ class HostController extends ChangeNotifier {
   /// Separate from [notifyListeners] so these do not rebuild other screens.
   final pairRequest = ValueNotifier<PairRequest?>(null);
   final devices = ValueNotifier<List<ClientSession>>(const []);
+  final sendReceipt = ValueNotifier<SendReceipt?>(null);
 
   String? folder;
   List<String> _sharedItems = const [];
@@ -214,6 +215,7 @@ class HostController extends ChangeNotifier {
         approve: _approve,
         cancelApproval: () => pairRequest.value?.reply(false),
         onDevicesChanged: _onDevicesChanged,
+        onSendReceipt: _onSendReceipt,
         port: options.port,
         allowVpn: options.allowVpn,
         maxDevices: () => settings.value.maxDevices,
@@ -379,6 +381,12 @@ class HostController extends ChangeNotifier {
     if (!_disposed) devices.value = const [];
   }
 
+  void _onSendReceipt(SendReceipt receipt) {
+    if (_disposed) return;
+    sendReceipt.value = receipt;
+    onEvent?.call(receipt.message);
+  }
+
   void _onDevicesChanged() {
     if (_disposed) return;
     devices.value = _server?.registry.sessions ?? const [];
@@ -429,6 +437,7 @@ class HostController extends ChangeNotifier {
     _server?.stop();
     pairRequest.dispose();
     devices.dispose();
+    sendReceipt.dispose();
     super.dispose();
   }
 }

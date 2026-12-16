@@ -38,11 +38,11 @@ class TransfersScreen extends StatelessWidget {
         title: 'Transfers',
         children: [
           if (host.devices.value.any((device) => !device.revoked &&
-              (device.outgoing.any((t) => t.directTransfer) || device.recentOutgoing.any((t) => t.directTransfer))) ||
+              device.outgoing.any((t) => t.directTransfer)) ||
               transfers.itemsFor(direct: true).isNotEmpty)
             PageCardGroup(key: const ValueKey('transfer-activity'), children: [
               if (host.devices.value.any((device) => !device.revoked &&
-                  (device.outgoing.any((t) => t.directTransfer) || device.recentOutgoing.any((t) => t.directTransfer))))
+                  device.outgoing.any((t) => t.directTransfer)))
                 OutgoingTransfers(host: host, activeTab: activeTab),
               if (transfers.itemsFor(direct: true).isNotEmpty) IncomingTransfers(transfers: transfers, direct: true),
             ]),

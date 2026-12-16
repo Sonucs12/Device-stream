@@ -11,6 +11,7 @@ import 'package:device_stream/core/safe_name.dart';
 import 'package:device_stream/core/tls_identity.dart';
 import 'package:device_stream/host/byte_range.dart';
 import 'package:device_stream/host/host_server.dart';
+import 'package:device_stream/host/session_registry.dart';
 import 'package:device_stream/host/offer_receiver.dart';
 import 'package:device_stream/models/nearby_device.dart';
 import 'package:device_stream/models/device_kind.dart';
@@ -24,6 +25,7 @@ void main() {
   late HostServer server;
   late RemoteClient client;
   late TlsIdentity identity;
+  final receipts = <SendReceipt>[];
 
   setUpAll(() => identity = TlsIdentity.generate());
 
@@ -32,7 +34,8 @@ void main() {
     shared = await Directory(p.join(temp.path, 'shared')).create();
     await File(p.join(shared.path, 'a.mp4')).writeAsString('0123456789');
     await File(p.join(temp.path, 'secret.txt')).writeAsString('private');
-    server = await HostServer.start(shared.path, identity: identity);
+    receipts.clear();
+    server = await HostServer.start(shared.path, identity: identity, onSendReceipt: receipts.add);
     client = await RemoteClient.join(
       PairingInfo(
         hosts: const ['127.0.0.1'],
@@ -305,16 +308,21 @@ void main() {
     expect(await client.listTransferFiles(), isEmpty);
     expect(session.token, token);
     expect(await status(client.secureDownloadUri(entries.firstWhere((e) => e.name == 'skipped.pdf').path, offer: true), client.headers), 404);
+    expect(receipts, isEmpty);
     for (final entry in selected) {
       final download = FileDownload(uri: client.secureDownloadUri(entry.path, offer: true),
         headers: client.headers, entry: entry, directory: temp, newClient: client.newClient);
       final headers = {...client.headers, 'x-devicestream-transfer-id': download.transferId};
       expect(await status(download.uri, {...headers, HttpHeaders.rangeHeader: 'bytes=0-1'}), 206);
       expect(await status(download.uri, {...headers, HttpHeaders.rangeHeader: 'bytes=2-'}), 206);
+      expect(receipts, isEmpty);
       expect(await download.control('complete'), 'sent');
       expect(await status(download.uri, headers), 404);
     }
     expect(session.acceptedSends, isEmpty);
+    expect(receipts.single.paths, {first.path, second.path});
+    expect(receipts.single.allOffered, isFalse);
+    expect(receipts.single.message, '2 files sent successfully.');
     await server.offerFiles(session, [first.path], 'new request');
     await client.ping();
     expect(client.transferOffer, isNot(revision));

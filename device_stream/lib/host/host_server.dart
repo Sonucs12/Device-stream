@@ -66,6 +66,7 @@ class HostServer {
     Approve? approve,
     void Function()? cancelApproval,
     void Function()? onDevicesChanged,
+    void Function(SendReceipt)? onSendReceipt,
     int port = 0,
     bool allowVpn = false,
     int Function()? maxDevices,
@@ -86,7 +87,7 @@ class HostServer {
     return HostServer._(
       server,
       forTransfer ? await PathGuard.files(const []) : guard,
-      SessionRegistry(onDevicesChanged ?? () {}, limit: maxDevices),
+      SessionRegistry(onDevicesChanged ?? () {}, limit: maxDevices, onSendReceipt: onSendReceipt),
       approve,
       allowVpn,
       rejectSelfConnections,
@@ -142,7 +143,7 @@ class HostServer {
         }
       }
       session.clearPendingOffer();
-      if (cancelAccepted) session.acceptedSends.clear();
+      if (cancelAccepted) registry.discardAcceptedSends(session);
     }
     registry.onChanged();
   }
@@ -447,8 +448,11 @@ class HostServer {
       response.statusCode = HttpStatus.forbidden;
       return;
     }
+    final batch = AcceptedSendBatch(selected.length, guard.selectedPaths.length);
+    final prefix = '@transfer-$revision/';
     for (final path in selected) {
-      session.acceptedSends[path] = AcceptedSendFile(guard, revision);
+      session.acceptedSends[path] = AcceptedSendFile(guard, revision,
+        batch: batch, localPath: guard.selectedPaths[path.substring(prefix.length)]);
     }
     session.clearPendingOffer();
     registry.onChanged();

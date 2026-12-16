@@ -29,6 +29,7 @@ import 'section_card.dart';
 import 'share_drop_zone.dart';
 import 'transfer_actions.dart';
 import 'transfer_device_list.dart';
+import 'send_success_card.dart';
 
 /// Select files locally before choosing a receiver. Selection never replaces
 /// the current share merely because a file was picked or removed.
@@ -48,9 +49,49 @@ class _SendFilesCardState extends State<SendFilesCard> {
   bool _picking = false;
   bool _dragging = false;
   Future<void> _pendingAdds = Future<void>.value();
+  int? _sentCount;
+  int _successRevision = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    host.sendReceipt.addListener(_sent);
+  }
+
+  @override
+  void didUpdateWidget(covariant SendFilesCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.host != host) {
+      oldWidget.host.sendReceipt.removeListener(_sent);
+      host.sendReceipt.addListener(_sent);
+    }
+  }
+
+  @override
+  void dispose() {
+    host.sendReceipt.removeListener(_sent);
+    super.dispose();
+  }
+
+  void _sent() {
+    final receipt = host.sendReceipt.value;
+    if (!mounted || receipt == null || !_selected.any(receipt.paths.contains)) return;
+    setState(() {
+      _selected.removeAll(receipt.paths);
+      if (_selected.isEmpty) {
+        _sentCount = receipt.count;
+        _successRevision++;
+      }
+    });
+    _publicSelection = const [];
+    // Close stale invitations, not paired connections or other accepted sends.
+    scheduleMicrotask(() {
+      if (mounted && !host.hasActiveSends) host.withdrawSendRequests();
+    });
+  }
 
   Future<void> _pick() async {
-    if (_picking || host.busy) return;
+    if (_picking || host.busy || host.hasActiveSends) return;
     setState(() => _picking = true);
     try {
       await _add(await pickFilesToSend(FileType.any));
@@ -77,7 +118,7 @@ class _SendFilesCardState extends State<SendFilesCard> {
         files.add(p.normalize(path));
       }
     }
-    if (!mounted) return;
+    if (!mounted || host.hasActiveSends) return;
     if (files.length != paths.length) showMessage(context, 'Only files can be sent. Folders were skipped.');
     final before = _selected.length;
     setState(() {
@@ -85,6 +126,7 @@ class _SendFilesCardState extends State<SendFilesCard> {
         if (Platform.isWindows && _selected.any((old) => old.toLowerCase() == file.toLowerCase())) continue;
         _selected.add(file);
       }
+      if (_selected.length != before) _sentCount = null;
     });
     if (_selected.length != before) _withdrawDraftOffers();
   }
@@ -239,7 +281,10 @@ class _SendFilesCardState extends State<SendFilesCard> {
 
   Widget _selection(bool enabled) {
     final desktop = Platform.isWindows;
-    final child = _selected.isEmpty ? ShareDropZone(
+    final child = _selected.isEmpty && _sentCount != null && !_dragging
+      ? SendSuccessCard(key: ValueKey(_successRevision), count: _sentCount!,
+          onMore: enabled ? _pick : null)
+      : _selected.isEmpty ? ShareDropZone(
       enabled: enabled, onFiles: _pick,
       externalDrop: desktop, externalDragging: _dragging && enabled,
     ) : SelectedSendFiles(
@@ -276,7 +321,7 @@ class _SendFilesCardState extends State<SendFilesCard> {
         title: 'Send files',
         children: [
           _selection(enabled),
-          if (_selected.isNotEmpty) ...[
+          if (_selected.isNotEmpty || _sentCount != null) ...[
             if (connected.isNotEmpty)
               TransferDeviceList(
                 children: [
@@ -285,11 +330,11 @@ class _SendFilesCardState extends State<SendFilesCard> {
                       key: ValueKey(device.token),
                       name: device.name,
                       status: !host.canDownload(device) ? 'Downloads disabled' : device.transferItems.isNotEmpty ? 'Files available' : 'Connected',
-                      onTap: enabled && host.canDownload(device) ? () => _sendTo(device) : null,
+                      onTap: enabled && _selected.isNotEmpty && host.canDownload(device) ? () => _sendTo(device) : null,
                     ),
                 ],
               ),
-            TransferActionGrid(
+            if (_selected.isNotEmpty) TransferActionGrid(
               minColumnWidth: Platform.isAndroid ? 116 : 176,
               centerIncompleteRow: Platform.isAndroid,
               children: [

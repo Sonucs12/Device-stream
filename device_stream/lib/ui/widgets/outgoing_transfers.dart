@@ -60,7 +60,9 @@ class _OutgoingTransfersState extends State<OutgoingTransfers> {
             for (final transfer in device.outgoing)
               if (transfer.directTransfer == widget.direct) (device, transfer),
       ];
-      final recent = [
+      // Direct sends are acknowledged by the success card; keep history
+      // only for normal Share downloads. The protocol retains bounded receipts.
+      final recent = widget.direct ? <(ClientSession, OutgoingTransfer)>[] : [
         for (final device in devices)
           if (!device.revoked)
             for (final transfer in device.recentOutgoing)

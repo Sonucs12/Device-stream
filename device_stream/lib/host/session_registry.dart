@@ -34,10 +34,32 @@ class OutgoingTransfer {
 /// A consumed offer grants only selected files, to the same authenticated
 /// session. Bind each accepted file to its first download ID for resume.
 class AcceptedSendFile {
-  AcceptedSendFile(this.guard, this.revision);
+  AcceptedSendFile(this.guard, this.revision, {this.batch, this.localPath});
+  final AcceptedSendBatch? batch;
+  final String? localPath;
   final PathGuard guard;
   final String revision;
   String? transferId;
+}
+
+/// Only receiver-confirmed saves enter this receipt; no progress or history
+/// scan is needed to decide when an accepted batch is finished.
+class SendReceipt {
+  SendReceipt(Iterable<String> paths, {required this.allOffered})
+      : paths = Set.unmodifiable(paths);
+  final Set<String> paths;
+  final bool allOffered;
+  int get count => paths.length;
+  String get message => count == 1
+      ? '1 file sent successfully.'
+      : '${allOffered ? 'All ' : ''}$count files sent successfully.';
+}
+
+class AcceptedSendBatch {
+  AcceptedSendBatch(this.remaining, this.offeredCount);
+  int remaining;
+  final int offeredCount;
+  final sent = <String>{};
 }
 
 /// One device that was given access.
@@ -89,13 +111,14 @@ class ClientSession {
 
 /// The devices allowed to read the current share.
 class SessionRegistry {
-  SessionRegistry(this.onChanged, {int Function()? limit})
+  SessionRegistry(this.onChanged, {int Function()? limit, this.onSendReceipt})
       : _limit = limit ?? (() => AppSettings.maxLimit);
 
   /// Devices that disconnected are remembered up to this many.
   static const _remembered = 40;
 
   final void Function() onChanged;
+  final void Function(SendReceipt)? onSendReceipt;
 
   /// How many devices may be connected at once. Read on every use, so a new
   /// setting applies without restarting.
@@ -194,7 +217,7 @@ class SessionRegistry {
   void revoke(ClientSession session) {
     session.revoked = true;
     session.clearPendingOffer();
-    session.acceptedSends.clear();
+    discardAcceptedSends(session);
     _sessions.remove(session);
     inviteCode = randomToken();
     onChanged();
@@ -232,13 +255,31 @@ class SessionRegistry {
     transfer.sentFully = sentFully && !transfer.cancelled;
     final path = transfer.acceptedPath;
     if (path != null && session.acceptedSends[path]?.transferId == transfer.id) {
-      session.acceptedSends.remove(path);
+      _finishAccepted(session, path, sent: transfer.sentFully);
     }
     if (!session.revoked && _sessions.contains(session)) {
       session.recentOutgoing.insert(0, transfer);
       if (session.recentOutgoing.length > 20) session.recentOutgoing.removeLast();
     }
     onChanged();
+  }
+
+  void _finishAccepted(ClientSession session, String path, {required bool sent}) {
+    final grant = session.acceptedSends.remove(path);
+    final batch = grant?.batch;
+    if (batch == null) return;
+    final local = grant?.localPath;
+    if (sent && local != null) batch.sent.add(local);
+    batch.remaining--;
+    if (batch.remaining == 0 && batch.sent.isNotEmpty) {
+      onSendReceipt?.call(SendReceipt(batch.sent, allOffered: batch.sent.length == batch.offeredCount));
+    }
+  }
+
+  void discardAcceptedSends(ClientSession session) {
+    for (final path in session.acceptedSends.keys.toList()) {
+      _finishAccepted(session, path, sent: false);
+    }
   }
 
   /// Cancel just one active response, without revoking the device or its share.

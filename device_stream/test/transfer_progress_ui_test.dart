@@ -40,6 +40,8 @@ void main() {
       sourceKey: 'offer|rev|direct|100'));
     session.outgoing.add(OutgoingTransfer(name: 'Shared.mp4', total: 100, sent: 50,
       sourceKey: 'share|rev|shared|100'));
+    session.recentOutgoing.add(OutgoingTransfer(name: 'Direct done.pdf', total: 100, sent: 100,
+      sourceKey: 'offer|rev|done|100')..finished = true..sentFully = true);
     session.recentOutgoing.add(OutgoingTransfer(name: 'Shared done.mp4', total: 100, sent: 100,
       sourceKey: 'share|rev|done|100')..finished = true..sentFully = true);
     host.devices.value = [session];
@@ -48,6 +50,7 @@ void main() {
       expect(find.text('Direct.pdf'), direct ? findsOneWidget : findsNothing);
       expect(find.text('Shared.mp4'), direct ? findsNothing : findsOneWidget);
       expect(find.text('Shared done.mp4'), direct ? findsNothing : findsOneWidget);
+      expect(find.text('Direct done.pdf'), findsNothing);
     }
     await tester.pumpWidget(const SizedBox.shrink());
     host.dispose();
@@ -86,8 +89,9 @@ void main() {
     session.recentOutgoing.add(transfer);
     host.devices.value = [session];
     await tester.pump();
-    final tick = tester.widget<Icon>(find.byIcon(Icons.check_circle));
-    expect(tick.color, Colors.green);
+    expect(find.byIcon(Icons.check_circle), findsNothing);
+    expect(find.text('Notes.pdf'), findsNothing);
+    expect(find.text('Recent sent files'), findsNothing);
     expect(find.byTooltip('Pause'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     visible.dispose();
