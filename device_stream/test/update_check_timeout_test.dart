@@ -6,7 +6,7 @@ import 'package:device_stream/services/update_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('check times out at one minute and late results do not change the UI', (tester) async {
+  testWidgets('check times out at five minutes and late results do not change the UI', (tester) async {
     final settings = SettingsController();
     final pending = Completer<UpdateInfo?>();
     var calls = 0;
@@ -17,7 +17,7 @@ void main() {
       });
     final first = controller.check();
     expect(controller.status, UpdateStatus.checking);
-    await tester.pump(const Duration(seconds: 59));
+    await tester.pump(const Duration(minutes: 4, seconds: 59));
     expect(controller.busy, isTrue);
     await tester.pump(const Duration(seconds: 1));
     await first;
@@ -26,7 +26,7 @@ void main() {
     expect(controller.message, contains('timed out'));
     final retry = controller.check();
     expect(calls, 1);
-    await tester.pump(const Duration(seconds: 60));
+    await tester.pump(const Duration(minutes: 5));
     await retry;
     pending.complete(null);
     await tester.pump();
@@ -41,7 +41,7 @@ void main() {
     final controller = UpdateController(settings, isAndroid: true,
       updateLookup: () => pending.future);
     final check = controller.check(quiet: true);
-    await tester.pump(const Duration(minutes: 1));
+    await tester.pump(const Duration(minutes: 5));
     await check;
     expect(controller.status, UpdateStatus.idle);
     expect(controller.busy, isFalse);

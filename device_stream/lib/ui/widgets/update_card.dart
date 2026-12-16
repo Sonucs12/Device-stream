@@ -111,7 +111,7 @@ class UpdateCard extends StatelessWidget {
                   ? '${formatBytes(received)} of ${formatBytes(total)} · Preparing update…'
                   : received == 0
                       ? 'Starting download…'
-                      : '${formatProgress(received, total)} · ${(fraction * 100).floor()}%'),
+                      : '${formatBytes(received)} of ${formatBytes(total)} · ${(fraction * 100).floor()}%'),
             ],
             ActionButtons(
               children: [
