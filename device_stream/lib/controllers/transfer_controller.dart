@@ -57,9 +57,15 @@ class Transfer extends ChangeNotifier {
       if (cancelling || _pauseSync != null || status == TransferStatus.done || _controlTimer == null) return;
       if (state == 'cancelled') {
         await onRemoteCancel?.call();
-      } else if (state == 'paused' && status == TransferStatus.running) {
-        _pauseRequested = true;
-        _download.cancel();
+      } else if (state == 'paused') {
+        if (status == TransferStatus.running) {
+          _pauseRequested = true;
+          _download.cancel();
+        } else if (status == TransferStatus.failed) {
+          status = TransferStatus.paused;
+          message = 'Paused';
+          notifyListeners();
+        }
       } else if (state == 'ready' && _running == null && status != TransferStatus.running) {
         unawaited(start());
       }
@@ -131,9 +137,14 @@ class Transfer extends ChangeNotifier {
           : TransferStatus.failed;
       message = e.message;
     } catch (_) {
-      // Closing the connection on pause also ends up here.
-      status = _pauseRequested ? TransferStatus.paused : TransferStatus.failed;
-      message = _pauseRequested ? 'Paused' : 'Connection lost.';
+      // Closing the stream on either device can look like a network error.
+      String? remoteState;
+      if (!_pauseRequested && !cancelling) {
+        try { remoteState = await _download.control(); } catch (_) {}
+      }
+      final paused = _pauseRequested || remoteState == 'paused';
+      status = paused ? TransferStatus.paused : TransferStatus.failed;
+      message = remoteState == 'cancelled' ? 'Cancelled by sender' : paused ? 'Paused' : 'Connection lost.';
     }
     _pauseRequested = false;
     await AndroidBridge.cancelNotification(_id);
@@ -429,6 +440,15 @@ class TransferController extends ChangeNotifier {
     if (downloading == _wasDownloading) return;
     _wasDownloading = downloading;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    for (final transfer in _items) {
+      transfer.stopMonitoring();
+      transfer.removeListener(_onStatus);
+    }
+    super.dispose();
   }
 
   Future<void> _finished(Transfer transfer, String path) async {

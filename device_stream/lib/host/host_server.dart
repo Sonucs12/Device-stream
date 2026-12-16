@@ -503,7 +503,7 @@ class HostServer {
 }
 ).hasMatch(id);
     final sourceKey = '${offer ? 'offer' : 'share'}|$revision|$path|$length';
-    final existing = tracked ? registry.findOutgoing(session, id) : null;
+    final existing = tracked && id != null ? registry.findOutgoing(session, id) : null;
     if (existing != null && (existing.sourceKey != sourceKey || existing.cancelled || existing.finished || existing.paused)) {
       response.statusCode = HttpStatus.conflict;
       response.headers.set('x-devicestream-transfer-state', existing.state);

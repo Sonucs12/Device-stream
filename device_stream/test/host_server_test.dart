@@ -191,8 +191,9 @@ void main() {
         for (final session in activityHost.registry.sessions) {
           if (session.outgoing.isEmpty) continue;
           cancelNext = false;
-          activityHost.registry.cancelOutgoing(session, session.outgoing.first);
-          cancelled = session.outgoing.first.cancelled;
+          final transfer = session.outgoing.first;
+          activityHost.registry.cancelOutgoing(session, transfer);
+          cancelled = transfer.cancelled;
         }
       },
     );
@@ -215,6 +216,37 @@ void main() {
     expect(session.recentOutgoing.single.sentFully, isFalse);
     expect(await status(viewer.secureFileUri('a.mp4'), viewer.previewHeaders), 200);
     expect(await status(viewer.secureDownloadUri('a.mp4'), viewer.headers), 200);
+  });
+
+  test('range requests reuse one outgoing session and controls sync over HTTPS', () async {
+    final entry = (await client.list('')).single;
+    final download = FileDownload(
+      uri: client.secureDownloadUri(entry.path), headers: client.headers,
+      entry: entry, directory: Directory(p.join(temp.path, 'resume')),
+      newClient: client.newClient,
+    );
+    final transferHeaders = {
+      ...client.headers,
+      'x-devicestream-transfer-id': download.transferId,
+      HttpHeaders.rangeHeader: 'bytes=0-3',
+    };
+    expect(await status(download.uri, transferHeaders), HttpStatus.partialContent);
+    final session = server.registry.sessions.single;
+    final transfer = session.outgoing.single;
+    expect(transfer.sent, 4);
+    expect(session.recentOutgoing, isEmpty);
+    expect(await download.control('pause'), 'paused');
+    expect(await status(download.uri, transferHeaders), HttpStatus.conflict);
+    server.registry.resumeOutgoing(session, transfer);
+    expect(await download.control(), 'ready');
+    expect(await status(download.uri, {...transferHeaders, HttpHeaders.rangeHeader: 'bytes=4-9'}), HttpStatus.partialContent);
+    expect(session.outgoing.single, same(transfer));
+    expect(transfer.sent, 10);
+    expect(session.recentOutgoing, isEmpty);
+    expect(await download.control('complete'), 'sent');
+    expect(session.outgoing, isEmpty);
+    expect(session.recentOutgoing.single, same(transfer));
+    expect(transfer.sentFully, isTrue);
   });
 
   test('targeted send preserves the watch list and is private to the chosen device', () async {

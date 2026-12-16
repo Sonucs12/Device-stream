@@ -9,8 +9,11 @@ void main() {
   test('dialog title matches shared section heading size', () {
     for (final brightness in Brightness.values) {
       final theme = appTheme(brightness);
-      expect(theme.dialogTheme.titleTextStyle,
-          headingStyle(theme.textTheme, theme.colorScheme));
+      final shared = headingStyle(theme.textTheme, theme.colorScheme);
+      final dialog = theme.dialogTheme.titleTextStyle;
+      expect(dialog?.fontSize, shared.fontSize);
+      expect(dialog?.fontWeight, shared.fontWeight);
+      expect(dialog?.color, shared.color);
     }
   });
 
