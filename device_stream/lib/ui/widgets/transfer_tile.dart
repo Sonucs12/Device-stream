@@ -11,7 +11,8 @@ class TransferTile extends StatelessWidget {
   final VoidCallback? onCancel;
 
   static String _progressText(Transfer transfer) {
-    return formatProgress(transfer.received, transfer.entry.size);
+    return '${formatProgress(transfer.received, transfer.entry.size)}'
+        ' · ${(transfer.progress * 100).floor()}%';
   }
 
   @override
@@ -31,8 +32,6 @@ class TransferTile extends StatelessWidget {
             children: [
               if (status != TransferStatus.done)
                 LinearProgressIndicator(value: transfer.progress),
-              if (status == TransferStatus.running)
-                Text('${(transfer.progress * 100).floor()}%'),
               Text(
                 transfer.cancelling ? 'Cancelling…' : switch (status) {
                   TransferStatus.running => _progressText(transfer),

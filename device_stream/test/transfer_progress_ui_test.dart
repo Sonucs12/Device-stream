@@ -23,8 +23,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: TransferTile(
       transfer: transfer, onCancel: () {},
     ))));
-    expect(find.text('50%'), findsOneWidget);
-    expect(find.textContaining('512 B of'), findsOneWidget);
+    expect(find.text('512 B of 1.0 KB · 50%'), findsOneWidget);
+    expect(find.text('50%'), findsNothing);
     expect(find.byTooltip('Pause'), findsNothing);
     expect(find.byTooltip('Cancel transfer'), findsNothing);
     expect(find.byIcon(Icons.delete_outline), findsNothing);

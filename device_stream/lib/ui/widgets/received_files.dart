@@ -10,7 +10,6 @@ import '../../controllers/transfer_controller.dart';
 import '../../core/media_types.dart';
 import '../../services/image_clipboard.dart';
 import '../../services/download_library.dart';
-import 'busy_button.dart';
 import 'dialogs.dart';
 import 'muted_text.dart';
 import 'messages.dart';
@@ -103,13 +102,6 @@ class _ReceivedFilesState extends State<ReceivedFiles> {
           return SectionCard(
             icon: LucideIcons.folderOpen,
             title: 'Received files (${saved.length})',
-            compactTrailing: true,
-            trailing: BusyIconButton(
-              onPressed: transfers.refresh,
-              icon: LucideIcons.refreshCw,
-              size: 23,
-              tooltip: 'Refresh',
-            ),
             children: [
               if (saved.isEmpty) const _NoFiles(),
               for (final file in _showAll ? saved : saved.take(_preview))
