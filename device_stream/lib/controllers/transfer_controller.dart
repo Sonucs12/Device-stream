@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -33,6 +34,41 @@ class Transfer extends ChangeNotifier {
   /// Called with the saved path when the file is complete.
   void Function(String path)? onDone;
   VoidCallback? onFailed;
+  Future<void> Function()? onRemoteCancel;
+  Timer? _controlTimer;
+  bool _checkingControl = false;
+  Future<void>? _pauseSync;
+  bool _started = false;
+
+  void stopMonitoring() {
+    _controlTimer?.cancel();
+    _controlTimer = null;
+  }
+
+  void _monitor() {
+    _controlTimer ??= Timer.periodic(const Duration(seconds: 1), (_) => unawaited(_checkControl()));
+  }
+
+  Future<void> _checkControl() async {
+    if (_checkingControl || cancelling || _pauseSync != null || status == TransferStatus.done) return;
+    _checkingControl = true;
+    try {
+      final state = await _download.control();
+      if (cancelling || _pauseSync != null || status == TransferStatus.done || _controlTimer == null) return;
+      if (state == 'cancelled') {
+        await onRemoteCancel?.call();
+      } else if (state == 'paused' && status == TransferStatus.running) {
+        _pauseRequested = true;
+        _download.cancel();
+      } else if (state == 'ready' && _running == null && status != TransferStatus.running) {
+        unawaited(start());
+      }
+    } catch (_) {
+      // Losing the control connection is not itself a pause or cancellation.
+    } finally {
+      _checkingControl = false;
+    }
+  }
 
   final _sinceUpdate = Stopwatch()..start();
   final _sinceNotice = Stopwatch()..start();
@@ -58,6 +94,7 @@ class Transfer extends ChangeNotifier {
     if (_running != null || cancelling || status == TransferStatus.done) {
       return Future.value();
     }
+    _monitor();
     final run = _start();
     _running = run;
     return run.whenComplete(() => _running = null);
@@ -73,12 +110,20 @@ class Transfer extends ChangeNotifier {
 
     String? saved;
     try {
+      await _pauseSync;
+      if (_started && !_pauseRequested && !cancelling) {
+        final state = await _download.control('resume');
+        if (state == 'cancelled') throw const RemoteException('Cancelled by sender');
+      }
+      _started = true;
       final reason = await _blocked();
       if (cancelling || _pauseRequested) throw const RemoteException('Paused');
       if (reason != null) throw RemoteException(reason);
       _notice();
       saved = await _download.run(_onProgress);
       status = TransferStatus.done;
+      stopMonitoring();
+      try { await _download.control('complete'); } catch (_) { /* The local file is already saved. */ }
       message = saved;
     } on RemoteException catch (e) {
       status = e.message == 'Paused'
@@ -93,7 +138,10 @@ class Transfer extends ChangeNotifier {
     _pauseRequested = false;
     await AndroidBridge.cancelNotification(_id);
     notifyListeners();
-    if (saved != null) {
+    if (message == 'Cancelled by sender' && !cancelling) {
+      // Run after this attempt unwinds so discard can wait for its file handle.
+      unawaited(Future<void>(() async { await onRemoteCancel?.call(); }));
+    } else if (saved != null) {
       await AndroidBridge.notify(_id, 'Download complete', entry.name);
       onDone?.call(saved);
     } else if (status == TransferStatus.failed && !cancelling) {
@@ -112,11 +160,14 @@ class Transfer extends ChangeNotifier {
     try {
       await _running;
       if (status == TransferStatus.done) return false;
+      await _pauseSync;
+      await _download.control('cancel');
       await _download.discardPartial();
+      stopMonitoring();
       await AndroidBridge.cancelNotification(_id);
       return true;
     } catch (_) {
-      message = 'Could not remove the incomplete download. Try again.';
+      message = 'Could not synchronize cancellation. Reconnect and try again.';
       return false;
     } finally {
       cancelling = false;
@@ -130,6 +181,13 @@ class Transfer extends ChangeNotifier {
     if (status != TransferStatus.running || cancelling) return;
     _pauseRequested = true;
     _download.cancel();
+    final sync = _syncPause();
+    _pauseSync = sync;
+    unawaited(sync.whenComplete(() => _pauseSync = null));
+  }
+
+  Future<void> _syncPause() async {
+    try { await _download.control('pause'); } catch (_) { /* Keep the partial file for retry. */ }
   }
 
   void _onProgress(int bytes) {
@@ -317,7 +375,12 @@ class TransferController extends ChangeNotifier {
     if (busy) return null;
     // A stopped attempt may hold an old token, so it is replaced. The new one
     // continues from the same partial file.
-    _items.removeWhere((t) => t.key == key);
+    final previous = _items.where((t) => t.key == key).firstOrNull;
+    if (previous != null) {
+      previous.stopMonitoring();
+      previous.removeListener(_onStatus);
+      _items.remove(previous);
+    }
 
     final transfer = Transfer(
       FileDownload(
@@ -326,12 +389,19 @@ class TransferController extends ChangeNotifier {
         entry: entry,
         directory: directory,
         newClient: client.newClient,
+        transferId: previous != null && previous.entry.size == entry.size && previous.entry.modified == entry.modified
+            ? previous._download.transferId : null,
       ),
       _nextId++,
       () => _blocked(client),
     )
       ..openWhenDone = open
       ..key = _keyOf(client, entry.path);
+    if (previous != null && previous.entry.size == entry.size && previous.entry.modified == entry.modified) {
+      transfer.received = previous.received;
+      transfer._started = true;
+    }
+    transfer.onRemoteCancel = () => cancel(transfer);
     transfer.addListener(_onStatus);
     transfer.onDone = (path) => _finished(transfer, path);
     transfer.onFailed = () => onEvent?.call(

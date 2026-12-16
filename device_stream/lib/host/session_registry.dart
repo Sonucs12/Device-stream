@@ -4,7 +4,17 @@ import 'path_guard.dart';
 
 /// Bytes supplied by the host for one actual file transfer, not media preview.
 class OutgoingTransfer {
-  OutgoingTransfer({required this.name, required this.total, required this.sent});
+  OutgoingTransfer({required this.name, required this.total, required this.sent, this.id, this.sourceKey});
+
+  final String? id;
+  final String? sourceKey;
+  bool paused = false;
+  bool streaming = false;
+  bool ready = false;
+  bool awaitingReceipt = false;
+  int generation = 0;
+
+  String get state => cancelled ? 'cancelled' : finished ? 'sent' : paused ? 'paused' : streaming ? 'sending' : ready ? 'ready' : awaitingReceipt ? 'awaiting' : 'interrupted';
 
   final String name;
   final int total;
@@ -161,11 +171,35 @@ class SessionRegistry {
     onChanged();
   }
 
+  OutgoingTransfer? findOutgoing(ClientSession session, String id) =>
+      [...session.outgoing, ...session.recentOutgoing].where((t) => t.id == id).firstOrNull;
+
+  void pauseOutgoing(ClientSession session, OutgoingTransfer transfer) {
+    if (!session.outgoing.contains(transfer) || transfer.cancelled || transfer.finished) return;
+    transfer.paused = true;
+    transfer.ready = false;
+    transfer.awaitingReceipt = false;
+    transfer.generation++;
+    transfer.streaming = false;
+    onChanged();
+  }
+
+  void resumeOutgoing(ClientSession session, OutgoingTransfer transfer) {
+    if (!session.outgoing.contains(transfer) || transfer.cancelled || transfer.finished || transfer.streaming) return;
+    transfer.paused = false;
+    transfer.ready = true;
+    transfer.awaitingReceipt = false;
+    onChanged();
+  }
+
   /// Keep a bounded record of sent, cancelled and interrupted responses.
   /// "Sent" means the host finished supplying bytes, not a remote disk receipt.
   void finishOutgoing(ClientSession session, OutgoingTransfer transfer, {required bool sentFully}) {
     if (!session.outgoing.remove(transfer)) return;
     transfer.finished = true;
+    transfer.streaming = false;
+    transfer.paused = false;
+    transfer.ready = false;
     transfer.sentFully = sentFully && !transfer.cancelled;
     if (!session.revoked && _sessions.contains(session)) {
       session.recentOutgoing.insert(0, transfer);
@@ -178,7 +212,12 @@ class SessionRegistry {
   void cancelOutgoing(ClientSession session, OutgoingTransfer transfer) {
     if (!_sessions.contains(session) || !session.outgoing.contains(transfer) || transfer.cancelled) return;
     transfer.cancelled = true;
-    onChanged();
+    if (transfer.id != null) {
+      transfer.generation++;
+      finishOutgoing(session, transfer, sentFully: false);
+    } else {
+      onChanged();
+    }
   }
 
   /// Takes the same time wherever the first difference is.
