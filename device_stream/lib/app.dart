@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
@@ -8,6 +10,7 @@ import 'controllers/settings_controller.dart';
 import 'controllers/transfer_controller.dart';
 import 'controllers/update_controller.dart';
 import 'services/android_bridge.dart';
+import 'services/installation_analytics.dart';
 import 'services/windows_update.dart';
 import 'services/velopack_update.dart';
 import 'ui/home_screen.dart';
@@ -22,8 +25,26 @@ class DeviceStreamApp extends StatefulWidget {
   State<DeviceStreamApp> createState() => _DeviceStreamAppState();
 }
 
-class _DeviceStreamAppState extends State<DeviceStreamApp> {
+class _DeviceStreamAppState extends State<DeviceStreamApp> with WidgetsBindingObserver {
   final _settings = SettingsController();
+  final _analytics = InstallationAnalytics();
+  bool _settingsLoaded = false;
+  bool _foreground = true;
+
+  bool get _analyticsAllowed => mounted && _settingsLoaded && _foreground &&
+      _settings.value.installationAnalytics;
+
+  void _reportInstallation() {
+    if (_analyticsAllowed) {
+      unawaited(_analytics.report(allowed: () => _analyticsAllowed));
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (_foreground) _reportInstallation();
+  }
   late final _transfers = TransferController(_settings);
   late final _updates = UpdateController(_settings);
   final _connections = ConnectionsController();
@@ -61,14 +82,23 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     _host.addListener(_applyService);
     _ecosystem.addListener(_applyService);
     _transfers.addListener(_applyService);
     AndroidBridge.onInstallerStatus(_updates.onInstallerStatus);
     _updates.check(quiet: true);
     if (!isVelopackInstallation) ensureWindowsDesktopShortcut();
-    _settings.load().then((_) => _applyRouting());
+    unawaited(_settings.load().then((_) {
+      if (!mounted) return;
+      _settingsLoaded = true;
+      _applyRouting();
+      _reportInstallation();
+    }));
     _settings.addListener(_applyRouting);
+    _settings.addListener(_reportInstallation);
   }
 
   bool? _preferWifi;
@@ -84,6 +114,8 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _settings.removeListener(_reportInstallation);
     AndroidBridge.stopService();
     _ecosystem.removeListener(_applyService);
     _ecosystem.dispose();

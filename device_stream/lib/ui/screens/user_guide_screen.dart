@@ -126,6 +126,7 @@ const _topics = <_GuideTopic>[
     ('Network and permissions', [
       'Change the device name, nearby visibility, simultaneous connection limit and port in Settings. Use automatic port unless you need a specific one.',
       'Grant Android storage access when sharing or receiving files, camera access for QR scanning, and notification access for background activity.',
+      'If available, **Settings > Privacy** lets you opt in to installation statistics. Reports contain only a random installation ID, platform and build; disable it to stop future reports.',
       'Switch between system, light and dark themes under Appearance. In bottom sheets, scroll to the top and pull down to dismiss.',
       'On Windows, allow the app through the firewall on private networks when prompted. Restart sharing after changing the port or VPN setting.',
     ]),

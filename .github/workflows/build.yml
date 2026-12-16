@@ -13,6 +13,9 @@ defaults:
   run:
     working-directory: device_stream
 
+env:
+  ANALYTICS_URL: ${{ vars.ANALYTICS_URL }}
+
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -47,7 +50,7 @@ jobs:
       - name: Build the APK
         run: |
           for attempt in 1 2 3; do
-            flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} && exit 0
+            flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define=ANALYTICS_URL="$ANALYTICS_URL" && exit 0
             echo "::warning::Build attempt $attempt failed."
             if [ "$attempt" -lt 3 ]; then sleep 120; fi
           done
@@ -93,7 +96,7 @@ jobs:
       - run: python tool/configure_windows.py
       - run: flutter pub get
       - run: flutter test test/windows_update_test.dart test/velopack_update_test.dart
-      - run: flutter build windows --release --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
+      - run: flutter build windows --release --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define="ANALYTICS_URL=$env:ANALYTICS_URL"
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |

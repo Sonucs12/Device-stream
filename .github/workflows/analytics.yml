@@ -1,0 +1,60 @@
+name: DeviceStream analytics
+on:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy to Cloudflare (requires configured credentials)
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - 'analytics/**'
+      - '.github/workflows/analytics.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: analytics
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test test/*.test.mjs
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy
+    needs: test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: analytics
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
+      ADMIN_TOKEN: ${{ secrets.ANALYTICS_ADMIN_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Configure D1 binding
+        run: |
+          node --input-type=module -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            const id = process.env.D1_DATABASE_ID || "";
+            if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ||
+                !process.env.CLOUDFLARE_API_TOKEN || !process.env.CLOUDFLARE_ACCOUNT_ID ||
+                (process.env.ADMIN_TOKEN || "").length < 32) throw new Error("Missing or invalid analytics configuration");
+            writeFileSync("wrangler.toml", readFileSync("wrangler.toml","utf8").replace("REPLACE_WITH_D1_DATABASE_ID",id));
+          '
+      - name: Apply database migrations
+        run: npx --yes wrangler@4.36.0 d1 migrations apply DB --remote
+      - name: Deploy worker
+        run: npx --yes wrangler@4.36.0 deploy
+      - name: Set private dashboard token
+        run: printf '%s' "$ADMIN_TOKEN" | npx --yes wrangler@4.36.0 secret put ADMIN_TOKEN

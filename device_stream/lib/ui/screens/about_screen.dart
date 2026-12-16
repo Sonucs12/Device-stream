@@ -88,6 +88,7 @@ class AboutScreen extends StatelessWidget {
             GuideText('Device-to-device connections use **TLS encryption** and verified certificate fingerprints. Compare both **six-digit codes** before approving nearby requests.'),
             GuideText('Sharing is **read-only**. Manage shared files and **Allow downloads** for each connected device. Remote devices cannot change or delete your originals. **Remove** a device or **Stop sharing** to revoke access.'),
             GuideText('Ecosystem has separate pairing and does not grant access to folders. Enable automatic clipboard or screenshot sync only with a trusted peer; Android background clipboard access is restricted.'),
+            GuideText('Optional installation statistics are **off by default**. If enabled, only a random installation ID, platform and build are reported; no shared files or clipboard contents. Local features work without analytics.'),
             GuideText('Keep **QR codes and pairing links private**. Share only trusted files and devices. Authorized receivers can keep downloaded copies.'),
           ],
         ),

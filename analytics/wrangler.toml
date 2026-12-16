@@ -1,0 +1,20 @@
+name = "devicestream-analytics"
+main = "src/index.mjs"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[observability]
+enabled = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "devicestream-analytics"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[[ratelimits]]
+name = "REPORT_LIMIT"
+namespace_id = "721605"
+[ratelimits.simple]
+limit = 120
+period = 60

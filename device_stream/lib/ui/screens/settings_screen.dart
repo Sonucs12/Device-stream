@@ -4,6 +4,7 @@ import '../../controllers/settings_controller.dart';
 import '../../controllers/update_controller.dart';
 import '../../models/app_settings.dart';
 import '../../services/link_opener.dart';
+import '../../services/installation_analytics.dart';
 import '../../services/network_service.dart';
 import '../navigation.dart';
 import '../widgets/action_buttons.dart';
@@ -206,6 +207,21 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ],
             ),
+            if (InstallationAnalytics.configured)
+              SectionCard(
+                icon: Icons.privacy_tip_outlined,
+                title: 'Privacy',
+                children: [
+                  SettingSwitch(
+                    title: 'Share installation statistics',
+                    description: 'Optional daily report: random installation ID, platform and build. No files, clipboard or account data.',
+                    value: value.installationAnalytics,
+                    onChanged: (on) => settings.update(
+                      settings.value.copyWith(installationAnalytics: on)),
+                  ),
+                  const MutedText('Off by default. Turning this off stops future reports; previously counted installations remain in aggregate statistics.'),
+                ],
+              ),
             SectionCard(
               icon: Icons.info_outline,
               title: 'About & guide',

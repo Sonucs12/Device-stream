@@ -9,6 +9,7 @@ class AppSettings {
     this.port = 0,
     this.maxDevices = 5,
     this.theme = 'system',
+    this.installationAnalytics = false,
   });
 
   factory AppSettings.fromJson(Map<String, dynamic> json, AppSettings base) {
@@ -29,6 +30,7 @@ class AppSettings {
           ? limit
           : base.maxDevices,
       theme: json['theme'] as String? ?? base.theme,
+      installationAnalytics: json['installationAnalytics'] == true,
     );
   }
 
@@ -60,6 +62,9 @@ class AppSettings {
   /// "system", "light" or "dark".
   final String theme;
 
+  /// Explicit opt-in for minimal installation statistics, never file contents.
+  final bool installationAnalytics;
+
   AppSettings copyWith({
     String? deviceName,
     bool? discoverable,
@@ -70,6 +75,7 @@ class AppSettings {
     int? port,
     int? maxDevices,
     String? theme,
+    bool? installationAnalytics,
   }) =>
       AppSettings(
         deviceName: deviceName ?? this.deviceName,
@@ -81,6 +87,7 @@ class AppSettings {
         port: port ?? this.port,
         maxDevices: maxDevices ?? this.maxDevices,
         theme: theme ?? this.theme,
+        installationAnalytics: installationAnalytics ?? this.installationAnalytics,
       );
 
   Map<String, dynamic> toJson() => {
@@ -93,5 +100,6 @@ class AppSettings {
         'port': port,
         'maxDevices': maxDevices,
         'theme': theme,
+        'installationAnalytics': installationAnalytics,
       };
 }
