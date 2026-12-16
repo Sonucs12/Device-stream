@@ -7,6 +7,7 @@ import '../core/download_permission.dart';
 import '../core/pairing_cancellation.dart';
 import '../core/tls_identity.dart';
 import '../models/nearby_device.dart';
+import '../models/device_kind.dart';
 import '../models/pairing_info.dart';
 import '../models/remote_entry.dart';
 import '../services/discovery_service.dart';
@@ -44,6 +45,7 @@ class RemoteClient {
     this._knownHosts,
     this._fingerprint,
     String? permission,
+    this.deviceKind,
   ) : _permissionProtocol = permission != null,
        downloadsAllowed = ValueNotifier(permission != 'blocked');
 
@@ -61,6 +63,7 @@ class RemoteClient {
   final ValueNotifier<bool> downloadsAllowed;
   final shareRevision = ValueNotifier<String>('original');
   String transferOffer = '';
+  DeviceKind deviceKind;
 
   void _updatePermission(String? permission) {
     if (permission == null) return;
@@ -124,6 +127,7 @@ class RemoteClient {
           invite.hosts,
           invite.fingerprint,
           grant.permission,
+          grant.kind,
         )._withProxy();
       } on RemoteException catch (e) {
         refused = true;
@@ -175,6 +179,7 @@ class RemoteClient {
         [device.address],
         device.fingerprint,
         grant.permission,
+          grant.kind,
       )._withProxy();
       if (cancellation?.cancelled == true) {
         await remote.leave();
@@ -195,7 +200,7 @@ class RemoteClient {
     }
   }
 
-  static Future<({String token, String? permission})> _post(
+  static Future<({String token, String? permission, DeviceKind kind})> _post(
     Uri uri, {
     required String fingerprint,
     String? auth,
@@ -214,7 +219,8 @@ class RemoteClient {
       if (response.statusCode != HttpStatus.ok) {
         throw RemoteException('Refused.', response.statusCode);
       }
-      return (token: body, permission: response.headers.value(downloadPermissionHeader));
+      return (token: body, permission: response.headers.value(downloadPermissionHeader),
+        kind: DeviceKind.parse(response.headers.value('x-devicestream-device-kind')));
     } finally {
       client.close(force: true);
     }
@@ -346,6 +352,7 @@ class RemoteClient {
     (preview ? previewHeaders : headers).forEach(request.headers.set);
     final response = await request.close().timeout(limit);
     _updatePermission(response.headers.value(downloadPermissionHeader));
+    deviceKind = DeviceKind.parse(response.headers.value('x-devicestream-device-kind'));
     final revision = response.headers.value('x-devicestream-share');
     if (revision != null) shareRevision.value = revision;
     transferOffer = response.headers.value('x-devicestream-transfer') ?? '';

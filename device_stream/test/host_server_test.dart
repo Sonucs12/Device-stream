@@ -13,6 +13,7 @@ import 'package:device_stream/host/byte_range.dart';
 import 'package:device_stream/host/host_server.dart';
 import 'package:device_stream/host/offer_receiver.dart';
 import 'package:device_stream/models/nearby_device.dart';
+import 'package:device_stream/models/device_kind.dart';
 import 'package:device_stream/models/pairing_info.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -59,6 +60,13 @@ void main() {
     http.close();
     return response.statusCode;
   }
+
+  test('authenticated host reports its actual platform type', () async {
+    expect(client.deviceKind, DeviceKind.local);
+    await client.ping();
+    expect(client.deviceKind, DeviceKind.local);
+    expect(DeviceKind.parse('unrecognized'), DeviceKind.unknown);
+  });
 
   test('re-sharing changes only the selected device and rejects old paths', () async {
     final second = await RemoteClient.join(

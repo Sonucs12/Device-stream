@@ -11,6 +11,7 @@ import '../core/network_rules.dart';
 import '../core/pairing_cancellation.dart';
 import '../core/tls_identity.dart';
 import '../models/remote_entry.dart';
+import '../models/device_kind.dart';
 import '../services/network_service.dart';
 import 'byte_range.dart';
 import 'failure_limiter.dart';
@@ -410,6 +411,7 @@ class HostServer {
   }
 
   void _permissionHeader(HttpResponse response, ClientSession session) {
+    response.headers.set('x-devicestream-device-kind', DeviceKind.local.name);
     response.headers.set(downloadPermissionHeader, registry.canDownload(session) ? 'allowed' : 'blocked');
     response.headers.set('x-devicestream-share', session.shareRevision.isEmpty ? 'original' : session.shareRevision);
     response.headers.set('x-devicestream-transfer', registry.canDownload(session) ? session.transferRevision : '');

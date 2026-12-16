@@ -16,6 +16,7 @@ import '../core/pairing_cancellation.dart';
 import '../core/random_token.dart';
 import '../core/tls_identity.dart';
 import '../models/nearby_device.dart';
+import '../models/device_kind.dart';
 import '../services/discovery_service.dart';
 import '../services/identity_store.dart';
 import '../services/network_service.dart';
@@ -129,6 +130,8 @@ class EcosystemController extends ChangeNotifier {
   bool clipboardSync = false;
   bool get autoReconnect => _settings?.value.ecosystemAutoReconnect ?? _reconnectPreference;
   String? peer;
+  final _peerKind = ValueNotifier(DeviceKind.unknown);
+  ValueListenable<DeviceKind> get peerKindListenable => _peerKind;
   String? pendingPeer;
   String? pendingCode;
   String? status;
@@ -401,6 +404,8 @@ class EcosystemController extends ChangeNotifier {
     socket.pingInterval = const Duration(seconds: 8);
     status = null;
     if (syncPaused) _sendSyncState();
+    try { socket.add(jsonEncode({'kind': 'device-kind', 'type': DeviceKind.local.name})); }
+    catch (_) { /* Older peers may not report a device type. */ }
     for (final id in _pendingScreenshotRemovals) {
       _sendScreenshotControl('remove-screenshot', id);
     }
@@ -415,13 +420,25 @@ class EcosystemController extends ChangeNotifier {
       if (_socket != socket) return;
       // Tiny control frames bypass the bounded image/data queue. Applying
       // them before the next payload arrives also preserves resume ordering.
-      if (_handleSyncState(message) || _handleScreenshotControl(message)) return;
+      if (_handleSyncState(message) || _handleDeviceKind(message) || _handleScreenshotControl(message)) return;
       if (_queued >= 12) return;
       _queued++;
       final syncEpoch = _syncEpoch;
       _incoming = _incoming.then((_) => _receive(message, socket, syncEpoch)).whenComplete(() { _queued--; });
     }, onDone: () => _lost(socket), onError: (Object _) => _lost(socket), cancelOnError: true);
     _changed();
+  }
+
+  bool _handleDeviceKind(dynamic message) {
+    if (message is! String || message.length > 128) return false;
+    try {
+      final data = jsonDecode(message);
+      if (data is Map && data['kind'] == 'device-kind') {
+        if (!_disposed) _peerKind.value = DeviceKind.parse(data['type']);
+        return true;
+      }
+    } catch (_) {}
+    return false;
   }
 
   bool _handleSyncState(dynamic message) {
@@ -580,6 +597,7 @@ class EcosystemController extends ChangeNotifier {
     _clientToken = null;
     _target = null;
     peer = null;
+    if (!_disposed) _peerKind.value = DeviceKind.unknown;
     status = message;
   }
 
@@ -1047,6 +1065,7 @@ class EcosystemController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _syncPaused.dispose();
+    _peerKind.dispose();
     _settings?.removeListener(_changed);
     _retry?.cancel();
     _clipboardTimer?.cancel();

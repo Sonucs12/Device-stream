@@ -5,6 +5,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 
 import '../../controllers/ecosystem_controller.dart';
+import '../../models/device_kind.dart';
+import '../widgets/device_art.dart';
 import '../../core/tls_identity.dart';
 import '../../core/pairing_cancellation.dart';
 import '../widgets/dialog_details.dart';
@@ -293,8 +295,12 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
         children: [
           ValueListenableBuilder<bool>(
             valueListenable: c.syncPausedListenable,
-            builder: (context, paused, _) => _DeviceGraphic(
-              connected: c.connected, paused: paused,
+            builder: (context, paused, _) => ValueListenableBuilder<DeviceKind>(
+              valueListenable: c.peerKindListenable,
+              builder: (context, peer, _) => _DeviceGraphic(
+                connected: c.connected, paused: paused,
+                local: DeviceKind.local, peer: peer,
+              ),
             ),
           ),
           Center(child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
@@ -341,7 +347,8 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
 }
 
 class _DeviceGraphic extends StatelessWidget {
-  const _DeviceGraphic({required this.connected, required this.paused});
+  const _DeviceGraphic({required this.connected, required this.paused, required this.local, required this.peer});
+  final DeviceKind local, peer;
   final bool connected;
   final bool paused;
   @override
@@ -350,7 +357,7 @@ class _DeviceGraphic extends StatelessWidget {
     child: RepaintBoundary(
       child: SizedBox(height: 124, child: CustomPaint(
         key: const ValueKey('ecosystem-device-graphic'),
-        painter: _DevicePainter(Theme.of(context).colorScheme, connected, paused),
+        painter: _DevicePainter(Theme.of(context).colorScheme, connected, paused, local, peer),
         size: const Size(double.infinity, 124),
       )),
     ),
@@ -358,7 +365,8 @@ class _DeviceGraphic extends StatelessWidget {
 }
 
 class _DevicePainter extends CustomPainter {
-  const _DevicePainter(this.colors, this.connected, this.paused);
+  const _DevicePainter(this.colors, this.connected, this.paused, this.local, this.peer);
+  final DeviceKind local, peer;
   final ColorScheme colors;
   final bool connected;
   final bool paused;
@@ -369,30 +377,24 @@ class _DevicePainter extends CustomPainter {
     canvas.translate((size.width - 320 * scale) / 2, (size.height - 100 * scale) / 2);
     canvas.scale(scale);
     final edge = Paint()..color = connected ? colors.primary : colors.outline;
-    final surface = Paint()..color = colors.surfaceContainerHighest;
-    final screen = Paint()..color = colors.primaryContainer;
-    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(25, 7, 43, 83), const Radius.circular(8)), edge);
-    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(28, 10, 37, 77), const Radius.circular(6)), surface);
-    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(32, 17, 29, 62), const Radius.circular(3)), screen);
-    canvas.drawCircle(const Offset(46, 13), 1.5, edge);
-    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(217, 16, 87, 59), const Radius.circular(5)), edge);
-    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(220, 19, 81, 53), const Radius.circular(3)), screen);
-    final stand = Path()..moveTo(217, 75)..lineTo(205, 84)..lineTo(316, 84)..lineTo(304, 75)..close();
-    canvas.drawPath(stand, edge);
+    paintDevice(canvas, const Offset(61, 48), local,
+      edge: edge.color, shell: colors.surfaceContainerHighest, screen: colors.primaryContainer);
+    paintDevice(canvas, const Offset(259, 48), peer,
+      edge: edge.color, shell: colors.surfaceContainerHighest, screen: colors.primaryContainer);
     final line = Paint()..color = edge.color..strokeWidth = 2..strokeCap = StrokeCap.round;
-    for (var x = 78.0; x < 208; x += 9) { canvas.drawLine(Offset(x, 48), Offset(x + 4, 48), line); }
-    canvas.drawCircle(const Offset(143, 48), 15, edge);
+    for (var x = 121.0; x < 200; x += 9) { canvas.drawLine(Offset(x, 48), Offset(x + 4, 48), line); }
+    canvas.drawCircle(const Offset(160, 48), 15, edge);
     if (connected) {
       final tick = Paint()..color = colors.onPrimary..strokeWidth = 2.5..style = PaintingStyle.stroke..strokeCap = StrokeCap.round;
       if (paused) {
-        canvas.drawLine(const Offset(139, 42), const Offset(139, 54), tick);
-        canvas.drawLine(const Offset(147, 42), const Offset(147, 54), tick);
+        canvas.drawLine(const Offset(156, 42), const Offset(156, 54), tick);
+        canvas.drawLine(const Offset(164, 42), const Offset(164, 54), tick);
       } else {
-        canvas.drawPath(Path()..moveTo(136, 48)..lineTo(141, 53)..lineTo(150, 43), tick);
+        canvas.drawPath(Path()..moveTo(153, 48)..lineTo(158, 53)..lineTo(167, 43), tick);
       }
     }
     canvas.restore();
   }
   @override
-  bool shouldRepaint(covariant _DevicePainter oldDelegate) => oldDelegate.connected != connected || oldDelegate.paused != paused || oldDelegate.colors != colors;
+  bool shouldRepaint(covariant _DevicePainter oldDelegate) => oldDelegate.connected != connected || oldDelegate.paused != paused || oldDelegate.colors != colors || oldDelegate.local != local || oldDelegate.peer != peer;
 }

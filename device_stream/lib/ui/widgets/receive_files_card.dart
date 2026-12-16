@@ -11,6 +11,7 @@ import '../../controllers/transfer_controller.dart';
 import '../../core/formatters.dart';
 import '../../core/tls_identity.dart';
 import '../../models/pairing_info.dart';
+import '../../models/device_kind.dart';
 import '../../models/remote_entry.dart';
 import '../../host/offer_receiver.dart';
 import '../../services/discovery_service.dart';
@@ -339,15 +340,20 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
       title: 'Receive files',
       subtitle: _status == null ? null : MutedText(_status!, height: 1.3),
       children: [
-        const ReceiveFilesGraphic(),
         ListenableBuilder(
           listenable: widget.connections,
           builder: (context, _) {
             final devices = widget.connections.items;
+            final online = devices.where((device) => device.online).toList();
+            final pending = online.where((device) => device.client.transferOffer.isNotEmpty).toList();
+            final candidates = pending.isNotEmpty ? pending : online;
+            final kinds = candidates.map((device) => device.client.deviceKind).toSet();
+            final sender = kinds.length == 1 ? kinds.single : DeviceKind.unknown;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 8,
               children: [
+                ReceiveFilesGraphic(sender: sender),
                 if (devices.isNotEmpty)
                   TransferDeviceList(
                     children: [

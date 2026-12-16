@@ -1,82 +1,63 @@
 import 'package:flutter/material.dart';
 
-/// Theme-aware artwork shared by the phone and desktop receive card.
-/// It is decorative; the existing receive actions supply accessibility labels.
+import '../../models/device_kind.dart';
+import 'device_art.dart';
+
+/// The arrow always points toward this device, which receives the files.
 class ReceiveFilesGraphic extends StatelessWidget {
-  const ReceiveFilesGraphic({super.key});
+  const ReceiveFilesGraphic({super.key, this.sender = DeviceKind.unknown, this.receiver});
+
+  final DeviceKind sender;
+  final DeviceKind? receiver;
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
     child: SizedBox(
-      height: 112,
-      width: double.infinity,
-      child: Center(
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: RepaintBoundary(
-            child: CustomPaint(
-              size: const Size(252, 100),
-              painter: _ReceiveFilesPainter(Theme.of(context).colorScheme),
-            ),
-          ),
-        ),
-      ),
+      height: 112, width: double.infinity,
+      child: Center(child: FittedBox(fit: BoxFit.scaleDown,
+        child: RepaintBoundary(child: CustomPaint(
+          size: const Size(252, 100),
+          painter: _ReceiveFilesPainter(Theme.of(context).colorScheme,
+            sender, receiver ?? DeviceKind.local),
+        )),
+      )),
     ),
   );
 }
 
 class _ReceiveFilesPainter extends CustomPainter {
-  const _ReceiveFilesPainter(this.colors);
+  const _ReceiveFilesPainter(this.colors, this.sender, this.receiver);
   final ColorScheme colors;
+  final DeviceKind sender, receiver;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final edge = Paint()..color = colors.primary
-      ..style = PaintingStyle.stroke..strokeWidth = 1.8
-      ..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round;
-    final shell = Paint()..color = colors.secondaryContainer;
-    final screen = Paint()..color = colors.surfaceContainerHighest;
-    final accent = Paint()..color = colors.primary;
-    final ink = Paint()..color = colors.onPrimary
-      ..style = PaintingStyle.stroke..strokeWidth = 2
-      ..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round;
-
-    // Monitor with a file on screen.
-    final monitor = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(8, 15, 107, 70), const Radius.circular(7));
-    canvas.drawRRect(monitor, shell);
-    canvas.drawRRect(monitor, edge);
-    canvas.drawRRect(RRect.fromRectAndRadius(
-      const Rect.fromLTWH(15, 22, 93, 56), const Radius.circular(4)), screen);
-    canvas.drawLine(const Offset(61.5, 85), const Offset(61.5, 95), edge);
-    canvas.drawLine(const Offset(41, 95), const Offset(82, 95), edge);
-    canvas.drawRRect(RRect.fromRectAndRadius(
-      const Rect.fromLTWH(48, 33, 27, 34), const Radius.circular(4)), accent);
-    canvas.drawLine(const Offset(54, 42), const Offset(69, 42), ink);
-    canvas.drawLine(const Offset(54, 49), const Offset(69, 49), ink);
-    canvas.drawLine(const Offset(54, 56), const Offset(64, 56), ink);
-
-    // Dashed transfer direction between the two devices.
-    for (var x = 122.0; x < 180; x += 10) {
-      canvas.drawLine(Offset(x, 50), Offset(x + 5, 50), edge);
+    const left = Offset(56, 48), right = Offset(196, 48);
+    for (final (center, kind) in [(left, sender), (right, receiver)]) {
+      paintDevice(canvas, center, kind, edge: colors.primary,
+        shell: colors.secondaryContainer, screen: colors.surfaceContainerHighest);
     }
-    canvas.drawPath(Path()..moveTo(179, 44)..lineTo(186, 50)..lineTo(179, 56), edge);
-
-    // Receiver with a download symbol.
-    final phone = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(198, 5, 46, 90), const Radius.circular(10));
-    canvas.drawRRect(phone, shell);
-    canvas.drawRRect(phone, edge);
+    final accent = Paint()..color = colors.primary;
+    final ink = Paint()..color = colors.onPrimary..style = PaintingStyle.stroke
+      ..strokeWidth = 2..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round;
+    final arrow = Paint()..color = colors.primary..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round;
     canvas.drawRRect(RRect.fromRectAndRadius(
-      const Rect.fromLTWH(204, 16, 34, 68), const Radius.circular(4)), screen);
-    canvas.drawLine(const Offset(216, 11), const Offset(226, 11), edge);
-    canvas.drawLine(const Offset(216, 89), const Offset(226, 89), edge);
-    canvas.drawCircle(const Offset(221, 50), 13, accent);
-    canvas.drawLine(const Offset(221, 42), const Offset(221, 57), ink);
-    canvas.drawPath(Path()..moveTo(215, 51)..lineTo(221, 57)..lineTo(227, 51), ink);
+      Rect.fromCenter(center: left, width: 24, height: 30), const Radius.circular(4)), accent);
+    for (final y in [-7.0, 0.0, 7.0]) {
+      canvas.drawLine(left.translate(-6,y), left.translate(y == 7 ? 2 : 6,y), ink);
+    }
+    for (var x = 105.0; x < 142; x += 8) {
+      canvas.drawLine(Offset(x,48), Offset(x+4,48), arrow);
+    }
+    canvas.drawPath(Path()..moveTo(142,42)..lineTo(149,48)..lineTo(142,54), arrow);
+    canvas.drawCircle(right, 13, accent);
+    canvas.drawLine(right.translate(0,-8), right.translate(0,7), ink);
+    canvas.drawPath(Path()..moveTo(right.dx-6,right.dy+1)
+      ..lineTo(right.dx,right.dy+7)..lineTo(right.dx+6,right.dy+1), ink);
   }
 
   @override
   bool shouldRepaint(covariant _ReceiveFilesPainter oldDelegate) =>
-      oldDelegate.colors != colors;
+      oldDelegate.colors != colors || oldDelegate.sender != sender || oldDelegate.receiver != receiver;
 }

@@ -4,15 +4,17 @@ import 'package:flutter/foundation.dart';
 
 import '../client/remote_client.dart';
 import '../core/events.dart';
+import '../models/device_kind.dart';
 
 /// A device whose files this one is viewing.
 class Connection {
-  Connection(this.client) : downloadsAllowed = client.downloadsAllowed.value;
+  Connection(this.client) : downloadsAllowed = client.downloadsAllowed.value, deviceKind = client.deviceKind;
 
   final RemoteClient client;
   String? watching;
   bool online = true;
   bool downloadsAllowed;
+  DeviceKind deviceKind;
   String transferOffer = '';
 }
 
@@ -171,6 +173,10 @@ class ConnectionsController extends ChangeNotifier {
   }
 
   void _checkDownloadPermission(Connection item) {
+    if (item.deviceKind != item.client.deviceKind) {
+      item.deviceKind = item.client.deviceKind;
+      notifyListeners();
+    }
     final offer = item.client.transferOffer;
     if (item.transferOffer != offer) {
       item.transferOffer = offer;
