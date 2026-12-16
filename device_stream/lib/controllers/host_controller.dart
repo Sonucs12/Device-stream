@@ -11,6 +11,7 @@ import '../core/tls_identity.dart';
 import '../host/host_server.dart';
 import '../host/session_registry.dart';
 import '../models/pairing_info.dart';
+import '../models/shared_item.dart';
 import '../models/receive_info.dart';
 import '../services/android_bridge.dart';
 import '../services/discovery_service.dart';
@@ -59,6 +60,8 @@ class HostController extends ChangeNotifier {
 
   String? folder;
   List<String> _sharedItems = const [];
+  List<SharedItem> _shareDisplayItems = const [];
+  List<SharedItem> get shareDisplayItems => _shareDisplayItems;
   List<String> get sharedItems => _sharedItems;
   List<String> deviceSharedItems(ClientSession device) => device.sharedItems ?? _sharedItems;
   String? error;
@@ -202,6 +205,8 @@ class HostController extends ChangeNotifier {
         error = 'Storage permission is needed to share files.';
         return;
       }
+      final displayItems = connectionOnly || forTransfer
+          ? const <SharedItem>[] : await SharedItem.describe(picked.folder, picked.files);
       await _shutDown();
       final identity = await IdentityStore.instance.load();
       _fingerprint = identity.fingerprint;
@@ -228,6 +233,7 @@ class HostController extends ChangeNotifier {
       _name = options.deviceName;
       folder = picked.label;
       _sharedItems = connectionOnly ? const [] : List.unmodifiable(picked.files.isEmpty ? [picked.folder] : picked.files.map(p.basename));
+      _shareDisplayItems = displayItems;
       await AndroidBridge.requestNotifications();
       _addressTimer = Timer.periodic(const Duration(seconds: 5), (_) {
         _reportViewers();
@@ -370,6 +376,7 @@ class HostController extends ChangeNotifier {
     _sending = false;
     folder = null;
     _sharedItems = const [];
+    _shareDisplayItems = const [];
     _active.clear();
     _offline = false;
     if (!_disposed) devices.value = const [];

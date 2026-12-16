@@ -1,6 +1,7 @@
 import '../core/random_token.dart';
 import '../core/transfer_speed.dart';
 import 'path_guard.dart';
+import '../models/shared_item.dart';
 
 /// Bytes supplied by the host for one actual file transfer, not media preview.
 class OutgoingTransfer {
@@ -50,6 +51,7 @@ class ClientSession {
   PathGuard? shareGuard;
   String? shareLabel;
   List<String>? sharedItems;
+  List<SharedItem>? shareDisplayItems;
   String shareRevision = '';
 
   // A targeted send is separate from the device's browsable share.

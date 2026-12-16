@@ -12,6 +12,7 @@ import '../core/pairing_cancellation.dart';
 import '../core/tls_identity.dart';
 import '../models/remote_entry.dart';
 import '../models/device_kind.dart';
+import '../models/shared_item.dart';
 import '../services/network_service.dart';
 import 'byte_range.dart';
 import 'failure_limiter.dart';
@@ -99,10 +100,12 @@ class HostServer {
   /// Replace just this device's allowed paths, preserving its session/token.
   Future<void> replaceDeviceShare(ClientSession session, {required String folder, required List<String> files, required String label}) async {
     final guard = files.isEmpty ? await PathGuard.folder(folder) : await PathGuard.files(files);
+    final displayItems = await SharedItem.describe(folder, files);
     if (session.revoked || !registry.sessions.contains(session)) throw StateError('Device removed');
     session.shareGuard = guard;
     session.shareLabel = label;
     session.sharedItems = List.unmodifiable(files.isEmpty ? [folder] : files.map(p.basename));
+    session.shareDisplayItems = displayItems;
     session.shareRevision = randomToken().replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '');
     registry.onChanged();
   }

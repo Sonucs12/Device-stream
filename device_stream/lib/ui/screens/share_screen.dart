@@ -23,6 +23,7 @@ import '../widgets/outgoing_transfers.dart';
 import '../widgets/page_body.dart';
 import '../widgets/qr_code.dart';
 import '../widgets/section_card.dart';
+import '../widgets/shared_items_card.dart';
 
 class ShareScreen extends StatelessWidget {
   const ShareScreen({super.key, required this.host, this.activeTab});
@@ -83,30 +84,14 @@ class ShareScreen extends StatelessWidget {
                       final active = devices.where((d) => d.isActive && !d.revoked).toList();
                       final custom = active.where((d) => d.sharedItems != null);
                       final showDefault = active.isEmpty || active.any((d) => d.sharedItems == null);
-                      final label = Theme.of(context).textTheme.labelLarge;
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         spacing: 12,
                         children: [
                           if (showDefault)
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              spacing: 6,
-                              children: [
-                                Text('Default share', style: label),
-                                if (host.sharedItems.isEmpty) const Text('No files selected'),
-                                for (final item in host.sharedItems) Text(item),
-                              ],
-                            ),
+                            SharedItemsCard(label: 'Default share', items: host.shareDisplayItems),
                           for (final device in custom)
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              spacing: 6,
-                              children: [
-                                Text(device.name, style: label),
-                                for (final item in host.deviceSharedItems(device)) Text(item),
-                              ],
-                            ),
+                            SharedItemsCard(label: device.name, items: device.shareDisplayItems ?? const []),
                           if (!showDefault)
                             Text('New devices still receive the default share.',
                               style: Theme.of(context).textTheme.bodySmall),
