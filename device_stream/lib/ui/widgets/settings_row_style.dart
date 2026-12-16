@@ -8,6 +8,7 @@ TextStyle? settingsRowTitleStyle(BuildContext context) {
     color: theme.colorScheme.onSurface,
     fontWeight: FontWeight.w500,
     fontSize: 16,
+    letterSpacing: 0,
     height: 1.3,
   );
 }

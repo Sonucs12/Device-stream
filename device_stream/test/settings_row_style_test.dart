@@ -38,9 +38,17 @@ void main() {
       final title = text('Device name').style;
       expect(title?.fontWeight, FontWeight.w500);
       expect(title?.fontSize, 16);
+      expect(title?.letterSpacing, 0);
       expect(title?.height, 1.3);
       expect(title?.color, theme.colorScheme.onSurface);
       expect(text('Bluetooth mode').style, title);
+      final scale = tester.widget<Transform>(find.ancestor(
+        of: find.byType(Switch),
+        matching: find.byWidgetPredicate((widget) =>
+          widget is Transform && widget.transform.entry(1, 1) == 0.92),
+      ).first);
+      expect(scale.transform.entry(0, 0), 1);
+      expect(scale.transformHitTests, isFalse);
       expect(text('Stream without Wi-Fi.').style, text('Android phone').style);
       expect(text('Android phone').style?.color, theme.colorScheme.onSurfaceVariant);
       expect(text('Android phone').style?.fontSize, 14);

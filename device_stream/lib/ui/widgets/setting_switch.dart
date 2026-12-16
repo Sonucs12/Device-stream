@@ -50,7 +50,12 @@ class SettingSwitch extends StatelessWidget {
                   ],
                 ),
               ),
-              Switch(value: value, onChanged: onChanged),
+              // Slightly shorter visual track, without reducing the tap area.
+              Transform.scale(
+                scaleY: 0.92,
+                transformHitTests: false,
+                child: Switch(value: value, onChanged: onChanged),
+              ),
             ],
           ),
         ),
