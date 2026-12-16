@@ -327,6 +327,7 @@ class _IncomingFilesDialogState extends State<_IncomingFilesDialog> {
                   children: [
                     if (allowDownloads && files.isNotEmpty)
                       CheckboxListTile(
+                        hoverColor: Colors.transparent,
                         contentPadding: EdgeInsets.zero,
                         title: const Text('Select all'),
                         value: _selected.length == files.length,
@@ -337,6 +338,9 @@ class _IncomingFilesDialogState extends State<_IncomingFilesDialog> {
                       ),
                     for (final file in files)
                       ListTile(
+                        // The checkbox alone indicates selection; don't add
+                        // a second visual highlight when the mouse moves over.
+                        hoverColor: Colors.transparent,
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(fileIcon(file.name), color: theme.colorScheme.primary),
                         title: FileNameText(file.name),
