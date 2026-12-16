@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+
+import '../widgets/app_bottom_sheet.dart';
+import '../widgets/dialog_details.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
@@ -115,19 +118,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (mounted && message != null) showMessage(context, message);
   }
 
-  Future<void> _playlist() => showModalBottomSheet<void>(
+  Future<void> _playlist() => showAppBottomSheet<void>(
     context: context,
-    showDragHandle: true,
-    useSafeArea: true,
-    constraints: const BoxConstraints(maxWidth: 560),
+    maxWidth: 560,
+    initialHeight: 420,
     builder: (sheetContext) => SafeArea(
       child: Column(
         children: [
-          const ListTile(title: Text('Playlist')),
+          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: DialogHeading(icon: Icons.queue_music, title: 'Playlist')),
           Expanded(
             child: ValueListenableBuilder(
               valueListenable: _controller.index,
               builder: (_, index, _) => ListView.builder(
+                primary: true,
                 itemCount: widget.playlist.length,
                 itemBuilder: (context, i) {
                   final entry = widget.playlist[i];

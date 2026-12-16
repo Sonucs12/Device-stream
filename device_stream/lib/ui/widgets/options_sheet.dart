@@ -1,8 +1,7 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 
 import 'dialog_details.dart';
+import 'app_bottom_sheet.dart';
 
 class Option<T> {
   const Option(this.value, this.label, {this.icon, this.iconColor});
@@ -25,25 +24,13 @@ Future<T?> showOptions<T>(
   const row = 56.0;
   // Room for the drag handle and the bottom edge.
   const extra = 72.0;
-  return showModalBottomSheet<T>(
+  return showAppBottomSheet<T>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    constraints: const BoxConstraints(maxWidth: 480),
-    builder: (context) {
-      final height = MediaQuery.sizeOf(context).height;
-      final needed = ((options.length + 1) * row + extra) / height;
-      final initial = min(needed, 0.6);
-      return DraggableScrollableSheet(
-        expand: false,
-        snap: true,
-        initialChildSize: initial,
-        minChildSize: 0,
-        maxChildSize: needed > initial ? 0.9 : initial,
-        snapSizes: [initial],
-        builder: (context, scroll) => ListView(
-          controller: scroll,
+    initialHeight: (options.length + 1) * row + extra,
+    allowExpansion: false,
+    maxWidth: 480,
+    builder: (context) => ListView(
+          primary: true,
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
           children: [
             Padding(
@@ -61,8 +48,6 @@ Future<T?> showOptions<T>(
                 onTap: () => Navigator.pop(context, option.value),
               ),
           ],
-        ),
-      );
-    },
+    ),
   );
 }

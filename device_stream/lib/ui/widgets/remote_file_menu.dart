@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'app_bottom_sheet.dart';
+
 import '../../core/formatters.dart';
 import '../../core/media_types.dart';
 import '../../models/remote_entry.dart';
@@ -69,20 +71,15 @@ Future<void> showRemoteFileMenu(
       ],
     );
   } else {
-    action = await showModalBottomSheet<_FileAction>(
+    action = await showAppBottomSheet<_FileAction>(
       context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      isScrollControlled: true,
-      constraints: const BoxConstraints(maxWidth: 480),
+      initialHeight: 130.0 + actions.length * 76,
+      maxWidth: 480,
       backgroundColor: colors.surfaceContainerHigh,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      clipBehavior: Clip.antiAlias,
       builder: (sheetContext) => SafeArea(
         top: false,
         child: SingleChildScrollView(
+          primary: true,
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'dialog_details.dart';
+import 'app_bottom_sheet.dart';
 
 /// Shared layout for device and feature settings sheets. The drag handle
 /// supplies the top inset, so the content starts without extra top padding.
@@ -10,15 +11,12 @@ Future<void> showSettingsSheet(
   required String title,
   required Listenable listenable,
   required List<Widget> Function(BuildContext context) children,
-}) => showModalBottomSheet<void>(
+}) => showAppBottomSheet<void>(
   context: context,
-  showDragHandle: true,
-  useSafeArea: true,
-  constraints: const BoxConstraints(maxWidth: 640),
-  isScrollControlled: true,
   builder: (context) => SafeArea(
     top: false,
     child: SingleChildScrollView(
+      primary: true,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: ListenableBuilder(
         listenable: listenable,
