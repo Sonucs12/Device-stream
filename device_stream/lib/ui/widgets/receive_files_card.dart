@@ -20,6 +20,7 @@ import '../navigation.dart';
 import '../../services/pairing_service.dart';
 import 'busy_button.dart';
 import 'dialog_details.dart';
+import 'dialogs.dart';
 import 'file_icon.dart';
 import 'messages.dart';
 import 'muted_text.dart';
