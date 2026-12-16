@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../core/download_permission.dart';
+import '../core/pairing_cancellation.dart';
 import '../core/tls_identity.dart';
 import '../models/nearby_device.dart';
 import '../models/pairing_info.dart';
@@ -30,6 +31,10 @@ class RemoteException implements Exception {
 }
 
 /// An encrypted connection to one host, with this device's own access token.
+class PairingCancelled extends RemoteException {
+  const PairingCancelled() : super('Pairing cancelled.');
+}
+
 class RemoteClient {
   RemoteClient._(
     this._host,
@@ -143,10 +148,12 @@ class RemoteClient {
     NearbyDevice device,
     String myName, {
     String? deviceId,
+    PairingCancellation? cancellation,
   }) async {
     if (IdentityStore.instance.isOwnFingerprint(device.fingerprint)) {
       throw const RemoteException('You cannot connect to this device itself.');
     }
+    if (cancellation?.cancelled == true) throw const PairingCancelled();
     try {
       final grant = await _post(
         Uri(
@@ -154,12 +161,13 @@ class RemoteClient {
           host: device.address,
           port: device.port,
           path: '/pair',
-          queryParameters: {'name': myName, 'id': ?deviceId},
+          queryParameters: {'name': myName, 'id': ?deviceId, 'request': ?cancellation?.id},
         ),
         fingerprint: device.fingerprint,
         limit: const Duration(seconds: 40),
+        onClient: (http) => cancellation?.attach(device, http),
       );
-      return RemoteClient._(
+      final remote = await RemoteClient._(
         device.address,
         device.port,
         grant.token,
@@ -168,13 +176,21 @@ class RemoteClient {
         device.fingerprint,
         grant.permission,
       )._withProxy();
+      if (cancellation?.cancelled == true) {
+        await remote.leave();
+        remote.close();
+        throw const PairingCancelled();
+      }
+      return remote;
     } on RemoteException catch (e) {
+      if (cancellation?.cancelled == true) throw const PairingCancelled();
       throw RemoteException(
         e.limitReached
             ? RemoteException.limitMessage
             : 'The other device did not allow it.',
       );
     } catch (_) {
+      if (cancellation?.cancelled == true) throw const PairingCancelled();
       throw const RemoteException('No answer from that device.');
     }
   }
@@ -184,9 +200,11 @@ class RemoteClient {
     required String fingerprint,
     String? auth,
     required Duration limit,
+    void Function(HttpClient)? onClient,
   }) async {
     final client = newPinnedClient(fingerprint);
     try {
+      onClient?.call(client);
       final request = await client.postUrl(uri).timeout(limit);
       if (auth != null) {
         request.headers.set(HttpHeaders.authorizationHeader, auth);

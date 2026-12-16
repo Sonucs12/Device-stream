@@ -153,9 +153,11 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
       device.fingerprint,
       () => widget.connections.connect(device.fingerprint, () {
         if (!mounted) throw const RemoteException('Connection closed.');
+        final cancellation = PairingCancellation();
         return withPairingVerification(context, deviceName: device.name,
           code: verificationCode(device.fingerprint),
-          connect: () => requestShare(device, _myName));
+          connect: () => requestShare(device, _myName, cancellation: cancellation),
+          onCancel: cancellation.cancel);
       }, port: device.port),
     );
   }
@@ -193,7 +195,7 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
     } on RemoteException catch (e) {
       if (!mounted) return;
       setState(() => _connecting = null);
-      showMessage(context, e.message, error: true);
+      if (e is! PairingCancelled) showMessage(context, e.message, error: true);
     }
   }
 

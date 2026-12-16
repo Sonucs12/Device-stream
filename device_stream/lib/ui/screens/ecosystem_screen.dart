@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../controllers/ecosystem_controller.dart';
 import '../../core/tls_identity.dart';
+import '../../core/pairing_cancellation.dart';
 import '../widgets/dialog_details.dart';
 import '../widgets/nearby_list.dart';
 import '../widgets/messages.dart';
@@ -39,9 +40,12 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
         emptyMessage: 'Enable Ecosystem on the other device. Nearby devices appear automatically.',
       );
       if (!mounted || device == null || !c.canPair) return;
+      final cancellation = PairingCancellation();
       final accepted = await withPairingVerification(context, deviceName: device.name,
-        code: verificationCode(device.fingerprint), connect: () => c.connect(device));
-      if (!accepted && mounted) {
+        code: verificationCode(device.fingerprint),
+        connect: () => c.connect(device, cancellation: cancellation),
+        onCancel: () { cancellation.cancel(); c.disconnect(); });
+      if (!accepted && mounted && !cancellation.cancelled) {
         showMessage(context, c.status ?? 'Device is no longer available. Try Nearby again.', error: true);
       }
     } finally {

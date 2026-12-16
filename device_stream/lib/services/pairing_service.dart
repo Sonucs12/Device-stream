@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../client/remote_client.dart';
+import '../core/pairing_cancellation.dart';
+export '../core/pairing_cancellation.dart';
 import '../models/nearby_device.dart';
 import '../models/pairing_info.dart';
 import 'identity_store.dart';
@@ -26,9 +28,10 @@ Future<RemoteClient> joinShare(PairingInfo invite, String myName) async =>
       deviceId: await _deviceIdFor(invite.fingerprint),
     );
 
-Future<RemoteClient> requestShare(NearbyDevice device, String myName) async =>
+Future<RemoteClient> requestShare(NearbyDevice device, String myName, {PairingCancellation? cancellation}) async =>
     RemoteClient.request(
       device,
       myName,
       deviceId: await _deviceIdFor(device.fingerprint),
+      cancellation: cancellation,
     );

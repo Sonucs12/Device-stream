@@ -81,7 +81,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
     try {
       await action();
     } on RemoteException catch (e) {
-      if (mounted) showMessage(context, e.message, error: true);
+      if (mounted && e is! PairingCancelled) showMessage(context, e.message, error: true);
     } catch (_) {
       if (mounted) {
         showMessage(context, 'Could not receive files. Check the connection.',
@@ -120,9 +120,11 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         if (device == null || !mounted) return;
         final client = await widget.connections.connect(device.fingerprint, () {
           if (!mounted) throw const RemoteException('Connection closed.');
-          return withPairingVerification(context, deviceName: device.name,
+          final cancellation = PairingCancellation();
+        return withPairingVerification(context, deviceName: device.name,
             code: verificationCode(device.fingerprint),
-            connect: () => requestShare(device, _myName));
+            connect: () => requestShare(device, _myName, cancellation: cancellation),
+          onCancel: cancellation.cancel);
         }, port: device.port);
         await _review(client);
       });

@@ -57,6 +57,29 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Cancel stops a pending verification and removes only its route', (tester) async {
+    final connection = Completer<void>();
+    var cancelled = false;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(
+        onPressed: () => withPairingVerification(context,
+          deviceName: 'Laptop', code: '482916',
+          connect: () => connection.future,
+          onCancel: () { cancelled = true; connection.complete(); }),
+        child: const Text('Connect'),
+      ),
+    ))));
+    await tester.tap(find.text('Connect'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('482916'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(cancelled, isTrue);
+    expect(find.byType(PairingVerificationDialog), findsNothing);
+    expect(find.text('Connect'), findsOneWidget);
+  });
+
   testWidgets('verification code is bold and easy to identify', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(

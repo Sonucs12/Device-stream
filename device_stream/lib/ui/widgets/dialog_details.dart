@@ -79,12 +79,14 @@ class PairingVerificationDialog extends StatelessWidget {
     required this.code,
     this.approval = false,
     this.description,
+    this.onCancel,
   });
 
   final String deviceName;
   final String code;
   final bool approval;
   final String? description;
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) => PopScope(
@@ -115,9 +117,10 @@ class PairingVerificationDialog extends StatelessWidget {
             ? 'Verify that both devices display the same code.'
             : 'Ask the other device to allow access if the code matches.'),
           VerificationCodePanel(code: code),
-          if (!approval) const Row(spacing: 12, children: [
-            SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-            Expanded(child: Text('Waiting for approval…')),
+          if (!approval) Row(spacing: 8, children: [
+            const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+            const Expanded(child: Text('Waiting for approval…')),
+            if (onCancel != null) TextButton(onPressed: onCancel, child: const Text('Cancel')),
           ]),
         ],
       ),
@@ -136,12 +139,18 @@ Future<T> withPairingVerification<T>(
   required String deviceName,
   required String code,
   required Future<T> Function() connect,
+  VoidCallback? onCancel,
 }) async {
   final navigator = Navigator.of(context, rootNavigator: true);
-  final route = DialogRoute<void>(
+  late final DialogRoute<void> route;
+  route = DialogRoute<void>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => PairingVerificationDialog(deviceName: deviceName, code: code),
+    builder: (_) => PairingVerificationDialog(deviceName: deviceName, code: code,
+      onCancel: onCancel == null ? null : () {
+        onCancel();
+        if (navigator.mounted && route.isActive) navigator.removeRoute(route);
+      }),
   );
   navigator.push(route);
   try {

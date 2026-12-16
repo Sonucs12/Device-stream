@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../core/network_rules.dart';
+import '../core/pairing_cancellation.dart';
 import '../core/random_token.dart';
 import '../core/tls_identity.dart';
 import '../models/nearby_device.dart';
@@ -86,6 +87,9 @@ class EcosystemController extends ChangeNotifier {
   String? _clientToken;
   NearbyDevice? _target;
   Completer<bool>? _approval;
+  Object? get pendingApproval => _approval;
+  String? _incomingRequestId;
+  String? _incomingAddress;
   Timer? _retry;
   Timer? _reconnectExpiry;
   DeviceFinder? _retryFinder;
@@ -171,6 +175,18 @@ class EcosystemController extends ChangeNotifier {
         response.statusCode = HttpStatus.forbidden;
         return;
       }
+      if (request.method == 'POST' && request.uri.path == '/pair/cancel') {
+        final id = request.uri.queryParameters['request'];
+        if (validPairRequestId(id) && id == _incomingRequestId && address == _incomingAddress) {
+          if (_approval != null) approve(false);
+          else if (!connected && _hostToken != null) {
+            _forgetPairing(message: 'Pairing cancelled');
+            _changed();
+          }
+        }
+        response.statusCode = HttpStatus.noContent;
+        return;
+      }
       if (request.method == 'POST' && request.uri.path == '/pair') {
         final fingerprint = request.uri.queryParameters['fp'] ?? '';
         if (!canPair || !RegExp(r'^[a-f0-9]{64}$').hasMatch(fingerprint) ||
@@ -187,6 +203,8 @@ class EcosystemController extends ChangeNotifier {
         final name = raw.length > 80 ? raw.substring(0, 80) : raw;
         final approval = Completer<bool>();
         _approval = approval;
+        _incomingRequestId = request.uri.queryParameters['request'];
+        _incomingAddress = address;
         pendingPeer = name;
         pendingCode = verificationCode(_identity!.fingerprint);
         _changed();
@@ -199,6 +217,8 @@ class EcosystemController extends ChangeNotifier {
         pendingPeer = null;
         pendingCode = null;
         if (!allowed) {
+          _incomingRequestId = null;
+          _incomingAddress = null;
           response.statusCode = HttpStatus.forbidden;
         } else {
           _hostToken = randomToken();
@@ -236,8 +256,8 @@ class EcosystemController extends ChangeNotifier {
     if (request != null && !request.isCompleted) request.complete(allow);
   }
 
-  Future<bool> connect(NearbyDevice device) async {
-    if (!canPair) return false;
+  Future<bool> connect(NearbyDevice device, {PairingCancellation? cancellation}) async {
+    if (!canPair || cancellation?.cancelled == true) return false;
     if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(device.fingerprint) ||
         device.fingerprint == _identity?.fingerprint ||
         !isAllowedAddress(device.address, allowVpn: false) ||
@@ -251,8 +271,9 @@ class EcosystemController extends ChangeNotifier {
     final http = newPinnedClient(device.fingerprint);
     _pairClient = http;
     try {
+      cancellation?.attach(device, http);
       final request = await http.postUrl(Uri(scheme: 'https', host: device.address,
-          port: device.port, path: '/pair', queryParameters: {'name': _name(), 'fp': _identity!.fingerprint}));
+          port: device.port, path: '/pair', queryParameters: {'name': _name(), 'fp': _identity!.fingerprint, 'request': ?cancellation?.id}));
       request.followRedirects = false;
       final response = await request.close().timeout(const Duration(seconds: 40));
       final token = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 5));
@@ -418,6 +439,8 @@ class EcosystemController extends ChangeNotifier {
     _epoch++;
     approve(false);
     _approval = null;
+    _incomingRequestId = null;
+    _incomingAddress = null;
     pendingPeer = null;
     pendingCode = null;
     _cancelReconnectWork();

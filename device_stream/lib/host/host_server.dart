@@ -8,6 +8,7 @@ import '../core/media_types.dart';
 import '../core/random_token.dart';
 import '../core/download_permission.dart';
 import '../core/network_rules.dart';
+import '../core/pairing_cancellation.dart';
 import '../core/tls_identity.dart';
 import '../models/remote_entry.dart';
 import '../services/network_service.dart';
@@ -31,6 +32,7 @@ class HostServer {
     this._approve,
     this._allowVpn,
     this._rejectSelfConnections,
+    this._cancelApproval,
   ) {
     _server.listen(_handle);
   }
@@ -43,6 +45,10 @@ class HostServer {
   final bool _rejectSelfConnections;
   final _limiter = FailureLimiter();
   bool _asking = false;
+  final void Function()? _cancelApproval;
+  String? _requestId;
+  String? _requestAddress;
+  bool _pairCancelled = false;
 
   int get port => _server.port;
 
@@ -50,6 +56,7 @@ class HostServer {
     String folder, {
     required TlsIdentity identity,
     Approve? approve,
+    void Function()? cancelApproval,
     void Function()? onDevicesChanged,
     int port = 0,
     bool allowVpn = false,
@@ -74,6 +81,7 @@ class HostServer {
       approve,
       allowVpn,
       rejectSelfConnections,
+      cancelApproval,
     );
   }
 
@@ -170,6 +178,15 @@ class HostServer {
       }
       return;
     }
+    if (request.method == 'POST' && path == '/pair/cancel') {
+      final id = request.uri.queryParameters['request'];
+      if (_asking && validPairRequestId(id) && id == _requestId && address == _requestAddress) {
+        _pairCancelled = true;
+        _cancelApproval?.call();
+      }
+      response.statusCode = HttpStatus.noContent;
+      return;
+    }
     if (request.method == 'POST' && path == '/pair') {
       await _pair(request, address);
       return;
@@ -242,19 +259,25 @@ class HostServer {
       return;
     }
     _asking = true;
+    _requestId = request.uri.queryParameters['request'];
+    _requestAddress = address;
+    _pairCancelled = false;
     try {
       final name = _nameOf(request);
       // No point asking the user when there is no place left.
       if (!registry.hasRoom(name, address, _idOf(request))) {
         request.response.statusCode = HttpStatus.serviceUnavailable;
-      } else if (await ask(name, address)) {
+      } else if (await ask(name, address) && !_pairCancelled) {
         _grant(request, address);
       } else {
-        _limiter.fail(address);
+        if (!_pairCancelled) _limiter.fail(address);
         request.response.statusCode = HttpStatus.forbidden;
       }
     } finally {
       _asking = false;
+      _requestId = null;
+      _requestAddress = null;
+      _pairCancelled = false;
     }
   }
 

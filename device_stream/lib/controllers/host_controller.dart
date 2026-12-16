@@ -199,6 +199,7 @@ class HostController extends ChangeNotifier {
         files: picked.files,
         identity: identity,
         approve: _approve,
+        cancelApproval: () => pairRequest.value?.reply(false),
         onDevicesChanged: _onDevicesChanged,
         port: options.port,
         allowVpn: options.allowVpn,
@@ -336,6 +337,7 @@ class HostController extends ChangeNotifier {
   }
 
   Future<void> _shutDown() async {
+    pairRequest.value?.reply(false);
     _addressTimer?.cancel();
     _responder?.stop();
     _responder = null;

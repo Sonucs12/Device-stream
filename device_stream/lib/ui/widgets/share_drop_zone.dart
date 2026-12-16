@@ -107,10 +107,16 @@ class _ShareDropZoneState extends State<ShareDropZone> {
       decoration: BoxDecoration(
         color: Color.alphaBlend(c.primary.withValues(alpha: _dragging ? .22 : .08), c.surfaceContainer),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _dragging ? c.primary : Colors.transparent, width: 1.5),
+        border: _canDrop ? null : Border.all(color: Colors.transparent, width: 1.5),
       ),
       child: Column(mainAxisSize: MainAxisSize.min, spacing: 14, children: [
-        SizedBox(width: 144, height: 94, child: CustomPaint(painter: _DropArt(c))),
+        SizedBox(width: 144, height: 94, child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 120),
+          child: _dragging
+              ? Icon(Icons.file_download_outlined, key: const ValueKey('drop-pointer'),
+                  size: 58, color: c.primary)
+              : CustomPaint(key: const ValueKey('drop-art'), painter: _DropArt(c)),
+        )),
         Text(
           _dragging
               ? 'Release to share'
@@ -137,9 +143,31 @@ class _ShareDropZoneState extends State<ShareDropZone> {
         final paths = details.files.map((file) => file.path).where((p) => p.isNotEmpty).toSet().toList();
         if (paths.isNotEmpty) unawaited(widget.onDrop!(paths));
       },
-      child: box,
+      child: CustomPaint(
+        foregroundPainter: _DashedDropBorder(_dragging ? c.primary : c.outline),
+        child: box,
+      ),
     );
   }
+}
+
+class _DashedDropBorder extends CustomPainter {
+  const _DashedDropBorder(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()..addRRect(RRect.fromRectAndRadius(
+      (Offset.zero & size).deflate(1), const Radius.circular(15)));
+    final paint = Paint()..color = color..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5..strokeCap = StrokeCap.round;
+    for (final metric in path.computeMetrics()) {
+      for (double start = 0; start < metric.length; start += 12) {
+        canvas.drawPath(metric.extractPath(start, (start + 7).clamp(0.0, metric.length).toDouble()), paint);
+      }
+    }
+  }
+  @override
+  bool shouldRepaint(covariant _DashedDropBorder oldDelegate) => oldDelegate.color != color;
 }
 
 class _DropArt extends CustomPainter {
