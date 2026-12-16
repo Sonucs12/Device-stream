@@ -11,6 +11,7 @@ import 'dialogs.dart';
 import 'messages.dart';
 import 'section_card.dart';
 import 'settings_sheet.dart';
+import 'shared_items_card.dart';
 import 'transfer_actions.dart';
 
 /// The devices that can read your share, with a way to remove each one.
@@ -150,10 +151,10 @@ Future<void> _showDownloadSettings(BuildContext context, HostController host,
     if (device != null) ...[
       if (!host.allowDownloads)
         OutlinedButton(onPressed: () => host.setAllowDownloads(true), child: const Text('Enable downloads for the share')),
-      const Divider(),
-      Text('Shared files', style: Theme.of(context).textTheme.titleMedium),
-      for (final item in host.deviceSharedItems(device))
-        Text(item),
+      SharedItemsCard(
+        label: 'Shared files',
+        items: device.shareDisplayItems ?? host.shareDisplayItems,
+      ),
       const SizedBox(height: 6),
       TransferActionGrid(minColumnWidth: 220, children: [
       BusyButton(
