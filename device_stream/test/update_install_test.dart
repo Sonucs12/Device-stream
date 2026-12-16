@@ -15,6 +15,7 @@ void main() {
   late int prompts;
   late bool allowed;
   late bool cached;
+  late bool online;
   final info = UpdateInfo(25, Uri.https('github.com', '/test'), 4, null);
 
   setUp(() async {
@@ -26,9 +27,11 @@ void main() {
     prompts = 0;
     allowed = false;
     cached = false;
+    online = true;
     controller = UpdateController(
       settings,
       isAndroid: true,
+      internetCheck: () async => online,
       isMetered: () async => true,
       cacheLookup: (_) async => cached ? apk : null,
       downloader: (_, progress, {required mobileData}) async {
@@ -103,13 +106,28 @@ void main() {
     expect(downloads, 1);
   });
 
-  test('verified cache skips mobile-data confirmation and download', () async {
+  test('verified cache skips internet check, mobile-data confirmation and download', () async {
+    online = false;
     cached = true;
     allowed = true;
     await controller.install(confirmMobileData: consent);
     expect(downloads, 0);
     expect(prompts, 0);
     expect(installs, 1);
+  });
+
+  test('offline download does not prompt or start and can retry', () async {
+    online = false;
+    await controller.install(confirmMobileData: consent);
+    expect(controller.status, UpdateStatus.failed);
+    expect(controller.message, contains('No internet connection'));
+    expect(controller.busy, isFalse);
+    expect(prompts, 0);
+    expect(downloads, 0);
+    expect(installs, 0);
+    online = true;
+    await controller.install(confirmMobileData: consent);
+    expect(downloads, 1);
   });
 
   test('a missing APK requires a fresh download', () async {

@@ -11,12 +11,14 @@ void main() {
     final pending = Completer<UpdateInfo?>();
     var calls = 0;
     final controller = UpdateController(settings, isAndroid: true,
+      internetCheck: () async => true,
       updateLookup: () {
         calls++;
         return pending.future;
       });
     final first = controller.check();
     expect(controller.status, UpdateStatus.checking);
+    await tester.pump();
     await tester.pump(const Duration(minutes: 4, seconds: 59));
     expect(controller.busy, isTrue);
     await tester.pump(const Duration(seconds: 1));
@@ -25,6 +27,7 @@ void main() {
     expect(controller.busy, isFalse);
     expect(controller.message, contains('timed out'));
     final retry = controller.check();
+    await tester.pump();
     expect(calls, 1);
     await tester.pump(const Duration(minutes: 5));
     await retry;
@@ -39,8 +42,10 @@ void main() {
     final settings = SettingsController();
     final pending = Completer<UpdateInfo?>();
     final controller = UpdateController(settings, isAndroid: true,
+      internetCheck: () async => true,
       updateLookup: () => pending.future);
     final check = controller.check(quiet: true);
+    await tester.pump();
     await tester.pump(const Duration(minutes: 5));
     await check;
     expect(controller.status, UpdateStatus.idle);

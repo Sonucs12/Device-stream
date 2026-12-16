@@ -38,6 +38,27 @@ String get _assetName {
       : 'DeviceStream.apk';
 }
 
+/// A small HTTPS probe of the update provider. A local hotspot or Wi-Fi
+/// connection alone does not prove internet access. No release data is fetched.
+Future<bool> canReachUpdateServer() async {
+  const deadline = Duration(seconds: 8);
+  final client = HttpClient()..connectionTimeout = deadline;
+  try {
+    return await (() async {
+      final request = await client.headUrl(Uri.https('github.com', '/'));
+      request.followRedirects = false;
+      final response = await request.close();
+      await response.drain<void>();
+      // Even an HTTP error means the HTTPS endpoint was reachable.
+      return true;
+    })().timeout(deadline);
+  } catch (_) {
+    return false;
+  } finally {
+    client.close(force: true);
+  }
+}
+
 /// Returns the newer release, or null when this one is current.
 Future<UpdateInfo?> findUpdate({bool allowWindowsPatch = true}) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 30);

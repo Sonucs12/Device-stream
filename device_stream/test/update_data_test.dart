@@ -50,6 +50,7 @@ void main() {
     metered = true;
     controller = UpdateController(
       settings,
+      internetCheck: () async => true,
       isMetered: () async => metered,
       cacheLookup: (_) async => null,
       downloader: (info, progress, {required mobileData}) async {

@@ -32,7 +32,9 @@ class UpdateController extends ChangeNotifier {
     Future<bool> Function(String)? apkInstaller,
     bool? isAndroid,
     Future<UpdateInfo?> Function()? updateLookup,
-  })  : _updateLookup = updateLookup, _isMetered = isMetered ?? AndroidBridge.isUpdateNetworkMetered,
+    Future<bool> Function()? internetCheck,
+  })  : _internetCheck = internetCheck ?? canReachUpdateServer,
+        _updateLookup = updateLookup, _isMetered = isMetered ?? AndroidBridge.isUpdateNetworkMetered,
         _download = downloader ?? downloadUpdate,
         _cacheLookup = cacheLookup ?? cachedUpdate,
         _installApk = apkInstaller ?? AndroidBridge.installApk,
@@ -40,6 +42,16 @@ class UpdateController extends ChangeNotifier {
 
   final SettingsController _settings;
   final Future<UpdateInfo?> Function()? _updateLookup;
+  final Future<bool> Function() _internetCheck;
+  static const _offlineMessage = 'No internet connection. Check your network and try again.';
+
+  Future<bool> _ensureInternet({bool quiet = false}) async {
+    bool reachable;
+    try { reachable = await _internetCheck(); } catch (_) { reachable = false; }
+    if (reachable) return true;
+    _set(quiet ? UpdateStatus.idle : UpdateStatus.failed, quiet ? null : _offlineMessage);
+    return false;
+  }
   static const _checkTimeout = Duration(minutes: 5);
   Future<({UpdateInfo? next, File? cached, bool velopackReady})>? _checkWork;
   final Future<bool> Function() _isMetered;
@@ -96,6 +108,7 @@ class UpdateController extends ChangeNotifier {
     if (busy || (appBuild == 0 && _updateLookup == null)) return;
     _set(UpdateStatus.checking);
     try {
+      if (!await _ensureInternet(quiet: quiet)) return;
       final seen = Future<void>.delayed(
         Duration(milliseconds: quiet ? 0 : 800),
       );
@@ -153,6 +166,7 @@ class UpdateController extends ChangeNotifier {
       if (file == null) {
         _downloadedFile = null;
         _downloadedUpdate = null;
+        if (!await _ensureInternet()) return;
         var allowData = _settings.value.mobileDataForUpdates;
         if (!allowData && await _isMetered()) {
           // Re-read after the async network check.
@@ -163,6 +177,8 @@ class UpdateController extends ChangeNotifier {
               _set(UpdateStatus.available);
               return;
             }
+            // The connection may have changed while the consent dialog was open.
+            if (!await _ensureInternet()) return;
             allowData = true;
             if (consent == UpdateDataConsent.always) {
               await _settings.update(
@@ -225,6 +241,7 @@ class UpdateController extends ChangeNotifier {
     try {
       if (!next.isVelopack) throw StateError('Check for updates again.');
       if (!_velopackReady) {
+        if (!await _ensureInternet()) return;
         windowsDownloadBytes = null;
         progress = 0;
         _set(UpdateStatus.downloading);
