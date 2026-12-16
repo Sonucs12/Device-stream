@@ -11,19 +11,18 @@ class TransferTile extends StatelessWidget {
   final VoidCallback? onCancel;
 
   static String _progressText(Transfer transfer) {
-    final speed = transfer.speed.read(transfer.received);
-    final text = formatProgress(transfer.received, transfer.entry.size);
-    return speed > 0 ? '$text · ${formatSpeed(speed)}' : text;
+    return formatProgress(transfer.received, transfer.entry.size);
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return RepaintBoundary(child: ListenableBuilder(
       listenable: transfer,
-      builder: (context, _) {
+      child: FileNameText(transfer.entry.name),
+      builder: (context, title) {
         final status = transfer.status;
         return ListTile(
-          title: FileNameText(transfer.entry.name),
+          title: title,
           subtitle: Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Column(
@@ -44,33 +43,13 @@ class TransferTile extends StatelessWidget {
             ],
             ),
           ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (!transfer.cancelling) switch (status) {
-            TransferStatus.running => IconButton(
-                onPressed: transfer.pause,
-                icon: const Icon(Icons.pause),
-                tooltip: 'Pause',
-              ),
-            TransferStatus.done => const Icon(Icons.check_circle),
-            _ => IconButton(
-                onPressed: transfer.start,
-                icon: const Icon(Icons.play_arrow),
-                tooltip: 'Resume',
-              ),
-              },
-              if (status != TransferStatus.done && onCancel != null)
-                IconButton(
-                  onPressed: transfer.cancelling ? null : onCancel,
-                  icon: const Icon(Icons.delete_outline),
-                  tooltip: 'Cancel transfer',
-                  color: Theme.of(context).colorScheme.error,
-                ),
-            ],
-          ),
+          trailing: status == TransferStatus.done
+              ? const Icon(Icons.check_circle, color: Colors.green)
+              : status == TransferStatus.failed && !transfer.cancelling
+                  ? TextButton(onPressed: transfer.start, child: const Text('Retry'))
+                  : null,
         );
       },
-    );
+    ));
   }
 }

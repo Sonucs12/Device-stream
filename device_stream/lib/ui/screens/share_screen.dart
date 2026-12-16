@@ -179,11 +179,6 @@ class ShareScreen extends StatelessWidget {
             // Android's folder picker does not allow the storage root.
             onAll: Platform.isAndroid ? () => _shareEverything(context) : null,
           ),
-          OutlinedButton.icon(
-            onPressed: host.busy ? null : host.connectFirst,
-            icon: const Icon(Icons.devices),
-            label: const Text('Connect first'),
-          ),
         ],
       );
 }

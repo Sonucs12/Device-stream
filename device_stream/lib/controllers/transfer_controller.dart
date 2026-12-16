@@ -204,8 +204,9 @@ class Transfer extends ChangeNotifier {
   void _onProgress(int bytes) {
     received = bytes;
     if (_sinceNotice.elapsedMilliseconds >= 1000) _notice();
-    // At most ten repaints a second.
-    if (_sinceUpdate.elapsedMilliseconds < 100) return;
+    // At most four visual progress notifications per second. I/O and
+    // transfer control continue independently at full speed.
+    if (_sinceUpdate.elapsedMilliseconds < 250) return;
     _sinceUpdate.reset();
     notifyListeners();
   }

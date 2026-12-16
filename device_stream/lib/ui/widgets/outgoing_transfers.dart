@@ -20,31 +20,11 @@ class OutgoingTransfers extends StatefulWidget {
 }
 
 String _progressText(OutgoingTransfer transfer) {
-  final text = '${formatProgress(transfer.sent, transfer.total, finished: transfer.finished)}'
+  return '${formatProgress(transfer.sent, transfer.total, finished: transfer.finished)}'
       ' · ${(transfer.progress * 100).floor()}%';
-  if (!transfer.streaming) return text;
-  final speed = transfer.speed.read(transfer.sent);
-  return speed > 0 ? '$text · ${formatSpeed(speed)}' : text;
 }
 
 class _OutgoingTransfersState extends State<OutgoingTransfers> {
-  late final Timer _refresh;
-
-  @override
-  void initState() {
-    super.initState();
-    _refresh = Timer.periodic(const Duration(milliseconds: 500), (_) {
-      if (widget.host.devices.value.any((d) => d.outgoing.any((t) => t.streaming))) {
-        setState(() {});
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _refresh.cancel();
-    super.dispose();
-  }
 
   String _status(ClientSession device, OutgoingTransfer transfer) {
     if (transfer.finished) {
@@ -102,7 +82,8 @@ class _OutgoingTransfersState extends State<OutgoingTransfers> {
                     Row(
                       spacing: 12,
                       children: [
-                        _UploadIcon(active: transfer.streaming && !transfer.cancelled, sent: transfer.finished && transfer.sentFully),
+                        Icon(transfer.finished && transfer.sentFully ? Icons.check_circle : Icons.upload,
+                          color: transfer.finished && transfer.sentFully ? Colors.green : transfer.streaming ? colors.primary : null),
                         Expanded(child: FileNameText(transfer.name, style: Theme.of(context).textTheme.bodyLarge)),
                       ],
                     ),
@@ -110,14 +91,7 @@ class _OutgoingTransfersState extends State<OutgoingTransfers> {
                     Row(
                       spacing: 8,
                       children: [
-                        Expanded(child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 6,
-                          children: [
-                            if (!transfer.finished) LinearProgressIndicator(value: transfer.progress),
-                            Text(_progressText(transfer), style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant)),
-                          ],
-                        )),
+                        Expanded(child: _OutgoingProgress(transfer: transfer)),
                         if (!transfer.finished && transfer.id != null && !transfer.cancelled)
                           IconButton(
                             tooltip: transfer.streaming ? 'Pause' : 'Resume',
@@ -152,54 +126,70 @@ class _OutgoingTransfersState extends State<OutgoingTransfers> {
   );
 }
 
-/// A small local animation; never rebuild the entire transfer card per frame.
-class _UploadIcon extends StatefulWidget {
-  const _UploadIcon({required this.active, required this.sent});
-  final bool active;
-  final bool sent;
+/// Only this progress subtree refreshes as bytes change. The rest of the
+/// card, completed history and other pages do not rebuild on each tick.
+class _OutgoingProgress extends StatefulWidget {
+  const _OutgoingProgress({required this.transfer});
+  final OutgoingTransfer transfer;
 
   @override
-  State<_UploadIcon> createState() => _UploadIconState();
+  State<_OutgoingProgress> createState() => _OutgoingProgressState();
 }
 
-class _UploadIconState extends State<_UploadIcon> with SingleTickerProviderStateMixin {
-  late final AnimationController _animation = AnimationController(vsync: this, duration: const Duration(milliseconds: 800));
+class _OutgoingProgressState extends State<_OutgoingProgress> {
+  Timer? _timer;
+  int _last = -1;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _update();
+  void initState() {
+    super.initState();
+    _sync();
   }
 
   @override
-  void didUpdateWidget(covariant _UploadIcon oldWidget) {
+  void didUpdateWidget(covariant _OutgoingProgress oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _update();
+    _sync();
   }
 
-  void _update() {
-    if (widget.active && !MediaQuery.disableAnimationsOf(context)) {
-      if (!_animation.isAnimating) _animation.repeat(reverse: true);
-    } else {
-      _animation.stop();
-      _animation.value = 0;
+  void _sync() {
+    final transfer = widget.transfer;
+    if (!transfer.streaming || transfer.finished || transfer.cancelled) {
+      _timer?.cancel();
+      _timer = null;
+      return;
     }
+    _timer ??= Timer.periodic(const Duration(milliseconds: 500), (_) {
+      final current = widget.transfer;
+      if (!current.streaming || current.finished || current.cancelled) {
+        _timer?.cancel();
+        _timer = null;
+        return;
+      }
+      if (_last == current.sent) return;
+      _last = current.sent;
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
-    _animation.dispose();
+    _timer?.cancel();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _animation,
-    child: Icon(widget.sent ? Icons.check_circle_outline : Icons.upload,
-      color: widget.active ? Theme.of(context).colorScheme.primary : null),
-    builder: (context, child) => Transform.translate(
-      offset: Offset(0, -3 * _animation.value),
-      child: child,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final transfer = widget.transfer;
+    _last = transfer.sent;
+    return RepaintBoundary(child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 6,
+      children: [
+        if (!transfer.finished) LinearProgressIndicator(value: transfer.progress),
+        Text(_progressText(transfer), style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant)),
+      ],
+    ));
+  }
 }

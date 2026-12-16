@@ -4,7 +4,6 @@ import '../../controllers/connections_controller.dart';
 import '../../controllers/host_controller.dart';
 import '../../controllers/settings_controller.dart';
 import '../../controllers/transfer_controller.dart';
-import '../widgets/dialogs.dart';
 import '../widgets/outgoing_transfers.dart';
 import '../widgets/page_body.dart';
 import '../widgets/receive_files_card.dart';
@@ -68,18 +67,6 @@ class _Downloading extends StatelessWidget {
 
   final TransferController transfers;
 
-  Future<void> _confirmCancel(BuildContext context, Transfer item) async {
-    final yes = await confirmDialog(
-      context,
-      title: 'Cancel download?',
-      detail: item.entry.name,
-      message: 'Stop this transfer and remove its incomplete download?',
-      action: 'Cancel transfer',
-      cancel: 'Keep',
-    );
-    if (yes) await transfers.cancel(item);
-  }
-
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: transfers,
@@ -101,7 +88,6 @@ class _Downloading extends StatelessWidget {
                   child: TransferTile(
                     key: ObjectKey(item),
                     transfer: item,
-                    onCancel: () => _confirmCancel(context, item),
                   ),
                 ),
             ],

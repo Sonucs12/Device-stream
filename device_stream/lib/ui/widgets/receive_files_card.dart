@@ -23,7 +23,6 @@ import 'busy_button.dart';
 import 'dialog_details.dart';
 import 'file_icon.dart';
 import 'messages.dart';
-import 'muted_text.dart';
 import 'receive_dialog.dart';
 import 'receive_files_graphic.dart';
 import 'section_card.dart';
@@ -204,14 +203,12 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
     super.dispose();
   }
   bool _busy = false;
-  String? _status;
 
   Future<void> _run(Future<void> Function() action) async {
     if (_busy) return;
     _stopReceiver();
     setState(() {
       _busy = true;
-      _status = null;
     });
     try {
       await action();
@@ -226,8 +223,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
       if (mounted) {
         setState(() {
           _busy = false;
-          _status = null;
-        });
+            });
         _syncReceiver();
       }
     }
@@ -254,7 +250,6 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
       });
 
   Future<void> _receiveInvite(PairingInfo invite) async {
-    setState(() => _status = 'Connecting…');
     final client = await widget.connections.connect(invite.fingerprint, () => joinShare(invite, _myName), port: invite.port);
     await _review(client);
   }
@@ -278,9 +273,6 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
 
   Future<void> _review(RemoteClient client, {bool onlyOffer = false}) async {
       if (!mounted) return;
-      setState(() {
-        _status = 'Reading file list…';
-      });
       await client.ping();
       final revision = client.transferOffer;
       final hasOffer = revision.isNotEmpty;
@@ -338,7 +330,6 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
     return SectionCard(
       icon: LucideIcons.download,
       title: 'Receive files',
-      subtitle: _status == null ? null : MutedText(_status!, height: 1.3),
       children: [
         ListenableBuilder(
           listenable: widget.connections,
@@ -367,11 +358,16 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
                   ),
                 ValueListenableBuilder<bool>(
                   valueListenable: _ready,
-                  builder: (context, ready, _) => OnlineDot(
-                    online: ready,
-                    label: ready ? 'Ready to receive' : 'Not discoverable',
-                    alignment: MainAxisAlignment.center,
-                  ),
+                  builder: (context, ready, _) {
+                    // Reviewing a request suspends broadcast discovery, but
+                    // already authenticated online devices can still offer files.
+                    final available = ready || online.isNotEmpty;
+                    return OnlineDot(
+                      online: available,
+                      label: available ? 'Ready to receive' : _busy ? 'Connecting…' : 'Not discoverable',
+                      alignment: MainAxisAlignment.center,
+                    );
+                  },
                 ),
                 TransferActionGrid(
                   children: [
