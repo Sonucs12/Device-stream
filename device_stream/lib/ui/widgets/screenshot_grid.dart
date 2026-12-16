@@ -11,7 +11,7 @@ import 'item_action_menu.dart';
 
 typedef ImageTask = Future<void> Function(EcosystemItem item);
 
-enum _ImageAction { view, open, copy, save }
+enum _ImageAction { view, open, copy, save, remove }
 
 bool get _mobile => defaultTargetPlatform == TargetPlatform.android ||
     defaultTargetPlatform == TargetPlatform.iOS;
@@ -28,6 +28,7 @@ Future<void> showScreenshotMenu(BuildContext context, EcosystemItem item, {
   required ImageTask onSave,
   ImageTask? onCopy,
   ImageTask? onOpen,
+  ImageTask? onRemove,
   Offset? position,
 }) async {
   final action = await showItemActionMenu<_ImageAction>(context,
@@ -49,6 +50,8 @@ Future<void> showScreenshotMenu(BuildContext context, EcosystemItem item, {
       if (onCopy != null)
         const ItemMenuAction(_ImageAction.copy, 'Copy image', Icons.copy),
       const ItemMenuAction(_ImageAction.save, 'Save', Icons.download),
+      if (item.sent && onRemove != null)
+        const ItemMenuAction(_ImageAction.remove, 'Remove screenshot', Icons.close),
     ],
   );
   if (!context.mounted || action == null) return;
@@ -57,6 +60,7 @@ Future<void> showScreenshotMenu(BuildContext context, EcosystemItem item, {
     case _ImageAction.open: await onOpen?.call(item);
     case _ImageAction.copy: await onCopy?.call(item);
     case _ImageAction.save: await onSave(item);
+    case _ImageAction.remove: await onRemove?.call(item);
   }
 }
 
@@ -69,6 +73,7 @@ class ScreenshotGrid extends StatelessWidget {
     required this.onSave,
     this.onCopy,
     this.onOpen,
+    this.onRemove,
   });
 
   final List<EcosystemItem> items;
@@ -77,6 +82,7 @@ class ScreenshotGrid extends StatelessWidget {
   /// Null where the image cannot be put on the clipboard.
   final ImageTask? onCopy;
   final ImageTask? onOpen;
+  final ImageTask? onRemove;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -100,6 +106,7 @@ class ScreenshotGrid extends StatelessWidget {
               onSave: onSave,
               onCopy: onCopy,
               onOpen: onOpen,
+              onRemove: items[index].sent ? onRemove : null,
             ),
           );
         },
@@ -113,12 +120,14 @@ class _ScreenshotTile extends StatefulWidget {
     required this.onSave,
     required this.onCopy,
     required this.onOpen,
+    required this.onRemove,
   });
 
   final EcosystemItem item;
   final ImageTask onSave;
   final ImageTask? onCopy;
   final ImageTask? onOpen;
+  final ImageTask? onRemove;
 
   @override
   State<_ScreenshotTile> createState() => _ScreenshotTileState();
@@ -143,6 +152,7 @@ class _ScreenshotTileState extends State<_ScreenshotTile> {
     onSave: widget.onSave,
     onCopy: widget.onCopy,
     onOpen: widget.onOpen,
+    onRemove: widget.onRemove,
     position: position,
   );
 
@@ -186,6 +196,7 @@ class _ScreenshotTileState extends State<_ScreenshotTile> {
                 Positioned(
                   top: 6,
                   right: 6,
+                  left: 6,
                   child: ValueListenableBuilder<bool>(
                     valueListenable: _hover,
                     builder: (context, hovering, child) => IgnorePointer(
@@ -200,6 +211,8 @@ class _ScreenshotTileState extends State<_ScreenshotTile> {
                       onCopy: widget.onCopy == null ? null : () => widget.onCopy!(widget.item),
                       onView: _view,
                       onSave: () => widget.onSave(widget.item),
+                      onRemove: widget.onRemove == null ? null : () => widget.onRemove!(widget.item),
+                      wrap: true,
                     ),
                   ),
                 ),
@@ -213,23 +226,26 @@ class _ScreenshotTileState extends State<_ScreenshotTile> {
 
 /// Shared action styling in thumbnails and full-image previews.
 class _ImageActions extends StatelessWidget {
-  const _ImageActions({this.onCopy, this.onView, required this.onSave, this.onClose});
+  const _ImageActions({this.onCopy, this.onView, required this.onSave, this.onClose, this.onRemove, this.wrap = false});
   final VoidCallback? onCopy;
   final VoidCallback? onView;
   final VoidCallback onSave;
   final VoidCallback? onClose;
+  final VoidCallback? onRemove;
+  final bool wrap;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    spacing: 4,
-    children: [
+  Widget build(BuildContext context) {
+    final buttons = <Widget>[
       if (onCopy != null) _HoverButton(icon: Icons.copy, tooltip: 'Copy image', onPressed: onCopy!),
       if (onView != null) _HoverButton(icon: Icons.open_in_full, tooltip: 'View', onPressed: onView!),
       _HoverButton(icon: Icons.download, tooltip: 'Save', onPressed: onSave),
+      if (onRemove != null) _HoverButton(icon: Icons.close, tooltip: 'Remove screenshot', onPressed: onRemove!),
       if (onClose != null) _HoverButton(icon: Icons.close, tooltip: 'Close', onPressed: onClose!),
-    ],
-  );
+    ];
+    return wrap ? Wrap(alignment: WrapAlignment.end, spacing: 4, runSpacing: 4, children: buttons)
+        : Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: buttons);
+  }
 }
 
 class _HoverButton extends StatelessWidget {

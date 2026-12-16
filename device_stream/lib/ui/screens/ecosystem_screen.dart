@@ -150,6 +150,11 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
     if (mounted) showMessage(context, 'No image viewer could open this screenshot.', error: true);
   }
 
+  Future<void> _removeScreenshot(EcosystemItem item) async {
+    final synced = controller.removeSentScreenshot(item);
+    if (mounted && !synced) showMessage(context, 'Removed from local history. Original files are kept.');
+  }
+
   Future<void> _save(EcosystemItem item) async {
     try {
       final saved = await controller.save(item);
@@ -223,6 +228,7 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
             onSave: _save,
             onCopy: _copyImage,
             onOpen: _openImage,
+            onRemove: _removeScreenshot,
           ),
       ],
     );

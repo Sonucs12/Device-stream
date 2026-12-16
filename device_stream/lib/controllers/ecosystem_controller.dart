@@ -30,7 +30,7 @@ enum EcosystemKind { text, link, screenshot }
 
 class EcosystemItem {
   const EcosystemItem(this.id, this.kind, this.value, this.source, this.time,
-      {this.file, this.size = 0, this.sent = false});
+      {this.file, this.size = 0, this.sent = false, this.sessionEpoch});
   final String id;
   final EcosystemKind kind;
   final String value;
@@ -39,6 +39,8 @@ class EcosystemItem {
   final File? file;
   final int size;
   final bool sent;
+  // Only the original authenticated pairing can retract this screenshot.
+  final int? sessionEpoch;
 }
 
 bool isEcosystemLink(String text) {
@@ -132,6 +134,8 @@ class EcosystemController extends ChangeNotifier {
   String? status;
   String? sharedText;
   final List<EcosystemItem> _items = [];
+  final _removedScreenshots = <String>{};
+  final _pendingScreenshotRemovals = <String>{};
   List<EcosystemItem> get items => List.unmodifiable(_items);
   bool get connected => _socket != null;
 
@@ -397,6 +401,9 @@ class EcosystemController extends ChangeNotifier {
     socket.pingInterval = const Duration(seconds: 8);
     status = null;
     if (syncPaused) _sendSyncState();
+    for (final id in _pendingScreenshotRemovals) {
+      _sendScreenshotControl('remove-screenshot', id);
+    }
     if (Platform.isAndroid && clipboardSync && !syncPaused) {
       unawaited(_native.invokeMethod<void>('checkClipboard').catchError((Object _) {}));
     }
@@ -408,7 +415,7 @@ class EcosystemController extends ChangeNotifier {
       if (_socket != socket) return;
       // Tiny control frames bypass the bounded image/data queue. Applying
       // them before the next payload arrives also preserves resume ordering.
-      if (_handleSyncState(message)) return;
+      if (_handleSyncState(message) || _handleScreenshotControl(message)) return;
       if (_queued >= 12) return;
       _queued++;
       final syncEpoch = _syncEpoch;
@@ -428,6 +435,64 @@ class EcosystemController extends ChangeNotifier {
       }
     } catch (_) {}
     return false;
+  }
+
+  void _sendScreenshotControl(String kind, String id) {
+    try { _socket?.add(jsonEncode({'kind': kind, 'id': id})); }
+    catch (_) { /* A pending removal is retried on the same pairing. */ }
+  }
+
+  bool _handleScreenshotControl(dynamic message) {
+    if (message is! String || message.length > 128) return false;
+    try {
+      final data = jsonDecode(message);
+      if (data is! Map) return false;
+      final kind = data['kind'];
+      if (kind != 'remove-screenshot' && kind != 'screenshot-removed') return false;
+      final id = data['id'];
+      if (!enabled || !validPairRequestId(id is String ? id : null)) return true;
+      if (id is! String) return true;
+      if (kind == 'screenshot-removed') {
+        _pendingScreenshotRemovals.remove(id);
+        return true;
+      }
+      // Control frames bypass the bounded image queue, even while sync is
+      // paused. A tombstone prevents an already queued image reappearing.
+      final item = _items.where((x) => x.id == id).firstOrNull;
+      if (item != null && (item.sent || item.kind != EcosystemKind.screenshot ||
+          item.sessionEpoch != _epoch)) return true;
+      _removedScreenshots.add(id);
+      if (_removedScreenshots.length > 128) _removedScreenshots.remove(_removedScreenshots.first);
+      if (item != null) _removeCachedScreenshot(item);
+      _sendScreenshotControl('screenshot-removed', id);
+      return true;
+    } catch (_) { return false; }
+  }
+
+  /// Remove a sent image from history, not the source photo or saved copies.
+  /// Return whether removal was requested from the original paired peer.
+  bool removeSentScreenshot(EcosystemItem item) {
+    if (_disposed || !item.sent || item.kind != EcosystemKind.screenshot ||
+        !_items.contains(item)) return false;
+    final sync = paired && item.sessionEpoch == _epoch;
+    _removeCachedScreenshot(item);
+    if (sync) {
+      _pendingScreenshotRemovals.add(item.id);
+      if (_pendingScreenshotRemovals.length > 128) {
+        _pendingScreenshotRemovals.remove(_pendingScreenshotRemovals.first);
+      }
+      _sendScreenshotControl('remove-screenshot', item.id);
+    }
+    return sync;
+  }
+
+  void _removeCachedScreenshot(EcosystemItem item) {
+    if (!_items.remove(item)) return;
+    final file = item.file;
+    if (file != null) {
+      unawaited(file.delete().then<void>((_) {}, onError: (Object _) {}));
+    }
+    _changed();
   }
 
   void _lost(WebSocket socket) {
@@ -495,6 +560,8 @@ class EcosystemController extends ChangeNotifier {
   // An old HTTP or WebSocket completion cannot change a new pairing's state.
   void _forgetPairing({String? message}) {
     _epoch++;
+    _removedScreenshots.clear();
+    _pendingScreenshotRemovals.clear();
     _setSyncPaused(false);
     approve(false);
     _approval = null;
@@ -752,7 +819,7 @@ class EcosystemController extends ChangeNotifier {
 
   Future<void> _copyReceivedItem(EcosystemItem item, WebSocket socket) async {
     final syncEpoch = _syncEpoch;
-    bool allowed() => !_disposed && enabled && !syncPaused && syncEpoch == _syncEpoch && _socket == socket && copyReceived;
+    bool allowed() => !_disposed && enabled && !syncPaused && syncEpoch == _syncEpoch && _socket == socket && copyReceived && _items.contains(item);
     if (!allowed() || item.sent) return;
     try {
       if (item.kind == EcosystemKind.screenshot) {
@@ -880,7 +947,7 @@ class EcosystemController extends ChangeNotifier {
         http?.close(force: true);
         return;
       }
-      if (kind == 'sync-state') return;
+      if (kind == 'sync-state' || kind == 'remove-screenshot' || kind == 'screenshot-removed') return;
       if (syncPaused || syncEpoch != _syncEpoch) return;
       final id = data['id'];
       if (id is! String || !RegExp(r'^[A-Za-z0-9_-]{32}$').hasMatch(id) || _items.any((x) => x.id == id)) return;
@@ -892,6 +959,7 @@ class EcosystemController extends ChangeNotifier {
         _add(item);
         await _copyReceivedItem(item, socket);
       } else if (kind == 'screenshot') {
+        if (_removedScreenshots.contains(id)) return;
         final encoded = data['data'];
         final name = data['name'];
         if (encoded is! String || name is! String || encoded.length > (_maxImage * 4 ~/ 3 + 4)) return;
@@ -906,7 +974,7 @@ class EcosystemController extends ChangeNotifier {
   Directory? _cache;
   Future<EcosystemItem?> _storeImage(String id, String name, Uint8List bytes, String source, {bool sent = false, int? syncEpoch}) async {
     final extension = _imageExtension(bytes);
-    if (extension == null || _disposed) return null;
+    if (extension == null || _disposed || (!sent && _removedScreenshots.contains(id))) return null;
     final epoch = _epoch;
     final root = await getTemporaryDirectory();
     final folder = _cache ??= Directory(p.join(root.path, 'ecosystem-${randomToken()}'));
@@ -915,8 +983,8 @@ class EcosystemController extends ChangeNotifier {
     final label = safe.isEmpty || safe.length > 150 ? 'Screenshot$extension' : '${p.basenameWithoutExtension(safe)}$extension';
     final file = File(p.join(folder.path, '$id$extension'));
     await file.writeAsBytes(bytes, flush: true);
-    if (_disposed || epoch != _epoch || syncPaused || (syncEpoch != null && syncEpoch != _syncEpoch)) { await file.delete(); return null; }
-    final item = EcosystemItem(id, EcosystemKind.screenshot, label, source, DateTime.now(), file: file, size: bytes.length, sent: sent);
+    if (_disposed || epoch != _epoch || syncPaused || (syncEpoch != null && syncEpoch != _syncEpoch) || (!sent && _removedScreenshots.contains(id))) { await file.delete(); return null; }
+    final item = EcosystemItem(id, EcosystemKind.screenshot, label, source, DateTime.now(), file: file, size: bytes.length, sent: sent, sessionEpoch: epoch);
     _add(item);
     return item;
   }

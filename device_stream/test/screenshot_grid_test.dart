@@ -7,6 +7,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('only sent screenshots offer removal in the shared action sheet', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final sent = EcosystemItem('sent', EcosystemKind.screenshot, 'Sent.png', 'PC', DateTime(2026), sent: true);
+    final received = EcosystemItem('received', EcosystemKind.screenshot, 'Received.png', 'Phone', DateTime(2026));
+    EcosystemItem? removed;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ScreenshotGrid(
+      items: [sent, received], onSave: (_) async {},
+      onRemove: (item) async { removed = item; },
+    ))));
+    await tester.tap(find.byKey(const ValueKey('received')));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove screenshot'), findsNothing);
+    Navigator.of(tester.element(find.text('View'))).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sent')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove screenshot'));
+    await tester.pumpAndSettle();
+    expect(removed, same(sent));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Windows uses four columns with fit thumbnails and no grid border', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
