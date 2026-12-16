@@ -33,7 +33,6 @@ class TransfersScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PageBody(
         title: 'Transfers',
-        subtitle: 'Send and receive files between devices.',
         children: [
           OutgoingTransfers(host: host),
           _Downloading(transfers),

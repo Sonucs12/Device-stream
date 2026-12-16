@@ -201,7 +201,6 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
   Widget build(BuildContext context) {
     return PageBody(
       title: 'Watch',
-      subtitle: 'View photos, play videos and listen to music from another device.',
       children: [
         ViewingList(connections: widget.connections, transfers: widget.transfers),
         if (_busy) const Text('Connecting…'),

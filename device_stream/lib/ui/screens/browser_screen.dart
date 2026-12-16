@@ -211,17 +211,19 @@ class _BrowserScreenState extends State<BrowserScreen> {
               tooltip: 'Cancel selection',
               onPressed: _clearSelection,
             ) : null,
-            title: _selecting ? Text('${_selectedFiles.length} selected') : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(_browser.title),
-                Text(
-                  _browser.isRoot ? (widget.downloadOnly ? 'Select files to receive' : 'Shared files') : '/${_browser.displayPath}',
-                  style: theme.textTheme.bodySmall,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
+            title: _selecting
+                ? Text('${_selectedFiles.length} selected')
+                : _browser.isRoot
+                    ? Text(_browser.title)
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(_browser.title),
+                          Text('/${_browser.displayPath}',
+                            style: theme.textTheme.bodySmall,
+                            overflow: TextOverflow.ellipsis),
+                        ],
+                      ),
             actions: mobile ? null : _toolbar(grid),
 
           ),

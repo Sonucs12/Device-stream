@@ -25,7 +25,6 @@ class AboutScreen extends StatelessWidget {
     appBar: AppBar(title: const Text('About')),
     body: PageBody(
       title: 'DeviceStream',
-      subtitle: 'Watch and share files directly between your devices.',
       children: [
         const _AppHeader(),
         SectionCard(
@@ -136,7 +135,6 @@ class _ProjectLicenseScreen extends StatelessWidget {
       future: rootBundle.loadString('assets/LICENSE.txt'),
       builder: (context, snapshot) => PageBody(
         title: 'License',
-        subtitle: 'Personal and noncommercial use',
         children: [
           if (snapshot.hasData)
             SelectableText(snapshot.data!)
@@ -150,26 +148,15 @@ class _ProjectLicenseScreen extends StatelessWidget {
   );
 }
 
-/// The app icon and one-line promise at the top of the page.
+/// The app icon at the top of the page.
 class _AppHeader extends StatelessWidget {
   const _AppHeader();
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      spacing: 8,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Image.asset('assets/logo.png', width: 88, height: 88),
-        ),
-        Text(
-          'Stream files between your own devices.\nPrivate, offline, no account.',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Center(
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: Image.asset('assets/logo.png', width: 88, height: 88),
+    ),
+  );
 }

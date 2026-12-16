@@ -160,7 +160,6 @@ class UserGuideScreen extends StatelessWidget {
     appBar: AppBar(title: const Text('User guide')),
     body: PageBody(
       title: 'How to use DeviceStream',
-      subtitle: 'Choose a topic. This guide is available offline.',
       children: [
         for (final topic in _topics)
           Card(
@@ -188,7 +187,6 @@ class _GuideTopicScreen extends StatelessWidget {
     appBar: AppBar(title: const Text('User guide')),
     body: PageBody(
       title: topic.title,
-      subtitle: topic.summary,
       children: [
         for (final (title, paragraphs) in topic.sections)
           SectionCard(

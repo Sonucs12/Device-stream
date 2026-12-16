@@ -2,12 +2,15 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import 'dialog_details.dart';
+
 class Option<T> {
-  const Option(this.value, this.label, {this.icon});
+  const Option(this.value, this.label, {this.icon, this.iconColor});
 
   final T value;
   final String label;
   final IconData? icon;
+  final Color? iconColor;
 }
 
 /// A list of choices in a bottom sheet, used by every menu. It can be swiped
@@ -16,6 +19,7 @@ Future<T?> showOptions<T>(
   BuildContext context, {
   required String title,
   required List<Option<T>> options,
+  IconData? headingIcon,
   T? selected,
 }) {
   const row = 56.0;
@@ -42,16 +46,14 @@ Future<T?> showOptions<T>(
           controller: scroll,
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
           children: [
-            ListTile(
-              title: Text(
-                title,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: DialogHeading(icon: headingIcon, title: title),
             ),
             for (final option in options)
               ListTile(
                 mouseCursor: SystemMouseCursors.click,
-                leading: option.icon == null ? null : Icon(option.icon),
+                leading: option.icon == null ? null : Icon(option.icon, color: option.iconColor),
                 title: Text(option.label),
                 trailing: option.value == selected
                     ? const Icon(Icons.check)

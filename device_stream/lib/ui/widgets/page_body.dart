@@ -7,14 +7,12 @@ class PageBody extends StatelessWidget {
   const PageBody({
     super.key,
     required this.title,
-    this.subtitle = '',
     required this.children,
     this.maxWidth = 640,
     this.spacing = 16,
   });
 
   final String title;
-  final String subtitle;
   final List<Widget> children;
   final double maxWidth;
   final double spacing;
@@ -36,27 +34,12 @@ class PageBody extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: spacing,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: text.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          height: 1.2,
-                        ),
-                      ),
-                      if (subtitle.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          subtitle,
-                          style: text.bodyMedium?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
-                    ],
+                  Text(
+                    title,
+                    style: text.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      height: 1.2,
+                    ),
                   ),
                   ...children,
                 ],

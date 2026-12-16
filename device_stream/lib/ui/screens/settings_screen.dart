@@ -70,8 +70,6 @@ class SettingsScreen extends StatelessWidget {
         final value = settings.value;
         return PageBody(
           title: 'Settings',
-          subtitle: 'Port and VPN changes apply the next time you start '
-              'sharing.',
           children: [
             SectionCard(
               icon: Icons.wifi,
@@ -133,14 +131,12 @@ class SettingsScreen extends StatelessWidget {
               children: [
                 SettingSwitch(
                   title: 'Mobile data for downloads',
-                  description: 'Allow file downloads over VPN.',
                   value: value.mobileData,
                   onChanged: (on) =>
                       settings.update(value.copyWith(mobileData: on)),
                 ),
                 SettingSwitch(
                   title: 'Mobile data for updates',
-                  description: 'Download app updates without asking.',
                   value: value.mobileDataForUpdates,
                   onChanged: (on) => settings.update(
                     settings.value.copyWith(mobileDataForUpdates: on),

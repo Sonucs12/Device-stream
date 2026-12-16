@@ -43,11 +43,12 @@ class _ShareDropZoneState extends State<ShareDropZone> {
     final pick = await showOptions<_Pick>(
       context,
       title: 'Choose what to share',
+      headingIcon: Icons.folder_open,
       options: [
-        const Option(_Pick.files, 'Select files', icon: Icons.insert_drive_file_outlined),
-        const Option(_Pick.folder, 'Select folder', icon: Icons.folder_outlined),
+        const Option(_Pick.files, 'Select files', icon: Icons.insert_drive_file, iconColor: Colors.blue),
+        const Option(_Pick.folder, 'Select folder', icon: Icons.folder, iconColor: Colors.amber),
         if (widget.onAll != null)
-          const Option(_Pick.all, 'Share all phone files', icon: Icons.phone_android),
+          const Option(_Pick.all, 'Share all phone files', icon: Icons.phone_android, iconColor: Colors.teal),
       ],
     );
     if (pick == null || !mounted) return;
@@ -74,12 +75,12 @@ class _ShareDropZoneState extends State<ShareDropZone> {
     return MenuAnchor(
       menuChildren: [
         MenuItemButton(
-          leadingIcon: const Icon(Icons.insert_drive_file_outlined),
+          leadingIcon: const Icon(Icons.insert_drive_file, color: Colors.blue),
           onPressed: widget.enabled ? () => unawaited(widget.onFiles()) : null,
           child: const Text('Select files'),
         ),
         MenuItemButton(
-          leadingIcon: const Icon(Icons.folder_outlined),
+          leadingIcon: const Icon(Icons.folder, color: Colors.amber),
           onPressed: widget.enabled ? () => unawaited(widget.onFolder()) : null,
           child: const Text('Select folder'),
         ),

@@ -2,16 +2,17 @@ import 'package:flutter/material.dart';
 
 /// A left-aligned dialog heading matching the section card title.
 class DialogHeading extends StatelessWidget {
-  const DialogHeading({super.key, required this.icon, required this.title});
+  const DialogHeading({super.key, this.icon, required this.title});
 
-  final IconData icon;
+  final IconData? icon;
   final String title;
 
   @override
   Widget build(BuildContext context) => Row(
         spacing: 12,
         children: [
-          Icon(icon, size: 24, color: Theme.of(context).colorScheme.primary),
+          if (icon != null)
+            Icon(icon, size: 24, color: Theme.of(context).colorScheme.primary),
           Expanded(
             child: Text(
               title,

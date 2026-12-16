@@ -64,8 +64,6 @@ class ShareScreen extends StatelessWidget {
         final pairing = host.pairing;
         return PageBody(
           title: 'Share',
-          subtitle: 'Others can watch and, if allowed, download. They can never change or '
-              'delete your files.',
           children: [
             if (pairing == null) _chooser(context) else ...[
               SectionCard(
