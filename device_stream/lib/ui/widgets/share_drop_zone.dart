@@ -15,14 +15,15 @@ class ShareDropZone extends StatefulWidget {
     super.key,
     required this.enabled,
     required this.onFiles,
-    required this.onFolder,
+    this.onFolder,
     this.onDrop,
     this.onAll,
   });
 
   final bool enabled;
   final Future<void> Function() onFiles;
-  final Future<void> Function() onFolder;
+  final Future<void> Function()? onFolder;
+  bool get filesOnly => onFolder == null;
 
   /// Windows only.
   final Future<void> Function(List<String>)? onDrop;
@@ -40,6 +41,10 @@ class _ShareDropZoneState extends State<ShareDropZone> {
   bool get _canDrop => Platform.isWindows && widget.onDrop != null;
 
   Future<void> _choose() async {
+    if (widget.filesOnly) {
+      await widget.onFiles();
+      return;
+    }
     final pick = await showOptions<_Pick>(
       context,
       title: 'Choose what to share',
@@ -56,7 +61,7 @@ class _ShareDropZoneState extends State<ShareDropZone> {
       case _Pick.files:
         await widget.onFiles();
       case _Pick.folder:
-        await widget.onFolder();
+        await widget.onFolder?.call();
       case _Pick.all:
         await widget.onAll?.call();
     }
@@ -81,7 +86,7 @@ class _ShareDropZoneState extends State<ShareDropZone> {
         ),
         MenuItemButton(
           leadingIcon: const Icon(Icons.folder, color: Colors.amber),
-          onPressed: widget.enabled ? () => unawaited(widget.onFolder()) : null,
+          onPressed: widget.enabled ? () => unawaited(widget.onFolder!()) : null,
           child: const Text('Select folder'),
         ),
       ],
@@ -125,12 +130,14 @@ class _ShareDropZoneState extends State<ShareDropZone> {
         )),
         Text(
           _dragging
-              ? 'Release to share'
-              : _canDrop ? 'Drop files or folders here' : 'Tap to select files or folders',
+              ? (widget.filesOnly ? 'Release to select' : 'Release to share')
+              : widget.filesOnly
+                  ? (_canDrop ? 'Drop files here' : 'Tap to select files')
+                  : (_canDrop ? 'Drop files or folders here' : 'Tap to select files or folders'),
           textAlign: TextAlign.center,
           style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
         ),
-        _selectButton(),
+        if (!widget.filesOnly) _selectButton(),
       ]),
     );
     if (!_canDrop) {
@@ -151,7 +158,11 @@ class _ShareDropZoneState extends State<ShareDropZone> {
       },
       child: CustomPaint(
         foregroundPainter: _DashedDropBorder(_dragging ? c.primary : c.outline),
-        child: box,
+        child: widget.filesOnly ? InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: widget.enabled ? _choose : null,
+          child: box,
+        ) : box,
       ),
     );
   }

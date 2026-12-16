@@ -263,6 +263,12 @@ class HostController extends ChangeNotifier {
     if (_sending) await stop();
   }
 
+  void pauseOutgoing(ClientSession session, OutgoingTransfer transfer) =>
+      _server?.registry.pauseOutgoing(session, transfer);
+
+  void resumeOutgoing(ClientSession session, OutgoingTransfer transfer) =>
+      _server?.registry.resumeOutgoing(session, transfer);
+
   void cancelOutgoing(ClientSession session, OutgoingTransfer transfer) =>
       _server?.registry.cancelOutgoing(session, transfer);
 

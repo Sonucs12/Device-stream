@@ -3,6 +3,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('file-only picker opens directly without a select menu', (tester) async {
+    var picked = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ShareDropZone(
+      enabled: true,
+      onFiles: () async { picked++; },
+    ))));
+    await tester.pumpAndSettle();
+    expect(find.text('Tap to select files'), findsOneWidget);
+    expect(find.text('Select'), findsNothing);
+    await tester.tap(find.text('Tap to select files'));
+    await tester.pumpAndSettle();
+    expect(picked, 1);
+    expect(find.text('Select folder'), findsNothing);
+  });
   testWidgets('tap-to-select zone keeps the shared file and folder artwork visible', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;

@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
 import '../core/safe_name.dart';
+import '../core/random_token.dart';
 import '../core/download_permission.dart';
 import '../models/remote_entry.dart';
 import 'remote_client.dart';
@@ -16,7 +18,32 @@ class FileDownload {
     required this.entry,
     required this.directory,
     required this.newClient,
-  });
+    String? transferId,
+  }) : transferId = transferId ?? randomToken();
+
+  final String transferId;
+
+  /// A separate authenticated request works even when the data stream is paused.
+  /// Null means the host has no record yet (or predates this protocol).
+  Future<String?> control([String? action]) async {
+    final client = newClient();
+    const limit = Duration(seconds: 3);
+    try {
+      final target = uri.replace(path: '/transfer-control', queryParameters: {
+        'id': transferId,
+        if (action != null) 'action': action,
+      });
+      final request = await (action == null ? client.getUrl(target) : client.postUrl(target)).timeout(limit);
+      headers.forEach(request.headers.set);
+      final response = await request.close().timeout(limit);
+      final body = await response.transform(utf8.decoder).join().timeout(limit);
+      if (response.statusCode == HttpStatus.notFound) return null;
+      if (response.statusCode != HttpStatus.ok) throw const RemoteException('Could not synchronize transfer.');
+      return body;
+    } finally {
+      client.close(force: true);
+    }
+  }
 
   final Uri uri;
   final Map<String, String> headers;
@@ -67,12 +94,17 @@ class FileDownload {
         if (_cancelled) throw const RemoteException('Paused');
         final request = await client.getUrl(uri);
         headers.forEach(request.headers.set);
+        request.headers.set('x-devicestream-transfer-id', transferId);
+        onProgress(received);
         if (received > 0) {
           request.headers.set(HttpHeaders.rangeHeader, 'bytes=$received-');
         }
         final response = await request.close();
         final resumed = response.statusCode == HttpStatus.partialContent;
         if (!resumed && response.statusCode != HttpStatus.ok) {
+          final state = response.headers.value('x-devicestream-transfer-state');
+          if (state == 'paused') throw const RemoteException('Paused');
+          if (state == 'cancelled') throw const RemoteException('Cancelled by sender');
           throw RemoteException(
             response.statusCode == HttpStatus.forbidden &&
                     response.headers.value(downloadPermissionHeader) == 'blocked'

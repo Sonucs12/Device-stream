@@ -24,6 +24,7 @@ import 'receive_dialog.dart';
 import 'section_card.dart';
 import 'transfer_actions.dart';
 import 'file_name_text.dart';
+import 'transfer_device_list.dart';
 
 enum _ReceiveChoice { download, browse, watch }
 
@@ -200,25 +201,15 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
               spacing: 8,
               children: [
                 if (devices.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 2,
-                      children: [
-                        const Text('Connected devices', style: TextStyle(fontWeight: FontWeight.w600)),
-                        for (final device in devices)
-                          ListTile(
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                            visualDensity: const VisualDensity(vertical: -2),
-                            leading: const Icon(Icons.devices_other),
-                            title: Text(device.client.deviceName),
-                            subtitle: Text(device.transferOffer.isNotEmpty ? 'Incoming files available' : device.online ? 'Connected' : 'Not reachable'),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: _busy ? null : () => _receiveConnected(device),
-                          ),
-                      ],
-                    ),
+                  TransferDeviceList(
+                    children: [
+                      for (final device in devices)
+                        TransferDeviceRow(
+                          name: device.client.deviceName,
+                          status: device.transferOffer.isNotEmpty ? 'Incoming files available' : device.online ? 'Connected' : 'Not reachable',
+                          onTap: _busy ? null : () => _receiveConnected(device),
+                        ),
+                    ],
                   ),
                 if (Platform.isAndroid)
                   BusyButton(

@@ -1,4 +1,5 @@
 import 'package:device_stream/ui/theme.dart';
+import 'package:device_stream/ui/widgets/heading_style.dart';
 import 'package:device_stream/ui/widgets/page_body.dart';
 import 'package:device_stream/ui/widgets/smooth_scroll.dart';
 import 'package:flutter/material.dart';
@@ -8,8 +9,11 @@ void main() {
   test('dialog title matches shared section heading size', () {
     for (final brightness in Brightness.values) {
       final theme = appTheme(brightness);
-      expect(theme.dialogTheme.titleTextStyle?.fontSize,
-          theme.textTheme.titleMedium?.fontSize);
+      final shared = headingStyle(theme.textTheme, theme.colorScheme);
+      final dialog = theme.dialogTheme.titleTextStyle;
+      expect(dialog?.fontSize, shared.fontSize);
+      expect(dialog?.fontWeight, shared.fontWeight);
+      expect(dialog?.color, shared.color);
     }
   });
 
