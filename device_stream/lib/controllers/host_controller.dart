@@ -233,7 +233,7 @@ class HostController extends ChangeNotifier {
       _shareDisplayItems = connectionOnly || forTransfer ? const [] : server.shareDisplayItems;
       await AndroidBridge.requestNotifications();
       _addressTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-        _reportViewers();
+        if (_reportViewers()) _notify();
         _refreshAddresses();
       });
       await _ensureResponder();
@@ -386,19 +386,22 @@ class HostController extends ChangeNotifier {
     _notify();
   }
 
-  void _reportViewers() {
-    if (_disposed) return;
+  bool _reportViewers() {
+    if (_disposed) return false;
+    var changed = false;
     for (final session in _server?.registry.sessions ?? <ClientSession>[]) {
       final active = session.isActive;
       final before = _active[session.token] ?? false;
       _active[session.token] = active;
       if (active == before) continue;
+      changed = true;
       if (active) {
         onEvent?.call('${session.name} connected.');
       } else {
         onEvent?.call('${session.name} disconnected.', error: true);
       }
     }
+    return changed;
   }
 
   Future<bool> _approve(String name, String address) async {

@@ -47,7 +47,7 @@ class _ShareScreenState extends State<ShareScreen> {
   _SharePageState _snapshot() => (
     link: host.hasBrowsableShare ? host.pairing?.encode() : null,
     busy: host.busy,
-    nearby: _page.nearby,
+    nearby: !host.hasPublicSend && host.sharedItems.isNotEmpty,
   );
 
   void _changed() {
@@ -136,7 +136,7 @@ class _ShareScreenState extends State<ShareScreen> {
                 ],
               ),
               ConnectedDevices(host: host,
-                nearby: !host.hasPublicSend && host.sharedItems.isNotEmpty
+                nearby: _page.nearby
                     ? _NearbyViewers(host: host, activeTab: activeTab) : null,
               ),
               SectionCard(
