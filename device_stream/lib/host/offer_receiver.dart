@@ -10,7 +10,7 @@ import '../models/receive_info.dart';
 
 /// Waits for one share sent by a device that scanned this device's code.
 class OfferReceiver {
-  OfferReceiver._(this._server, this.key, this._fingerprint, this._approveNearby, this._approveQr) {
+  OfferReceiver._(this._server, this.key, this._fingerprint, this._approveNearby) {
     _server.listen(_handle);
   }
 
@@ -18,7 +18,6 @@ class OfferReceiver {
   final String key;
   final String _fingerprint;
   final Future<bool> Function(PairingInfo)? _approveNearby;
-  final Future<bool> Function(PairingInfo)? _approveQr;
   bool _pending = false;
   final _offer = Completer<PairingInfo>();
 
@@ -26,7 +25,6 @@ class OfferReceiver {
 
   static Future<OfferReceiver> start(TlsIdentity identity, {
     Future<bool> Function(PairingInfo)? approveNearby,
-    Future<bool> Function(PairingInfo)? approveQr,
   }) async =>
       OfferReceiver._(
         await HttpServer.bindSecure(
@@ -37,7 +35,6 @@ class OfferReceiver {
         randomToken(),
         identity.fingerprint,
         approveNearby,
-        approveQr,
       );
 
   ReceiveInfo info(List<String> hosts) => ReceiveInfo(
@@ -70,11 +67,10 @@ class OfferReceiver {
     try {
       var share = PairingInfo.tryParse(await utf8.decoder.bind(request).join().timeout(const Duration(seconds: 5)));
       if (share?.fingerprint == _fingerprint) share = null;
-      if (share != null && (nearby || _approveQr != null)) {
+      if (share != null && nearby) {
         // No QR credential is broadcast. A person at the receiver must
         // explicitly approve this offer before its invitation is consumed.
-        final approve = nearby ? _approveNearby! : _approveQr!;
-        if (!await approve(share)) share = null;
+        if (!await _approveNearby!(share)) share = null;
       }
       if (share == null) request.response.statusCode = HttpStatus.forbidden;
       await request.response.close();

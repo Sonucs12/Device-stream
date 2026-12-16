@@ -37,6 +37,7 @@ class HostServer {
     this._cancelApproval,
     this._publicOffer,
     this._publicItems,
+    this._requireAcceptance,
   ) {
     _server.listen(_handle);
   }
@@ -51,6 +52,8 @@ class HostServer {
   final Approve? _approve;
   final bool _allowVpn;
   final bool _rejectSelfConnections;
+  final bool _requireAcceptance;
+  bool get hasPublicOffer => _publicOffer != null;
   final _limiter = FailureLimiter();
   bool _asking = false;
   final void Function()? _cancelApproval;
@@ -59,28 +62,6 @@ class HostServer {
   bool _pairCancelled = false;
 
   int get port => _server.port;
-  // A sender has already chosen the receiver explicitly. Deliver a private,
-  // expiring one-use invite instead of bypassing approval on the public QR.
-  final _outgoingInvites = <String, ({DateTime expires, String generation})>{};
-
-  String createOutgoingInvite() {
-    final now = DateTime.now();
-    _outgoingInvites.removeWhere((_, invite) =>
-      !invite.expires.isAfter(now) || invite.generation != registry.inviteCode);
-    if (_outgoingInvites.length >= 8) _outgoingInvites.remove(_outgoingInvites.keys.first);
-    final token = randomToken();
-    _outgoingInvites[token] = (expires: now.add(const Duration(seconds: 90)),
-      generation: registry.inviteCode);
-    return token;
-  }
-
-  void revokeOutgoingInvite(String token) => _outgoingInvites.remove(token);
-
-  bool _consumeOutgoingInvite(String token) {
-    final invite = _outgoingInvites.remove(token);
-    return invite != null && invite.expires.isAfter(DateTime.now()) &&
-      invite.generation == registry.inviteCode;
-  }
 
   static Future<HostServer> start(
     String folder, {
@@ -95,6 +76,7 @@ class HostServer {
     List<String> files = const [],
     bool rejectSelfConnections = false,
     bool forTransfer = false,
+    bool requireAcceptance = false,
   }) async {
     // Chosen files replace the folder.
     final guard = files.isEmpty
@@ -116,6 +98,7 @@ class HostServer {
       cancelApproval,
       forTransfer ? guard : null,
       forTransfer ? List.unmodifiable(files.map(p.basename)) : const [],
+      requireAcceptance,
     );
   }
 
@@ -130,7 +113,22 @@ class HostServer {
     session.sharedItems = List.unmodifiable(files.isEmpty ? [folder] : files.map(p.basename));
     session.shareDisplayItems = guard.displayItems;
     session.shareRevision = randomToken().replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '');
+    if (_requireAcceptance) _stageShare(session);
     registry.onChanged();
+  }
+
+  void _stageShare(ClientSession session) {
+    session.shareAccepted = false;
+    session.shareRequest = randomToken();
+  }
+
+  /// Explicit resend of the same share, with a fresh decision revision.
+  bool requestShare(ClientSession session) {
+    if (!registry.sessions.contains(session) || session.revoked ||
+        (session.shareGuard ?? _guard).displayItems.isEmpty) return false;
+    _stageShare(session);
+    registry.onChanged();
+    return true;
   }
 
   /// Offer files only to this already authenticated receiver. Its existing
@@ -218,15 +216,8 @@ class HostServer {
     }
 
     if (request.method == 'POST' && path == '/join') {
-      final code = auth.replaceFirst('Invite ', '');
-      if (_consumeOutgoingInvite(code)) {
+      if (registry.isInvite(auth.replaceFirst('Invite ', ''))) {
         _grant(request, address);
-      } else if (registry.isInvite(code)) {
-        if (_approve == null || registry.isKnownDevice(_nameOf(request), address, _idOf(request))) {
-          _grant(request, address);
-        } else {
-          await _pair(request, address, inviteCode: code);
-        }
       } else {
         _limiter.fail(address);
         response.statusCode = HttpStatus.unauthorized;
@@ -259,6 +250,22 @@ class HostServer {
     }
     if (!registry.admits(session)) {
       response.statusCode = HttpStatus.serviceUnavailable;
+      return;
+    }
+    if (path == '/share-decision' && request.method == 'POST') {
+      session.lastSeen = DateTime.now();
+      final revision = request.uri.queryParameters['revision'];
+      final action = request.uri.queryParameters['action'];
+      if (revision == null || revision.isEmpty || revision != session.shareRequest ||
+          (action != 'accept' && action != 'decline')) {
+        response.statusCode = HttpStatus.conflict;
+      } else {
+        session.shareAccepted = action == 'accept';
+        session.shareRequest = '';
+        registry.onChanged();
+        response.write('ok');
+      }
+      _permissionHeader(response, session);
       return;
     }
     if (path == '/transfer-decision' && request.method == 'POST') {
@@ -330,6 +337,12 @@ class HostServer {
     if (session == null) {
       request.response.statusCode = HttpStatus.serviceUnavailable;
     } else {
+      if (_requireAcceptance && !session.shareReviewInitialized) {
+        session.shareReviewInitialized = true;
+        session.shareAccepted = false;
+        if (_guard.displayItems.isNotEmpty) _stageShare(session);
+        registry.onChanged();
+      }
       // Send-file QR/nearby invitations create an explicit transfer offer,
       // not a permanent Watch share. Rejoining never restores a revoked offer.
       final public = _publicOffer;
@@ -349,7 +362,7 @@ class HostServer {
     }
   }
 
-  Future<void> _pair(HttpRequest request, String address, {String? inviteCode}) async {
+  Future<void> _pair(HttpRequest request, String address) async {
     final ask = _approve;
     // One question at a time, so nobody can flood the screen with dialogs.
     if (ask == null || _asking) {
@@ -365,8 +378,7 @@ class HostServer {
       // No point asking the user when there is no place left.
       if (!registry.hasRoom(name, address, _idOf(request))) {
         request.response.statusCode = HttpStatus.serviceUnavailable;
-      } else if (await ask(name, address) && !_pairCancelled &&
-          (inviteCode == null || registry.isInvite(inviteCode))) {
+      } else if (await ask(name, address) && !_pairCancelled) {
         _grant(request, address);
       } else {
         if (!_pairCancelled) _limiter.fail(address);
@@ -381,6 +393,11 @@ class HostServer {
   }
 
   Future<void> _list(HttpRequest request, String path, ClientSession session) async {
+    // Pending shares expose only the root names for the review dialog.
+    if (!session.shareAccepted && (session.shareRequest.isEmpty || path.isNotEmpty)) {
+      request.response.statusCode = HttpStatus.forbidden;
+      return;
+    }
     final relative = _relative(session, path);
     if (relative == null) {
       request.response.statusCode = HttpStatus.notFound;
@@ -485,6 +502,12 @@ class HostServer {
         batch: batch, localPath: guard.selectedPaths[path.substring(prefix.length)]);
     }
     session.clearPendingOffer();
+    // An answered public invitation is no longer a pending send. Existing
+    // grants and other already-created targeted requests remain intact.
+    if (revision == _publicRevision) {
+      _publicOffer = null;
+      _publicItems = const [];
+    }
     registry.onChanged();
     response.write('ok');
   }
@@ -519,6 +542,8 @@ class HostServer {
     response.headers.set('x-devicestream-device-kind', DeviceKind.local.name);
     response.headers.set(downloadPermissionHeader, registry.canDownload(session) ? 'allowed' : 'blocked');
     response.headers.set('x-devicestream-share', session.shareRevision.isEmpty ? 'original' : session.shareRevision);
+    response.headers.set('x-devicestream-share-request', session.shareRequest);
+    response.headers.set('x-devicestream-share-access', session.shareAccepted ? 'accepted' : 'blocked');
     response.headers.set('x-devicestream-transfer', registry.canDownload(session) ? session.transferRevision : '');
   }
 
@@ -536,6 +561,11 @@ class HostServer {
       return;
     }
     final accepted = offer ? session.acceptedSends[path] : null;
+    if ((!offer && !session.shareAccepted) ||
+        (offer && _requireAcceptance && accepted == null && session.transferGuard != null)) {
+      response.statusCode = HttpStatus.forbidden;
+      return;
+    }
     final revision = offer ? accepted?.revision ?? session.transferRevision : session.shareRevision;
     final prefix = '@transfer-$revision/';
     final relative = offer
@@ -551,7 +581,7 @@ class HostServer {
     final file = File(real);
     final canPreview = preview &&
         (mediaKindFor(real) != MediaKind.other || isSubtitle(real));
-    bool permitted() => !session.revoked &&
+    bool permitted() => !session.revoked && (offer || session.shareAccepted) &&
         (accepted != null ? identical(session.acceptedSends[path], accepted)
             : (offer ? session.transferRevision : session.shareRevision) == revision) &&
         (registry.canDownload(session) || canPreview);

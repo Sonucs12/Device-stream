@@ -63,6 +63,8 @@ class RemoteClient {
   final ValueNotifier<bool> downloadsAllowed;
   final shareRevision = ValueNotifier<String>('original');
   String transferOffer = '';
+  String shareRequest = '';
+  bool shareAccepted = true;
   int _requestSequence = 0;
   int _offerSequence = 0;
   final _consumedOffers = <String>{};
@@ -120,7 +122,7 @@ class RemoteClient {
           ),
           fingerprint: invite.fingerprint,
           auth: 'Invite ${invite.code}',
-          limit: const Duration(seconds: 40),
+          limit: const Duration(seconds: 8),
         );
         return RemoteClient._(
           host,
@@ -133,9 +135,6 @@ class RemoteClient {
           grant.kind,
         )._withProxy();
       } on RemoteException catch (e) {
-        if (e.status == HttpStatus.forbidden) {
-          throw const RemoteException('The other device did not allow the connection.');
-        }
         refused = true;
         full = full || e.limitReached;
       } catch (_) {
@@ -286,6 +285,12 @@ class RemoteClient {
     }
   }
 
+  Future<void> decideShare(String revision, {required bool accept}) async {
+    await _get(_uri('/share-decision').replace(queryParameters: {
+      'revision': revision, 'action': accept ? 'accept' : 'decline',
+    }), decisionPaths: const []);
+  }
+
   /// Finds the device again after a network change, even at a new address.
   Future<bool> reconnect({bool discover = true}) =>
       _reconnecting ??= _reconnect(discover: discover).whenComplete(() => _reconnecting = null);
@@ -386,6 +391,11 @@ class RemoteClient {
     // An older in-flight ping cannot bring a consumed request back.
     if (sequence >= _offerSequence) {
       _offerSequence = sequence;
+      final shareAccess = response.headers.value('x-devicestream-share-access');
+      if (shareAccess != null) {
+        shareAccepted = shareAccess == 'accepted';
+        shareRequest = response.headers.value('x-devicestream-share-request') ?? '';
+      }
       final pending = response.headers.value('x-devicestream-transfer') ?? '';
       transferOffer = _consumedOffers.contains(pending) ? '' : pending;
     }

@@ -64,41 +64,34 @@ void main() {
     return response.statusCode;
   }
 
-  test('public QR requires approval for a new viewer but not an existing pairing', () async {
-    var allowed = false;
-    var approvals = 0;
-    final guarded = await HostServer.start(shared.path, identity: identity,
-      approve: (_, _) async { approvals++; return allowed; });
-    addTearDown(guarded.stop);
-    final qr = PairingInfo(hosts: const ['127.0.0.1'], port: guarded.port,
-      code: guarded.registry.inviteCode, name: 'host', fingerprint: identity.fingerprint);
-    await expectLater(RemoteClient.join(qr, 'phone', deviceId: 'phone-id'),
-      throwsA(isA<RemoteException>()));
-    expect(guarded.registry.sessions, isEmpty);
-    allowed = true;
-    final accepted = await RemoteClient.join(qr, 'phone', deviceId: 'phone-id');
-    addTearDown(accepted.close);
-    expect(approvals, 2);
-    final again = await RemoteClient.join(qr, 'phone', deviceId: 'phone-id');
-    addTearDown(again.close);
-    expect(approvals, 2);
-    expect(guarded.registry.sessions, hasLength(1));
-    expect(await again.list(''), isNotEmpty);
-  });
-
-  test('sender-initiated invite is one-use and does not prompt twice', () async {
-    var approvals = 0;
-    final guarded = await HostServer.start(shared.path, identity: identity,
-      approve: (_, _) async { approvals++; return false; });
+  test('share review gates access and declining preserves pairing for a fresh request', () async {
+    final guarded = await HostServer.start(shared.path, identity: identity, requireAcceptance: true);
     addTearDown(guarded.stop);
     final invite = PairingInfo(hosts: const ['127.0.0.1'], port: guarded.port,
-      code: guarded.createOutgoingInvite(), name: 'host', fingerprint: identity.fingerprint);
-    final accepted = await RemoteClient.join(invite, 'phone', deviceId: 'phone-id');
-    addTearDown(accepted.close);
-    expect(approvals, 0);
-    await expectLater(RemoteClient.join(invite, 'other', deviceId: 'other-id'),
-      throwsA(isA<RemoteException>()));
-    expect(guarded.registry.sessions, hasLength(1));
+      code: guarded.registry.inviteCode, name: 'host', fingerprint: identity.fingerprint);
+    final receiver = await RemoteClient.join(invite, 'phone', deviceId: 'review-phone');
+    addTearDown(receiver.close);
+    await receiver.ping();
+    final session = guarded.registry.sessions.single;
+    final token = session.token;
+    final revision = receiver.shareRequest;
+    expect(revision, isNotEmpty);
+    expect(receiver.shareAccepted, isFalse);
+    final file = (await receiver.list('')).single;
+    expect(await status(receiver.secureDownloadUri(file.path), receiver.headers), 403);
+    await receiver.decideShare(revision, accept: false);
+    expect(session.shareRequest, isEmpty);
+    expect(receiver.shareRequest, isEmpty);
+    expect(receiver.shareAccepted, isFalse);
+    await expectLater(receiver.list(''), throwsA(isA<RemoteException>()));
+    expect(guarded.requestShare(session), isTrue);
+    await receiver.ping();
+    expect(receiver.shareRequest, isNot(revision));
+    await receiver.decideShare(receiver.shareRequest, accept: true);
+    expect(receiver.shareAccepted, isTrue);
+    expect(receiver.shareRequest, isEmpty);
+    expect(await status(receiver.secureDownloadUri(file.path), receiver.headers), 200);
+    expect(session.token, token);
   });
 
   test('authenticated host reports its actual platform type', () async {
@@ -400,6 +393,8 @@ void main() {
     expect(revision, isNotEmpty);
     final token = public.registry.sessions.single.token;
     await receiver.decideTransferOffer(revision, const []);
+    expect(public.hasPublicOffer, isFalse);
+    expect(public.registry.sessions.single.transferItems, isEmpty);
     final rejoined = await RemoteClient.join(invite, 'receiver', deviceId: 'stable-receiver');
     addTearDown(rejoined.close);
     await rejoined.ping();

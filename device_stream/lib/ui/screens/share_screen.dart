@@ -145,8 +145,7 @@ class _ShareScreenState extends State<ShareScreen> {
                 children: [
                   RepaintBoundary(child: QrCode(link)),
                   const Text(
-                    'Scan this code or use the link to request access. '
-                    'Approve new devices before they can view shared files.',
+                    'Scan this code or use the link to connect. Accept the shared files on the receiving device.',
                     textAlign: TextAlign.center,
                   ),
                   ActionButtons(

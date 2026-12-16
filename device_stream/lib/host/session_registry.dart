@@ -86,6 +86,10 @@ class ClientSession {
   List<String>? sharedItems;
   List<SharedItem>? shareDisplayItems;
   String shareRevision = '';
+  // File sharing consent is independent of the trusted pairing token.
+  bool shareReviewInitialized = false;
+  bool shareAccepted = true;
+  String shareRequest = '';
 
   // A targeted send is separate from the device's browsable share.
   PathGuard? transferGuard;
@@ -161,9 +165,6 @@ class SessionRegistry {
   /// The same check before a device has a token.
   bool hasRoom(String name, String address, [String? deviceId]) =>
       admits(_known(name, address, deviceId));
-
-  bool isKnownDevice(String name, String address, String? deviceId) =>
-      _known(name, address, deviceId) != null;
 
   /// A known device keeps its session, and with it any restrictions. Older
   /// viewers send no id and are matched by name and address.

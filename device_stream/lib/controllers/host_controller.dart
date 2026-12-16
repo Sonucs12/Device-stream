@@ -131,6 +131,8 @@ class HostController extends ChangeNotifier {
     }
   }
 
+  bool resendShare(ClientSession device) => _server?.requestShare(device) ?? false;
+
   /// Shown when a nearby device asks, so both people can compare it.
   String get code =>
       _fingerprint.isEmpty ? '' : verificationCode(_fingerprint);
@@ -221,6 +223,7 @@ class HostController extends ChangeNotifier {
         maxDevices: () => settings.value.maxDevices,
         rejectSelfConnections: true,
         forTransfer: forTransfer,
+        requireAcceptance: !connectionOnly,
       );
       if (_disposed) {
         await server.stop();
@@ -304,16 +307,11 @@ class HostController extends ChangeNotifier {
   /// Sends the current share to a device showing a receive code.
   Future<String> sendTo(ReceiveInfo target, {bool nearby = false}) async {
     final share = pairing;
-    final server = _server;
-    if (share == null || server == null) return 'Start sharing first.';
-    final code = server.createOutgoingInvite();
-    final invite = PairingInfo(hosts: share.hosts, port: share.port,
-      code: code, name: share.name, fingerprint: share.fingerprint);
+    if (share == null) return 'Start sharing first.';
     try {
-      await sendOffer(target, invite, nearby: nearby);
-      return 'Request accepted. Check the other device.';
+      await sendOffer(target, share, nearby: nearby);
+      return 'Connected. Check the other device.';
     } on RemoteException catch (e) {
-      server.revokeOutgoingInvite(code);
       return e.message;
     }
   }
@@ -394,6 +392,11 @@ class HostController extends ChangeNotifier {
 
   void _onDevicesChanged() {
     if (_disposed) return;
+    if (_sending && _server?.hasPublicOffer == false) {
+      _sending = false;
+      _sharedItems = const [];
+      folder = 'No files selected';
+    }
     devices.value = _server?.registry.sessions ?? const [];
     _reportViewers();
     _notify();
