@@ -76,6 +76,10 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             "devicestream/android",
         )
+        val pairingChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "devicestream/pairing_notifications")
+        PairingActionReceiver.onDecision = { token, allow ->
+            pairingChannel.invokeMethod("decision", mapOf("token" to token, "allow" to allow))
+        }
         SharingService.onStopRequested = { channel.invokeMethod("stopRequested", null) }
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -108,6 +112,15 @@ class MainActivity : FlutterActivity() {
                 "openConnectionSettings" -> openConnectionSettings(call.arguments as String, result)
                 "openSettings" -> {
                     openSettings(call.arguments as String)
+                    result.success(null)
+                }
+                "pairingNotification" -> {
+                    Notifications.pairing(this,
+                        call.argument<Int>("id") ?: 0,
+                        call.argument<String>("token") ?: "",
+                        call.argument<String>("name") ?: "Nearby device",
+                        call.argument<String>("code") ?: "",
+                        call.argument<String>("description") ?: "")
                     result.success(null)
                 }
                 "notify" -> {
@@ -581,6 +594,9 @@ class MainActivity : FlutterActivity() {
         installerChannel = null
         ecosystemBridge?.close()
         ecosystemBridge = null
+        PairingActionReceiver.onDecision = null
+        Notifications.cancel(this, 71)
+        Notifications.cancel(this, 72)
         SharingService.onStopRequested = null
         super.onDestroy()
     }

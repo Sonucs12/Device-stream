@@ -8,6 +8,24 @@ class AndroidBridge {
   AndroidBridge._();
 
   static const _channel = MethodChannel('devicestream/android');
+  static const _pairingChannel = MethodChannel('devicestream/pairing_notifications');
+  static bool get supportsPairingNotifications => Platform.isAndroid;
+
+  static void onPairingDecision(void Function(String, bool)? handler) {
+    if (!Platform.isAndroid) return;
+    _pairingChannel.setMethodCallHandler(handler == null ? null : (call) async {
+      final args = call.arguments;
+      if (call.method == 'decision' && args is Map && args['token'] is String && args['allow'] is bool) {
+        handler(args['token'] as String, args['allow'] as bool);
+      }
+    });
+  }
+
+  static Future<void> showPairingNotification(int id, String token, String name,
+      String code, String description) => _invoke('pairingNotification', {
+        'id': id, 'token': token, 'name': name, 'code': code, 'description': description,
+      });
+
   static const _installerChannel = MethodChannel('devicestream/install_status');
 
   static void onInstallerStatus(void Function(String)? handler) {

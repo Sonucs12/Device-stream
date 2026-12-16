@@ -394,6 +394,7 @@ class HostController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    pairRequest.value?.reply(false);
     _addressTimer?.cancel();
     _responder?.stop();
     _server?.stop();

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import '../core/random_token.dart';
 
 import '../controllers/connections_controller.dart';
 import '../controllers/ecosystem_controller.dart';
@@ -49,7 +52,7 @@ const List<Destination> _destinations = [
   (icon: Icons.settings, label: 'Settings'),
 ];
 
-class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
+class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsBindingObserver {
   final _selectedTab = RestorableInt(0);
   int get _index => _selectedTab.value;
 
@@ -103,6 +106,8 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    AndroidBridge.onPairingDecision(_notificationDecision);
     widget.host.pairRequest.addListener(_onPairRequest);
     widget.ecosystem.addListener(_onEcosystemPairRequest);
     widget.host.addListener(_onHostChange);
@@ -137,6 +142,10 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    AndroidBridge.onPairingDecision(null);
+    _fileNotice.clear();
+    _ecosystemNotice.clear();
     widget.host.pairRequest.removeListener(_onPairRequest);
     widget.ecosystem.removeListener(_onEcosystemPairRequest);
     widget.host.removeListener(_onHostChange);
@@ -149,61 +158,86 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
     super.dispose();
   }
 
-  Future<void> _onPairRequest() async {
-    final request = widget.host.pairRequest.value;
-    if (request == null) return;
-    final navigator = Navigator.of(context, rootNavigator: true);
-    final route = DialogRoute<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => PairingVerificationDialog(
-        deviceName: request.name,
-        code: widget.host.code,
-        approval: true,
-        description: 'Wants to view and download your shared files.',
-      ),
-    );
-    navigator.push(route).then((allow) => request.reply(allow ?? false));
-    // Close the dialog if the request times out first.
-    await request.answer;
-    if (navigator.mounted && route.isActive) navigator.removeRoute(route);
+  final _fileNotice = _PairNotice(71);
+  final _ecosystemNotice = _PairNotice(72);
+  bool get _foreground => WidgetsBinding.instance.lifecycleState == null ||
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _onPairRequest();
+    _onEcosystemPairRequest();
   }
 
-  DialogRoute<bool>? _ecosystemPairRoute;
-
-  // Incoming Ecosystem requests appear on any tab, just like file sharing.
-  void _onEcosystemPairRequest() {
+  void _notificationDecision(String token, bool allow) {
     if (!mounted) return;
+    if (_fileNotice.token == token &&
+        identical(_fileNotice.request, widget.host.pairRequest.value)) {
+      widget.host.pairRequest.value?.reply(allow);
+    } else if (_ecosystemNotice.token == token &&
+        identical(_ecosystemNotice.request, widget.ecosystem.pendingApproval)) {
+      widget.ecosystem.approve(allow);
+    }
+  }
+
+  void _onPairRequest() {
+    final request = widget.host.pairRequest.value;
+    _presentPair(
+      _fileNotice, request,
+      name: request?.name ?? '', code: widget.host.code,
+      description: 'Wants to view and download your shared files.',
+      reply: (allow) { request?.reply(allow); },
+    );
+  }
+
+  void _onEcosystemPairRequest() {
     final c = widget.ecosystem;
-    final name = c.pendingPeer;
-    final code = c.pendingCode;
-    final existing = _ecosystemPairRoute;
-    if (name == null || code == null) {
-      _ecosystemPairRoute = null;
-      if (existing != null && existing.isActive) {
-        existing.navigator?.removeRoute(existing);
+    final request = c.pendingApproval;
+    _presentPair(
+      _ecosystemNotice, request,
+      name: c.pendingPeer ?? '', code: c.pendingCode ?? '',
+      description: 'Wants to connect to Ecosystem.',
+      reply: (allow) { if (identical(c.pendingApproval, request)) c.approve(allow); },
+    );
+  }
+
+  void _presentPair(_PairNotice notice, Object? request, {
+    required String name, required String code, required String description,
+    required void Function(bool) reply,
+  }) {
+    if (!mounted) return;
+    if (!identical(notice.request, request)) {
+      notice.clear();
+      notice.request = request;
+      if (request != null) notice.token = randomToken();
+    }
+    if (request == null) return;
+    if (!_foreground && AndroidBridge.supportsPairingNotifications) {
+      if (!notice.notified) {
+        notice.notified = true;
+        unawaited(AndroidBridge.showPairingNotification(
+          notice.id, notice.token!, name, code, description,
+        ));
       }
       return;
     }
-    if (existing != null) return;
+    if (notice.notified) {
+      notice.notified = false;
+      unawaited(AndroidBridge.cancelNotification(notice.id));
+    }
+    if (notice.route != null) return;
     final navigator = Navigator.of(context, rootNavigator: true);
     final route = DialogRoute<bool>(
-      context: context,
-      barrierDismissible: false,
+      context: context, barrierDismissible: false,
       builder: (_) => PairingVerificationDialog(
-        deviceName: name,
-        code: code,
-        approval: true,
-        description: 'Wants to connect to Ecosystem.',
+        deviceName: name, code: code, approval: true, description: description,
       ),
     );
-    _ecosystemPairRoute = route;
-    navigator.push(route).then((allowed) {
-      if (_ecosystemPairRoute != route) return;
-      _ecosystemPairRoute = null;
-      if (mounted && c.pendingPeer == name && c.pendingCode == code) {
-        c.approve(allowed ?? false);
-      }
+    notice.route = route;
+    navigator.push(route).then((allow) {
+      if (!identical(notice.route, route) || !identical(notice.request, request)) return;
+      notice.route = null;
+      if (mounted) reply(allow ?? false);
     });
   }
 
@@ -242,5 +276,26 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin {
               onDestinationSelected: _select,
             ),
     );
+  }
+}
+
+/// Each request owns its notification and dialog. A stale action cannot
+/// approve another request, even from a device with the same name and code.
+class _PairNotice {
+  _PairNotice(this.id);
+  final int id;
+  Object? request;
+  String? token;
+  bool notified = false;
+  DialogRoute<bool>? route;
+
+  void clear() {
+    final previous = route;
+    route = null;
+    request = null;
+    token = null;
+    if (notified) unawaited(AndroidBridge.cancelNotification(id));
+    notified = false;
+    if (previous != null && previous.isActive) previous.navigator?.removeRoute(previous);
   }
 }

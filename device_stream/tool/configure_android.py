@@ -86,6 +86,13 @@ if 'UpdateDownloadReceiver' not in text:
         1,
     )
     manifest.write_text(text, encoding='utf-8')
+# Pairing decisions are delivered only by explicit immutable PendingIntents.
+text = manifest.read_text(encoding='utf-8')
+if 'PairingActionReceiver' not in text:
+    text = text.replace('</application>',
+        '    <receiver android:name=".PairingActionReceiver" android:exported="false"/>\n'
+        '    </application>', 1)
+    manifest.write_text(text, encoding='utf-8')
 update_xml = pathlib.Path('android/app/src/main/res/xml')
 update_xml.mkdir(parents=True, exist_ok=True)
 (update_xml / 'update_paths.xml').write_text(
