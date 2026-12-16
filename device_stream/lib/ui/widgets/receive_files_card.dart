@@ -344,7 +344,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
                 TransferActionGrid(
                   children: [
                     BusyButton(
-                      label: Platform.isAndroid ? 'Show QR' : 'Show QR code',
+                      label: 'Show QR',
                       icon: LucideIcons.qrCode,
                       onPressed: _busy ? null : _showCode,
                     ),
