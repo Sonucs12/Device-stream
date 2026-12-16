@@ -427,7 +427,20 @@ class HostServer {
       length,
     );
     final id = preview ? null : request.headers.value('x-devicestream-transfer-id');
-    final tracked = id != null && RegExp(r'^[A-Za-z0-9_-]{32}, 'bytes')
+    final tracked = id != null && id.length == 32 && RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(id);
+    final sourceKey = '${offer ? 'offer' : 'share'}|$revision|$path|$length';
+    final existing = tracked && id != null ? registry.findOutgoing(session, id) : null;
+    if (existing != null && (existing.sourceKey != sourceKey || existing.cancelled || existing.finished || existing.paused)) {
+      response.statusCode = HttpStatus.conflict;
+      response.headers.set('x-devicestream-transfer-state', existing.state);
+      return;
+    }
+    if (tracked && existing == null && session.outgoing.length >= 100) {
+      response.statusCode = HttpStatus.serviceUnavailable;
+      return;
+    }
+    response.headers
+      ..set(HttpHeaders.acceptRangesHeader, 'bytes')
       ..set(HttpHeaders.contentTypeHeader, mimeTypeFor(real));
 
     if (range != null && !range.isSatisfiable) {
@@ -497,77 +510,6 @@ class HostServer {
           outgoing.awaitingReceipt = supplied && outgoing.sent >= outgoing.total;
           registry.onChanged();
         }
-      }
-    }
-  }
-}
-).hasMatch(id);
-    final sourceKey = '${offer ? 'offer' : 'share'}|$revision|$path|$length';
-    final existing = tracked && id != null ? registry.findOutgoing(session, id) : null;
-    if (existing != null && (existing.sourceKey != sourceKey || existing.cancelled || existing.finished || existing.paused)) {
-      response.statusCode = HttpStatus.conflict;
-      response.headers.set('x-devicestream-transfer-state', existing.state);
-      return;
-    }
-    if (tracked && existing == null && session.outgoing.length >= 100) {
-      response.statusCode = HttpStatus.serviceUnavailable;
-      return;
-    }
-    response.headers
-      ..set(HttpHeaders.acceptRangesHeader, 'bytes')
-      ..set(HttpHeaders.contentTypeHeader, mimeTypeFor(real));
-
-    if (range != null && !range.isSatisfiable) {
-      response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
-      response.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$length');
-      return;
-    }
-    if (range != null) {
-      response.statusCode = HttpStatus.partialContent;
-      response.headers.set(
-        HttpHeaders.contentRangeHeader,
-        'bytes ${range.start}-${range.end}/$length',
-      );
-    }
-    response.contentLength = range?.length ?? length;
-
-    if (request.method != 'GET' || length == 0) return;
-    // Keep media preview traffic and actual file transfers separate.
-    final outgoing = preview ? null : OutgoingTransfer(
-      name: p.basename(real), total: length, sent: range?.start ?? 0,
-    );
-    session.streams++;
-    if (outgoing == null) {
-      session.previews++;
-    } else {
-      session.outgoing.add(outgoing);
-      registry.onChanged();
-    }
-    var supplied = false;
-    try {
-      await response.addStream(
-        file
-            .openRead(
-          range?.start ?? 0,
-          range == null ? length : range.end + 1,
-        )
-            .map((chunk) {
-          // Revoking access or saving permission stops further download chunks.
-          if (outgoing?.cancelled == true) throw const HttpException('Transfer cancelled');
-          if (!permitted()) throw const HttpException('Permission changed');
-          session.lastSeen = DateTime.now();
-          if (outgoing != null) outgoing.sent += chunk.length;
-          return chunk;
-        }),
-      );
-      supplied = true;
-    } finally {
-      session.streams--;
-      if (outgoing == null) {
-        session.previews--;
-      } else {
-        registry.finishOutgoing(session, outgoing, sentFully: supplied &&
-          outgoing.sent >= outgoing.total);
       }
     }
   }

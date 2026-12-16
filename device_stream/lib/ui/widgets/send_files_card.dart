@@ -2,10 +2,9 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-
-import 'dialog_details.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:path/path.dart' as p;
 
 import '../../controllers/host_controller.dart';
 import '../../host/session_registry.dart';
@@ -13,83 +12,104 @@ import '../../services/storage_service.dart';
 import '../navigation.dart';
 import 'busy_button.dart';
 import 'connected_devices.dart';
+import 'dialog_details.dart';
 import 'dialogs.dart';
+import 'file_name_text.dart';
 import 'messages.dart';
 import 'network_setup.dart';
 import 'qr_code.dart';
 import 'section_card.dart';
+import 'share_drop_zone.dart';
 import 'transfer_actions.dart';
+import 'transfer_device_list.dart';
 
-/// Chooses pictures, videos or other files and offers only those to another
-/// device.
-class SendFilesCard extends StatelessWidget {
-  const SendFilesCard({
-    super.key,
-    required this.host,
-    required this.onShowCode,
-  });
-
+/// Select files locally before choosing a receiver. Selection never replaces
+/// the current share merely because a file was picked or removed.
+class SendFilesCard extends StatefulWidget {
+  const SendFilesCard({super.key, required this.host, required this.onShowCode});
   final HostController host;
-
-  /// Opens Share to manage the connected devices and their permissions.
   final VoidCallback onShowCode;
 
-  static const _kinds = [
-    ('Photos', LucideIcons.image, FileType.image),
-    ('Videos', LucideIcons.video, FileType.video),
-    ('Music', LucideIcons.music, FileType.audio),
-    ('Any files', LucideIcons.file, FileType.any),
-  ];
+  @override
+  State<SendFilesCard> createState() => _SendFilesCardState();
+}
 
-  Future<void> _send(BuildContext context, FileType type) async {
-    final connected = host.devices.value.where((device) => device.isActive && !device.revoked).toList();
-    if (connected.isNotEmpty) {
-      // A connected device, or "new" for one that has not paired yet.
-      final choice = await showDialog<Object>(
-        context: context,
-        builder: (context) => SimpleDialog(
-          title: const DialogHeading(title: 'Choose connected device'),
-          children: [
-            for (final device in connected)
-              ListTile(
-                leading: const Icon(Icons.devices_other),
-                title: Text(device.name),
-                subtitle: Text(host.canDownload(device) ? 'Connected · No pairing needed' : 'Downloads disabled'),
-                enabled: host.canDownload(device),
-                onTap: host.canDownload(device) ? () => Navigator.pop(context, device) : null,
-              ),
-            const Divider(),
-            ListTile(
-              leading: const Icon(Icons.add),
-              title: const Text('Send to a new device'),
-              onTap: () => Navigator.pop(context, 'new'),
-            ),
-          ],
-        ),
-      );
-      if (choice == null || !context.mounted) return;
-      if (choice is ClientSession) {
-        final message = await host.offerToConnected(choice, () => pickFilesToSend(type));
-        if (context.mounted && message.isNotEmpty) showMessage(context, message);
-        return;
+class _SendFilesCardState extends State<SendFilesCard> {
+  HostController get host => widget.host;
+  final _selected = <String>{};
+  List<String> _publicSelection = const [];
+  bool _picking = false;
+
+  Future<void> _pick() async {
+    if (_picking || host.busy) return;
+    setState(() => _picking = true);
+    try {
+      await _add(await pickFilesToSend(FileType.any));
+    } catch (_) {
+      if (mounted) showMessage(context, 'Could not select files.', error: true);
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  Future<void> _add(List<String> paths) async {
+    final files = <String>[];
+    for (final path in paths) {
+      if (await FileSystemEntity.type(path) == FileSystemEntityType.file) {
+        files.add(p.normalize(path));
       }
     }
-    if (!await ensurePairingNetwork(context, allowVpn: host.settings.value.allowVpn) || !context.mounted) return;
+    if (!mounted) return;
+    if (files.length != paths.length) showMessage(context, 'Only files can be sent. Folders were skipped.');
+    setState(() => _selected.addAll(files));
+  }
+
+  Future<void> _sendTo(ClientSession device) async {
+    final files = List<String>.of(_selected);
+    if (files.isEmpty || host.busy) return;
+    final message = await host.offerToConnected(device, () async => files);
+    if (mounted && message.isNotEmpty) showMessage(context, message);
+  }
+
+  bool get _publicMatches => host.hasPublicSend &&
+      _publicSelection.length == _selected.length &&
+      _selected.containsAll(_publicSelection);
+
+  Future<bool> _preparePublic() async {
+    if (_selected.isEmpty || host.busy) return false;
+    if (_publicMatches) return true;
+    if (!await ensurePairingNetwork(context, allowVpn: host.settings.value.allowVpn) || !mounted) return false;
     if (host.isSharing) {
       final replace = await confirmDialog(
         context,
         title: 'Replace the current share?',
-        message: 'Choosing new files ends the current share and disconnects '
-            'its viewers. Existing downloads from other devices are unaffected.',
+        message: 'Sending to a new device replaces the current share and disconnects its viewers. To keep a connection, choose it from Connected devices.',
         action: 'Continue',
       );
-      if (!replace || !context.mounted) return;
+      if (!replace || !mounted) return false;
     }
-    await host.startFiles(() => pickFilesToSend(type), forTransfer: true);
-    final error = host.error;
-    if (context.mounted && error != null) {
-      showMessage(context, error, error: true);
+    final files = List<String>.of(_selected);
+    if (files.isEmpty) return false;
+    await host.startFiles(() async => files, forTransfer: true);
+    if (!mounted) return false;
+    if (host.error != null) showMessage(context, host.error!, error: true);
+    if (!host.hasPublicSend || host.error != null) return false;
+    _publicSelection = files;
+    return true;
+  }
+
+  Future<void> _nearby() async {
+    if (await _preparePublic() && mounted) {
+      showMessage(context, 'On the receiving device, open Transfers and tap Nearby.');
     }
+  }
+
+  Future<void> _qr() async {
+    if (await _preparePublic() && mounted) await _showSendCode(context);
+  }
+
+  Future<void> _scan() async {
+    if (await _preparePublic() && mounted) await scanAndSend(context, host);
   }
 
   Future<void> _showSendCode(BuildContext context) => showDialog<void>(
@@ -135,68 +155,118 @@ class SendFilesCard extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: host,
-      builder: (context, _) {
-        final pairing = host.hasPublicSend ? host.pairing : null;
-        return SectionCard(
-          icon: LucideIcons.send,
-          title: 'Send files',
-          children: [
-            TransferActionGrid(
-              minColumnWidth: 116,
-              children: [
-                for (final (label, icon, type) in _kinds)
-                  TransferOutlineButton(
-                    label: label,
-                    icon: icon,
-                    onPressed: host.busy ? null : () => _send(context, type),
-                  ),
-              ],
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([host, host.devices]),
+    builder: (context, _) {
+      final connected = host.devices.value.where((d) => d.isActive && !d.revoked).toList();
+      final enabled = !_picking && !host.busy;
+      return SectionCard(
+        icon: LucideIcons.send,
+        title: 'Send files',
+        children: [
+          if (_selected.isEmpty)
+            ShareDropZone(
+              enabled: enabled,
+              onFiles: _pick,
+              onDrop: Platform.isWindows ? _add : null,
+            )
+          else ...[
+            SelectedSendFiles(
+              paths: _selected.toList(),
+              enabled: enabled,
+              onAdd: _pick,
+              onRemove: (path) => setState(() => _selected.remove(path)),
             ),
-            if (host.isSending) ...[
-              Text('Ready to send: ${host.sendingLabel}',
-                style: Theme.of(context).textTheme.bodySmall),
-              Wrap(
-                alignment: WrapAlignment.end,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
+            if (connected.isNotEmpty)
+              TransferDeviceList(
                 children: [
-                  BusyButton(
-                    kind: ButtonKind.outlined,
-                    label: 'Stop sending',
-                    busyLabel: 'Stopping…',
-                    icon: Icons.stop,
-                    onPressed: host.busy ? null : host.stopSending,
-                  ),
-                  if (pairing != null)
-                    BusyButton(
-                      label: 'Show sender QR',
-                      icon: Icons.qr_code,
-                      onPressed: () => _showSendCode(context),
+                  for (final device in connected)
+                    TransferDeviceRow(
+                      key: ValueKey(device.token),
+                      name: device.name,
+                      status: !host.canDownload(device) ? 'Downloads disabled' : device.transferItems.isNotEmpty ? 'Files available' : 'Connected',
+                      onTap: enabled && host.canDownload(device) ? () => _sendTo(device) : null,
                     ),
-                  if (pairing != null && Platform.isAndroid)
-                    BusyButton(
-                      kind: ButtonKind.tonal,
-                      label: 'Scan to send',
-                      busyLabel: 'Connecting…',
-                      icon: Icons.qr_code_scanner,
-                      onPressed: () => scanAndSend(context, host),
-                    ),
-                  IconButton.outlined(
-                    tooltip: 'Manage connected devices',
-                    onPressed: onShowCode,
-                    icon: const Icon(Icons.devices_other),
-                  ),
-                  ShareDownloadSwitch(host: host, iconOnly: true),
                 ],
               ),
-            ],
+            TransferActionGrid(
+              minColumnWidth: Platform.isAndroid ? 116 : 176,
+              children: [
+                TransferOutlineButton(label: 'Show sender QR', icon: LucideIcons.qrCode, onPressed: enabled ? _qr : null),
+                TransferOutlineButton(label: 'Nearby', icon: LucideIcons.radar, onPressed: enabled ? _nearby : null),
+                if (Platform.isAndroid)
+                  TransferOutlineButton(label: 'Scan to send', icon: LucideIcons.scanLine, onPressed: enabled ? _scan : null),
+              ],
+            ),
           ],
-        );
-      },
+          if (host.isSending)
+            Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                BusyButton(kind: ButtonKind.outlined, label: 'Stop sending', busyLabel: 'Stopping…', icon: Icons.stop, onPressed: host.busy ? null : host.stopSending),
+                IconButton.outlined(tooltip: 'Manage connected devices', onPressed: widget.onShowCode, icon: const Icon(Icons.devices_other)),
+                ShareDownloadSwitch(host: host, iconOnly: true),
+              ],
+            ),
+        ],
+      );
+    },
+  );
+}
+
+/// Compact file-only selection, with the same one-line filename treatment as
+/// incoming files. Removing a draft file never deletes it from storage.
+class SelectedSendFiles extends StatelessWidget {
+  const SelectedSendFiles({super.key, required this.paths, required this.enabled, required this.onAdd, required this.onRemove});
+  final List<String> paths;
+  final bool enabled;
+  final VoidCallback onAdd;
+  final ValueChanged<String> onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 280),
+            child: ListView.builder(
+              shrinkWrap: true,
+              primary: false,
+              itemCount: paths.length,
+              itemBuilder: (context, index) {
+                final path = paths[index];
+                return ListTile(
+                  key: ValueKey(path),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  visualDensity: const VisualDensity(vertical: -2),
+                  leading: Icon(Icons.check_circle, color: colors.primary),
+                  title: FileNameText(p.basename(path)),
+                  trailing: IconButton(
+                    tooltip: 'Remove file',
+                    onPressed: enabled ? () => onRemove(path) : null,
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                );
+              },
+            ),
+          ),
+          Center(child: IconButton(
+            tooltip: 'Add files',
+            onPressed: enabled ? onAdd : null,
+            icon: Icon(Icons.add, color: colors.primary),
+          )),
+        ],
+      ),
     );
   }
 }
