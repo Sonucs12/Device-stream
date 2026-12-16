@@ -125,7 +125,7 @@ class _ShareDropZoneState extends State<ShareDropZone> {
               : CustomPaint(
                   key: const ValueKey('drop-art'),
                   size: const Size(144, 94),
-                  painter: _DropArt(c),
+                  painter: DropArt(c),
                 ),
         )),
         Text(
@@ -157,7 +157,7 @@ class _ShareDropZoneState extends State<ShareDropZone> {
         if (paths.isNotEmpty) unawaited(widget.onDrop!(paths));
       },
       child: CustomPaint(
-        foregroundPainter: _DashedDropBorder(_dragging ? c.primary : c.outline),
+        foregroundPainter: DashedDropBorder(_dragging ? c.primary : c.outline),
         child: widget.filesOnly ? InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: widget.enabled ? _choose : null,
@@ -168,8 +168,8 @@ class _ShareDropZoneState extends State<ShareDropZone> {
   }
 }
 
-class _DashedDropBorder extends CustomPainter {
-  const _DashedDropBorder(this.color);
+class DashedDropBorder extends CustomPainter {
+  const DashedDropBorder(this.color);
   final Color color;
   @override
   void paint(Canvas canvas, Size size) {
@@ -184,11 +184,11 @@ class _DashedDropBorder extends CustomPainter {
     }
   }
   @override
-  bool shouldRepaint(covariant _DashedDropBorder oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(covariant DashedDropBorder oldDelegate) => oldDelegate.color != color;
 }
 
-class _DropArt extends CustomPainter {
-  const _DropArt(this.colors);
+class DropArt extends CustomPainter {
+  const DropArt(this.colors);
   final ColorScheme colors;
   @override
   void paint(Canvas canvas, Size size) {
@@ -224,5 +224,5 @@ class _DropArt extends CustomPainter {
     canvas.restore();
   }
   @override
-  bool shouldRepaint(covariant _DropArt oldDelegate) => oldDelegate.colors != colors;
+  bool shouldRepaint(covariant DropArt oldDelegate) => oldDelegate.colors != colors;
 }

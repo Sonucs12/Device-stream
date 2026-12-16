@@ -6,7 +6,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../host/offer_receiver.dart';
 import '../../core/tls_identity.dart';
 import '../../services/discovery_service.dart';
-import 'dialogs.dart';
 import '../../models/pairing_info.dart';
 import '../../services/identity_store.dart';
 import '../../services/network_service.dart';
@@ -151,10 +150,8 @@ class _ReceiveDialogState extends State<ReceiveDialog>
 
   Future<bool> _approveNearby(PairingInfo share) async {
     if (!mounted || !_foreground || ModalRoute.isCurrentOf(context) != true) return false;
-    final accepted = await confirmDialog(context,
-      title: 'Receive files from ${share.name}?',
-      message: 'Check that the sender shows this verification code before accepting: ${verificationCode(share.fingerprint)}',
-      action: 'Accept',
+    final accepted = await approveFileOffer(context,
+      deviceName: share.name, code: verificationCode(share.fingerprint),
     );
     return accepted && mounted && _foreground;
   }

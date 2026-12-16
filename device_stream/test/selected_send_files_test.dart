@@ -12,7 +12,11 @@ void main() {
     expect(find.byType(DropTarget), findsOneWidget);
     expect(find.descendant(of: find.byType(DropTarget), matching: find.text('notes.pdf')), findsOneWidget);
     expect(find.descendant(of: find.byType(DropTarget), matching: find.byTooltip('Add files')), findsOneWidget);
-    expect(tester.widget<DropTarget>(find.byType(DropTarget)).onDragDone, isNotNull);
+    final target = tester.widget<DropTarget>(find.byType(DropTarget));
+    expect(target.onDragDone, isNotNull);
+    expect(target.onDragEntered, isNotNull);
+    expect(target.onDragExited, isNotNull);
+    expect(find.byKey(const ValueKey('selected-files-drop-preview')), findsNothing);
   });
 
   testWidgets('selected files truncate and remove individually; plus adds files', (tester) async {

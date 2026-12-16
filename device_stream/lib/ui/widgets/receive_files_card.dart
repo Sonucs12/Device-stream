@@ -20,15 +20,14 @@ import '../navigation.dart';
 import '../../services/pairing_service.dart';
 import 'busy_button.dart';
 import 'dialog_details.dart';
-import 'dialogs.dart';
 import 'file_icon.dart';
 import 'messages.dart';
 import 'muted_text.dart';
-import 'nearby_list.dart';
 import 'receive_dialog.dart';
 import 'receive_files_graphic.dart';
 import 'section_card.dart';
 import 'transfer_actions.dart';
+import 'online_dot.dart';
 import 'file_name_text.dart';
 import 'transfer_device_list.dart';
 
@@ -76,6 +75,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
 
   OfferReceiver? _nearbyReceiver;
   DiscoveryResponder? _nearbyDiscovery;
+  final _ready = ValueNotifier(false);
   Timer? _receiverRetry;
   bool _startingReceiver = false;
   bool _handlingOffer = false;
@@ -125,6 +125,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
     _handlingOffer = false;
     _nearbyDiscovery?.stop();
     _nearbyDiscovery = null;
+    _ready.value = false;
     final receiver = _nearbyReceiver;
     _nearbyReceiver = null;
     if (receiver != null) unawaited(receiver.stop().catchError((Object _) {}));
@@ -145,10 +146,9 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         _handlingOffer = true;
         _nearbyDiscovery?.stop();
         _nearbyDiscovery = null;
-        final accepted = await confirmDialog(context,
-          title: 'Receive files from ${share.name}?',
-          message: 'Match sender code: ${verificationCode(share.fingerprint)}. Your receiver code is ${verificationCode(identity.fingerprint)}.',
-          action: 'Accept',
+        _ready.value = false;
+        final accepted = await approveFileOffer(context,
+          deviceName: share.name, code: verificationCode(share.fingerprint),
         );
         if (generation != _receiverGeneration) return false;
         if (!accepted || !_active) {
@@ -175,6 +175,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         return;
       }
       _nearbyDiscovery = responder;
+      _ready.value = true;
       unawaited(receiver.offer.then((invite) async {
         if (!mounted || generation != _receiverGeneration || _nearbyReceiver != receiver) return;
         _handlingOffer = false;
@@ -197,6 +198,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
     widget.settings.removeListener(_syncReceiver);
     _receiverRetry?.cancel();
     _stopReceiver();
+    _ready.dispose();
     _receiveRoute.dispose();
     super.dispose();
   }
@@ -247,20 +249,6 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         if (value == null || !mounted) return;
         final invite = PairingInfo.tryParse(value);
         if (invite != null) await _receiveInvite(invite);
-      });
-
-  Future<void> _nearby() => _run(() async {
-        final device = await showNearbyDialog(context, connections: widget.connections);
-        if (device == null || !mounted) return;
-        final client = await widget.connections.connect(device.fingerprint, () {
-          if (!mounted) throw const RemoteException('Connection closed.');
-          final cancellation = PairingCancellation();
-        return withPairingVerification(context, deviceName: device.name,
-            code: verificationCode(device.fingerprint),
-            connect: () => requestShare(device, _myName, cancellation: cancellation),
-          onCancel: cancellation.cancel);
-        }, port: device.port);
-        await _review(client);
       });
 
   Future<void> _receiveInvite(PairingInfo invite) async {
@@ -345,32 +333,26 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
                         ),
                     ],
                   ),
-                if (Platform.isAndroid)
-                  BusyButton(
-                    label: 'Show QR code',
-                    icon: LucideIcons.qrCode,
-                    onPressed: _busy ? null : _showCode,
+                ValueListenableBuilder<bool>(
+                  valueListenable: _ready,
+                  builder: (context, ready, _) => Center(
+                    child: OnlineDot(online: ready,
+                      label: ready ? 'Ready to receive' : 'Not discoverable'),
                   ),
+                ),
                 TransferActionGrid(
-                  minColumnWidth: Platform.isAndroid ? 116 : 176,
                   children: [
+                    BusyButton(
+                      label: 'Show QR code',
+                      icon: LucideIcons.qrCode,
+                      onPressed: _busy ? null : _showCode,
+                    ),
                     if (Platform.isAndroid)
                       TransferOutlineButton(
                         label: 'Scan to receive',
                         icon: LucideIcons.scanLine,
                         onPressed: _busy ? null : _scan,
-                      )
-                    else
-                      BusyButton(
-                        label: 'Show QR code',
-                        icon: LucideIcons.qrCode,
-                        onPressed: _busy ? null : _showCode,
                       ),
-                    TransferOutlineButton(
-                      label: 'Nearby',
-                      icon: LucideIcons.radar,
-                      onPressed: _busy ? null : _nearby,
-                    ),
                   ],
                 ),
               ],

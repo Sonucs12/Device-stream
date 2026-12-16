@@ -108,7 +108,7 @@ class _SendFilesCardState extends State<SendFilesCard> {
   Future<void> _nearby() async {
     if (_selected.isEmpty || host.busy) return;
     if (!await ensurePairingNetwork(context, allowVpn: host.settings.value.allowVpn) || !mounted) return;
-    final identity = await IdentityStore.instance.load();
+    await IdentityStore.instance.load();
     if (!mounted) return;
     final target = await showDialog<Object>(context: context, builder: (dialogContext) =>
       ListenableBuilder(listenable: host.devices, builder: (context, _) {
@@ -137,15 +137,16 @@ class _SendFilesCardState extends State<SendFilesCard> {
     }
     if (target is! NearbyDevice) return;
     final device = target;
-    final verified = await confirmDialog(context,
-      title: 'Send files to ${device.name}?',
-      message: 'Match the receiver code: ${verificationCode(device.fingerprint)}. Your sender code is ${verificationCode(identity.fingerprint)}.',
-      action: 'Send',
-    );
-    if (!verified || !mounted || !await _preparePublic() || !mounted) return;
+    if (!await _preparePublic() || !mounted) return;
+    final share = host.pairing;
+    if (share == null) return;
     final receiver = ReceiveInfo(hosts: [device.address], port: device.port,
       key: '', fingerprint: device.fingerprint);
-    final message = await host.sendTo(receiver, nearby: true);
+    // Use the same sharing host code as the ordinary file pairing flow.
+    final message = await withPairingVerification(context,
+      deviceName: device.name, code: verificationCode(share.fingerprint),
+      connect: () => host.sendTo(receiver, nearby: true),
+    );
     if (mounted) showMessage(context, message);
   }
 
@@ -177,7 +178,7 @@ class _SendFilesCardState extends State<SendFilesCard> {
                 else ...[
                   const Text('On the receiving phone, open Transfers → Receive files → Scan to receive.', textAlign: TextAlign.center),
                   QrCode(pairing.encode()),
-                  const Text('On Windows, use Nearby on the receiving device instead.', textAlign: TextAlign.center),
+                  const Text('On Windows, select Nearby on the sending device instead.', textAlign: TextAlign.center),
                 ],
               ],
             ),
@@ -265,13 +266,30 @@ class _SendFilesCardState extends State<SendFilesCard> {
 
 /// Compact file-only selection, with the same one-line filename treatment as
 /// incoming files. Removing a draft file never deletes it from storage.
-class SelectedSendFiles extends StatelessWidget {
+class SelectedSendFiles extends StatefulWidget {
   const SelectedSendFiles({super.key, required this.paths, required this.enabled, required this.onAdd, required this.onRemove, this.onDrop});
   final List<String> paths;
   final bool enabled;
   final VoidCallback onAdd;
   final ValueChanged<String> onRemove;
   final Future<void> Function(List<String>)? onDrop;
+
+  @override
+  State<SelectedSendFiles> createState() => _SelectedSendFilesState();
+}
+
+class _SelectedSendFilesState extends State<SelectedSendFiles> {
+  bool _dragging = false;
+
+  void _setDragging(bool value) {
+    if (mounted && _dragging != value) setState(() => _dragging = value);
+  }
+
+  @override
+  void didUpdateWidget(covariant SelectedSendFiles oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled || widget.onDrop == null) _dragging = false;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -289,9 +307,9 @@ class SelectedSendFiles extends StatelessWidget {
             child: ListView.builder(
               shrinkWrap: true,
               primary: false,
-              itemCount: paths.length,
+              itemCount: widget.paths.length,
               itemBuilder: (context, index) {
-                final path = paths[index];
+                final path = widget.paths[index];
                 return ListTile(
                   key: ValueKey(path),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12),
@@ -300,7 +318,7 @@ class SelectedSendFiles extends StatelessWidget {
                   title: FileNameText(p.basename(path)),
                   trailing: IconButton(
                     tooltip: 'Remove file',
-                    onPressed: enabled ? () => onRemove(path) : null,
+                    onPressed: widget.enabled ? () => widget.onRemove(path) : null,
                     icon: const Icon(Icons.delete_outline),
                   ),
                 );
@@ -309,24 +327,56 @@ class SelectedSendFiles extends StatelessWidget {
           ),
           Center(child: IconButton(
             tooltip: 'Add files',
-            onPressed: enabled ? onAdd : null,
+            onPressed: widget.enabled ? widget.onAdd : null,
             icon: Icon(Icons.add, color: colors.primary),
           )),
         ],
       ),
     );
-    final drop = onDrop;
+    final drop = widget.onDrop;
     if (drop == null) return list;
     // Keep the compact selection UI. Dropping adds to the draft only; the
     // parent validates regular files and deduplicates the normalized paths.
     return DropTarget(
+      onDragEntered: (_) { if (widget.enabled) _setDragging(true); },
+      onDragExited: (_) => _setDragging(false),
       onDragDone: (details) async {
-        if (!enabled) return;
+        _setDragging(false);
+        if (!widget.enabled) return;
         final dropped = details.files.map((file) => file.path)
             .where((path) => path.isNotEmpty).toSet().toList();
         if (dropped.isNotEmpty) await drop(dropped);
       },
-      child: list,
+      child: Stack(
+        children: [
+          list,
+          if (_dragging && widget.enabled)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  key: const ValueKey('selected-files-drop-preview'),
+                  foregroundPainter: DashedDropBorder(colors.primary),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Color.alphaBlend(colors.primary.withValues(alpha: .12), colors.surfaceContainerHighest),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Center(child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Column(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+                          CustomPaint(size: const Size(96, 63), painter: DropArt(colors)),
+                          Text('Release to add files', style: Theme.of(context).textTheme.titleSmall),
+                        ]),
+                      )),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

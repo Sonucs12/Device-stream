@@ -161,3 +161,26 @@ Future<T> withPairingVerification<T>(
     if (navigator.mounted && route.isActive) navigator.removeRoute(route);
   }
 }
+
+ 
+/// Reuse the existing verification panel and expire the exact approval route
+/// before the sender's network request times out.
+Future<bool> approveFileOffer(BuildContext context, {
+  required String deviceName,
+  required String code,
+}) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final route = DialogRoute<bool>(
+    context: context, barrierDismissible: false,
+    builder: (_) => PairingVerificationDialog(
+      deviceName: deviceName, code: code, approval: true,
+      description: 'Wants to send you files.',
+    ),
+  );
+  try {
+    return await navigator.push(route).timeout(const Duration(seconds: 38),
+      onTimeout: () => false) ?? false;
+  } finally {
+    if (navigator.mounted && route.isActive) navigator.removeRoute(route);
+  }
+}
