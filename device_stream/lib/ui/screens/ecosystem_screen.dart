@@ -5,13 +5,14 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 
 import '../../controllers/ecosystem_controller.dart';
-import '../../core/formatters.dart';
 import '../../core/tls_identity.dart';
 import '../widgets/dialog_details.dart';
 import '../../services/image_clipboard.dart';
 import '../widgets/file_name_text.dart';
 import '../widgets/messages.dart';
+import '../widgets/muted_text.dart';
 import '../widgets/page_body.dart';
+import '../widgets/screenshot_grid.dart';
 import '../widgets/section_card.dart';
 import '../widgets/setting_switch.dart';
 import '../widgets/settings_sheet.dart';
@@ -73,22 +74,22 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
     }
   }
 
-  Future<void> _copyImage(BuildContext context, EcosystemItem item) async {
+  Future<void> _copyImage(EcosystemItem item) async {
     try {
       await copyImageToWindowsClipboard(item.file!);
       controller.ignoreCurrentClipboard();
-      if (context.mounted) showMessage(context, 'Image copied to clipboard.');
+      if (mounted) showMessage(context, 'Image copied to clipboard.');
     } catch (_) {
-      if (context.mounted) showMessage(context, 'Could not copy image.', error: true);
+      if (mounted) showMessage(context, 'Could not copy image.', error: true);
     }
   }
 
-  Future<void> _save(BuildContext context, EcosystemItem item) async {
+  Future<void> _save(EcosystemItem item) async {
     try {
       final saved = await controller.save(item);
-      if (context.mounted) showMessage(context, 'Saved to ${saved.path}');
+      if (mounted) showMessage(context, 'Saved to ${saved.path}');
     } catch (_) {
-      if (context.mounted) showMessage(context, 'Could not save image.', error: true);
+      if (mounted) showMessage(context, 'Could not save image.', error: true);
     }
   }
 
@@ -99,25 +100,6 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
     if (context.mounted) showMessage(context, 'Could not open link.', error: true);
   }
 
-  void _preview(BuildContext context, EcosystemItem item) {
-    showDialog<void>(context: context, builder: (context) => Dialog(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 800, maxHeight: 650),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Padding(padding: const EdgeInsets.all(12), child: Row(children: [
-            Expanded(child: FileNameText(item.value)),
-            if (Platform.isWindows)
-              IconButton(onPressed: () => _copyImage(context, item), icon: const Icon(Icons.copy), tooltip: 'Copy image'),
-            IconButton(onPressed: () => _save(context, item), icon: const Icon(Icons.download), tooltip: 'Save'),
-            IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close), tooltip: 'Close'),
-          ])),
-          Flexible(child: InteractiveViewer(child: Image.file(item.file!,
-            errorBuilder: (_, _, _) => const Text('Image unavailable')))),
-        ]),
-      ),
-    ));
-  }
-
   Widget _textList(BuildContext context, EcosystemKind kind) {
     final entries = _entries(kind);
     final links = kind == EcosystemKind.link;
@@ -126,23 +108,16 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
       icon: links ? Icons.link : Icons.content_paste,
       trailing: _direction(kind),
       children: [
-        if (!links) ...[
-          if (controller.connected)
-            Align(alignment: AlignmentDirectional.centerEnd, child: TextButton.icon(
-              onPressed: () => _paste(context), icon: const Icon(Icons.content_paste), label: const Text('Send clipboard'))),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Auto-sync copied text'),
-            subtitle: Text(Platform.isAndroid
-                ? 'Sync when DeviceStream is in focus.'
-                : 'Sync new text copied on Windows.'),
-            value: controller.clipboardSync,
-            onChanged: controller.enabled ? controller.setClipboardSync : null,
+        if (!links && controller.connected)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton.icon(
+              onPressed: () => _paste(context),
+              icon: const Icon(Icons.content_paste),
+              label: const Text('Send clipboard'),
+            ),
           ),
-          if (Platform.isAndroid && controller.clipboardSync)
-            const Text('Text copied in other apps is detected when you return here.'),
-        ],
-        if (entries.isEmpty) Text(links ? 'No shared links' : 'No copied text'),
+        if (entries.isEmpty) MutedText(links ? 'No shared links' : 'No copied text'),
         for (final item in entries)
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -164,57 +139,33 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
 
   Widget _screenshots(BuildContext context) {
     final entries = _entries(EcosystemKind.screenshot);
-    return SectionCard(title: 'Screenshots (${entries.length})', icon: Icons.image_outlined,
-      trailing: _direction(EcosystemKind.screenshot), children: [
-      if (controller.connected)
-        Align(alignment: AlignmentDirectional.centerEnd, child: TextButton.icon(
-          onPressed: () => _sendImage(context), icon: const Icon(Icons.add_photo_alternate_outlined), label: const Text('Send image'))),
-      if (Platform.isAndroid || Platform.isWindows) ...[
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Auto-sync screenshots'),
-          subtitle: Text(controller.screenshotBusy ? 'Checking photo permission…'
-              : Platform.isWindows ? 'Sync images copied to the Windows clipboard.' : 'Send new screenshots while connected.'),
-          value: controller.screenshots,
-          onChanged: controller.enabled && !controller.screenshotBusy
-              ? controller.setScreenshotSync : null,
-        ),
-        if (controller.screenshotStatus != null)
-          Text(controller.screenshotStatus!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error)),
+    final error = controller.screenshotStatus;
+    return SectionCard(
+      title: 'Screenshots (${entries.length})',
+      icon: Icons.image_outlined,
+      trailing: _direction(EcosystemKind.screenshot),
+      children: [
+        if (controller.connected)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton.icon(
+              onPressed: () => _sendImage(context),
+              icon: const Icon(Icons.add_photo_alternate_outlined),
+              label: const Text('Send image'),
+            ),
+          ),
+        if (error != null)
+          Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        if (entries.isEmpty)
+          const MutedText('No screenshots yet')
+        else
+          ScreenshotGrid(
+            items: entries,
+            onSave: _save,
+            onCopy: Platform.isWindows ? _copyImage : null,
+          ),
       ],
-      if (entries.isEmpty) const Text('No screenshots yet'),
-      if (entries.isNotEmpty) LayoutBuilder(builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 640 ? 3 : constraints.maxWidth >= 300 ? 2 : 1;
-        return GridView.builder(
-          shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns, mainAxisExtent: 240, crossAxisSpacing: 8, mainAxisSpacing: 8),
-          itemCount: entries.length,
-          itemBuilder: (context, index) {
-            final item = entries[index];
-            return Card(
-              clipBehavior: Clip.antiAlias,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Expanded(child: InkWell(onTap: () => _preview(context, item),
-                  child: Image.file(item.file!, fit: BoxFit.contain, cacheWidth: 360,
-                    errorBuilder: (_, _, _) => const Icon(Icons.broken_image)))),
-                Padding(padding: const EdgeInsets.fromLTRB(8, 5, 8, 0),
-                  child: FileNameText(item.value)),
-                Padding(padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Text('${item.source} · ${formatBytes(item.size)}',
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall)),
-                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  if (Platform.isWindows) IconButton(tooltip: 'Copy image', icon: const Icon(Icons.copy), onPressed: () => _copyImage(context, item)),
-                  IconButton(tooltip: 'Open image', icon: const Icon(Icons.open_in_full), onPressed: () => _preview(context, item)),
-                  IconButton(tooltip: 'Save image', icon: const Icon(Icons.download), onPressed: () => _save(context, item)),
-                ]),
-              ]),
-            );
-          },
-        );
-      }),
-    ]);
+    );
   }
 
   void _settings(BuildContext context) {
@@ -240,6 +191,13 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
           title: 'Automatically reconnect',
           value: controller.autoReconnect,
           onChanged: controller.setAutoReconnect,
+        ),
+        const Divider(height: 16),
+        ListTile(
+          leading: const Icon(Icons.delete_outline),
+          title: const Text('Clear history'),
+          enabled: controller.items.isNotEmpty || controller.sharedText != null,
+          onTap: () => _clearHistory(context),
         ),
       ],
     );
@@ -274,14 +232,9 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
             else ...[
               if (c.paired) OutlinedButton(onPressed: c.disconnect, child: const Text('Disconnect'))
               else OutlinedButton.icon(onPressed: c.scanning || c.busy ? null : c.search, icon: const Icon(Icons.radar), label: const Text('Nearby')),
-              OutlinedButton(onPressed: c.disable, child: const Text('Pause sync')),
+              if (c.connected)
+                OutlinedButton(onPressed: c.disable, child: const Text('Pause sync')),
             ],
-            OutlinedButton.icon(
-              onPressed: c.items.isEmpty && c.sharedText == null
-                  ? null : () => _clearHistory(context),
-              icon: const Icon(Icons.delete_outline),
-              label: const Text('Clear history'),
-            ),
           ]),
           if (c.enabled && !c.paired && c.pendingPeer == null) ...[
             if (c.scanning) const LinearProgressIndicator(),
