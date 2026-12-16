@@ -56,6 +56,36 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('pause and resume toggle only sync controls, keeping connection and history', (tester) async {
+    final controller = _ConnectionUiController();
+    var fullNotifications = 0;
+    controller.addListener(() => fullNotifications++);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: EcosystemScreen(controller: controller))));
+    final toggle = find.byKey(const ValueKey('ecosystem-sync-toggle'));
+    final element = tester.element(toggle);
+    final history = tester.widget(find.text('No screenshots yet'));
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(controller.syncPaused, isTrue);
+    expect(controller.connected, isTrue);
+    expect(controller.enabled, isTrue);
+    expect(controller.clipboardSyncSelected, isFalse);
+    expect(find.text('Resume sync'), findsOneWidget);
+    expect(find.text('Disconnect'), findsOneWidget);
+    expect(tester.element(toggle), same(element));
+    expect(tester.widget(find.text('No screenshots yet')), same(history));
+    expect(fullNotifications, 0);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(controller.syncPaused, isFalse);
+    expect(find.text('Pause sync'), findsOneWidget);
+    expect(controller.connected, isTrue);
+    expect(fullNotifications, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
   testWidgets('lost connection offers Nearby instead of Disconnect even with retained pairing', (tester) async {
     final controller = _ConnectionUiController();
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: EcosystemScreen(controller: controller))));

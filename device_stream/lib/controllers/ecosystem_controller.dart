@@ -134,6 +134,31 @@ class EcosystemController extends ChangeNotifier {
   final List<EcosystemItem> _items = [];
   List<EcosystemItem> get items => List.unmodifiable(_items);
   bool get connected => _socket != null;
+
+  // Sync state has its own listenable: changing it does not rebuild history,
+  // image thumbnails, the device graphic or the rest of the page.
+  final _syncPaused = ValueNotifier<bool>(false);
+  ValueListenable<bool> get syncPausedListenable => _syncPaused;
+  bool get syncPaused => _syncPaused.value;
+  int _syncEpoch = 0;
+
+  void toggleSync() {
+    if (!enabled || !connected || _disposed) return;
+    _setSyncPaused(!syncPaused);
+    _sendSyncState();
+  }
+
+  void _setSyncPaused(bool value) {
+    if (_disposed || syncPaused == value) return;
+    _syncEpoch++;
+    ignoreCurrentClipboard();
+    _syncPaused.value = value;
+  }
+
+  void _sendSyncState() {
+    try { _socket?.add(jsonEncode({'kind': 'sync-state', 'paused': syncPaused})); }
+    catch (_) { /* Reconnect keeps the local pause state. */ }
+  }
   bool get paired => _hostToken != null || _clientToken != null;
   bool get reconnecting => enabled && !connected && paired && autoReconnect;
   // A retained reconnect token must not block a fresh verified pairing.
@@ -371,17 +396,19 @@ class EcosystemController extends ChangeNotifier {
     if (old != null && old != socket) unawaited(old.close());
     socket.pingInterval = const Duration(seconds: 8);
     status = null;
-    if (Platform.isAndroid && clipboardSync) {
+    if (syncPaused) _sendSyncState();
+    if (Platform.isAndroid && clipboardSync && !syncPaused) {
       unawaited(_native.invokeMethod<void>('checkClipboard').catchError((Object _) {}));
     }
-    if (Platform.isAndroid && screenshots) {
+    if (Platform.isAndroid && screenshots && !syncPaused) {
       unawaited(_native.invokeMethod<void>('refreshScreenshots').catchError((Object _) {}));
     }
     _cancelReconnectWork();
     socket.listen((message) {
       if (_socket != socket || _queued >= 12) return;
       _queued++;
-      _incoming = _incoming.then((_) => _receive(message, socket)).whenComplete(() { _queued--; });
+      final syncEpoch = _syncEpoch;
+      _incoming = _incoming.then((_) => _receive(message, socket, syncEpoch)).whenComplete(() { _queued--; });
     }, onDone: () => _lost(socket), onError: (Object _) => _lost(socket), cancelOnError: true);
     _changed();
   }
@@ -451,6 +478,7 @@ class EcosystemController extends ChangeNotifier {
   // An old HTTP or WebSocket completion cannot change a new pairing's state.
   void _forgetPairing({String? message}) {
     _epoch++;
+    _setSyncPaused(false);
     approve(false);
     _approval = null;
     _incomingRequestId = null;
@@ -669,12 +697,13 @@ class EcosystemController extends ChangeNotifier {
     final now = _sequence!();
     if (now == _clipboardSequence) return;
     _clipboardSequence = now;
-    if (!connected) return;
+    if (!connected || syncPaused) return;
+    final syncEpoch = _syncEpoch;
     _readingClipboard = true;
     try {
       if (clipboardSync) {
         final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-        if (_writingClipboard || _sequence!() != now || !connected || !clipboardSync) return;
+        if (_writingClipboard || _sequence!() != now || !connected || !clipboardSync || syncPaused || syncEpoch != _syncEpoch) return;
         if (text != null && text.isNotEmpty) {
           if (text != _lastClipboard && !isSensitiveClipboard(text)) sendText(text);
           return;
@@ -682,7 +711,7 @@ class EcosystemController extends ChangeNotifier {
       }
       if (screenshots) {
         final bytes = await readWindowsClipboardImage();
-        if (bytes != null && !_writingClipboard && _sequence!() == now && connected && screenshots) {
+        if (bytes != null && !_writingClipboard && _sequence!() == now && connected && screenshots && !syncPaused && syncEpoch == _syncEpoch) {
           await sendScreenshot('Screenshot_${DateTime.now().millisecondsSinceEpoch}.png', bytes);
         }
       }
@@ -705,7 +734,8 @@ class EcosystemController extends ChangeNotifier {
       });
 
   Future<void> _copyReceivedItem(EcosystemItem item, WebSocket socket) async {
-    bool allowed() => !_disposed && enabled && _socket == socket && copyReceived;
+    final syncEpoch = _syncEpoch;
+    bool allowed() => !_disposed && enabled && !syncPaused && syncEpoch == _syncEpoch && _socket == socket && copyReceived;
     if (!allowed() || item.sent) return;
     try {
       if (item.kind == EcosystemKind.screenshot) {
@@ -742,6 +772,8 @@ class EcosystemController extends ChangeNotifier {
       final bytes = data['bytes'];
       if (bytes is! Uint8List) {
         status = 'That image is too large or could not be read (8 MB limit).';
+      } else if (syncPaused) {
+        status = 'Resume sync before sharing an image.';
       } else if (!connected) {
         status = 'Connect a device in Ecosystem, then share the image again.';
       } else {
@@ -756,6 +788,7 @@ class EcosystemController extends ChangeNotifier {
     if (_disposed) return;
     if (call.method == 'sharedText') { await _takeShare(); return; }
     if (call.method == 'sharedImage') { await _takeSharedImage(); return; }
+    if (syncPaused) return;
     if (call.method == 'screenshotStatus' && screenshots) {
       screenshotStatus = call.arguments as String?;
       _changed();
@@ -775,7 +808,7 @@ class EcosystemController extends ChangeNotifier {
 
   bool sendText(String text) {
     final socket = _socket;
-    if (socket == null || !enabled || text.trim().isEmpty || text.length > 16000) return false;
+    if (socket == null || !enabled || syncPaused || text.trim().isEmpty || text.length > 16000) return false;
     final kind = isEcosystemLink(text) ? EcosystemKind.link : EcosystemKind.text;
     final id = randomToken();
     _lastClipboard = text;
@@ -790,7 +823,8 @@ class EcosystemController extends ChangeNotifier {
 
   Future<void> sendScreenshot(String name, Uint8List bytes, {bool automatic = true}) async {
     final socket = _socket;
-    if (!enabled || socket == null || bytes.isEmpty || bytes.length > _maxImage) return;
+    if (!enabled || syncPaused || socket == null || bytes.isEmpty || bytes.length > _maxImage) return;
+    final syncEpoch = _syncEpoch;
     if (_imageExtension(bytes) == null) {
       screenshotStatus = 'Unsupported screenshot image format.';
       _changed();
@@ -799,9 +833,9 @@ class EcosystemController extends ChangeNotifier {
     final id = randomToken();
     final message = await Isolate.run(() => jsonEncode({'kind': 'screenshot', 'id': id,
       'name': name, 'data': base64Encode(bytes)}));
-    if (!enabled || _socket != socket || (automatic && !screenshots)) return;
+    if (!enabled || syncPaused || syncEpoch != _syncEpoch || _socket != socket || (automatic && !screenshots)) return;
     try { socket.add(message); } catch (_) { return; }
-    await _storeImage(id, name, bytes, _name(), sent: true);
+    await _storeImage(id, name, bytes, _name(), sent: true, syncEpoch: syncEpoch);
   }
 
   static String? _imageExtension(Uint8List bytes) {
@@ -812,7 +846,7 @@ class EcosystemController extends ChangeNotifier {
     return null;
   }
 
-  Future<void> _receive(dynamic message, WebSocket socket) async {
+  Future<void> _receive(dynamic message, WebSocket socket, int syncEpoch) async {
     if (_socket != socket || !enabled || message is! String || message.length > 12 * 1024 * 1024) return;
     try {
       final data = await Isolate.run(() => jsonDecode(message));
@@ -829,6 +863,12 @@ class EcosystemController extends ChangeNotifier {
         http?.close(force: true);
         return;
       }
+      if (kind == 'sync-state') {
+        final paused = data['paused'];
+        if (paused is bool) _setSyncPaused(paused);
+        return;
+      }
+      if (syncPaused || syncEpoch != _syncEpoch) return;
       final id = data['id'];
       if (id is! String || !RegExp(r'^[A-Za-z0-9_-]{32}$').hasMatch(id) || _items.any((x) => x.id == id)) return;
       final source = peer ?? 'Connected device';
@@ -843,15 +883,15 @@ class EcosystemController extends ChangeNotifier {
         final name = data['name'];
         if (encoded is! String || name is! String || encoded.length > (_maxImage * 4 ~/ 3 + 4)) return;
         final bytes = await Isolate.run(() => base64Decode(encoded));
-        if (_socket != socket || !enabled || bytes.length > _maxImage || _imageExtension(bytes) == null) return;
-        final item = await _storeImage(id, name, bytes, source);
+        if (_socket != socket || !enabled || syncPaused || syncEpoch != _syncEpoch || bytes.length > _maxImage || _imageExtension(bytes) == null) return;
+        final item = await _storeImage(id, name, bytes, source, syncEpoch: syncEpoch);
         if (item != null) await _copyReceivedItem(item, socket);
       }
     } catch (_) {}
   }
 
   Directory? _cache;
-  Future<EcosystemItem?> _storeImage(String id, String name, Uint8List bytes, String source, {bool sent = false}) async {
+  Future<EcosystemItem?> _storeImage(String id, String name, Uint8List bytes, String source, {bool sent = false, int? syncEpoch}) async {
     final extension = _imageExtension(bytes);
     if (extension == null || _disposed) return null;
     final epoch = _epoch;
@@ -862,7 +902,7 @@ class EcosystemController extends ChangeNotifier {
     final label = safe.isEmpty || safe.length > 150 ? 'Screenshot$extension' : '${p.basenameWithoutExtension(safe)}$extension';
     final file = File(p.join(folder.path, '$id$extension'));
     await file.writeAsBytes(bytes, flush: true);
-    if (_disposed || epoch != _epoch) { await file.delete(); return null; }
+    if (_disposed || epoch != _epoch || syncPaused || (syncEpoch != null && syncEpoch != _syncEpoch)) { await file.delete(); return null; }
     final item = EcosystemItem(id, EcosystemKind.screenshot, label, source, DateTime.now(), file: file, size: bytes.length, sent: sent);
     _add(item);
     return item;
@@ -925,6 +965,7 @@ class EcosystemController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _syncPaused.dispose();
     _settings?.removeListener(_changed);
     _retry?.cancel();
     _clipboardTimer?.cancel();

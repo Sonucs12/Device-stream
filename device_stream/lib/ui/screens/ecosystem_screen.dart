@@ -82,17 +82,21 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
       );
 
   Widget _sendButton(String tooltip, IconData icon, VoidCallback onPressed) =>
-      IconButton.filledTonal(
-        tooltip: tooltip,
-        onPressed: onPressed,
-        icon: Icon(icon, size: 20),
-        visualDensity: VisualDensity.compact,
+      ValueListenableBuilder<bool>(
+        valueListenable: controller.syncPausedListenable,
+        builder: (context, paused, _) => IconButton.filledTonal(
+          tooltip: tooltip,
+          onPressed: paused ? null : onPressed,
+          icon: Icon(icon, size: 20),
+          visualDensity: VisualDensity.compact,
+        ),
       );
 
   Future<void> _sendImage(BuildContext context) async {
+    if (controller.syncPaused) return;
     try {
       final picked = await FilePicker.pickFiles(type: FileType.image);
-      if (picked.isEmpty) return;
+      if (picked.isEmpty || controller.syncPaused) return;
       final selected = picked.single;
       final path = selected.path;
       if (path == null) return;
@@ -108,8 +112,9 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
   }
 
   Future<void> _paste(BuildContext context) async {
+    if (controller.syncPaused) return;
     final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-    if (!context.mounted) return;
+    if (!context.mounted || controller.syncPaused) return;
     if (text == null || !controller.sendText(text)) {
       showMessage(context, 'Connect a device and copy some text first.', error: true);
     }
@@ -281,15 +286,25 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
               else OutlinedButton.icon(onPressed: _nearbyOpen || !c.canPair ? null : _nearby, icon: const Icon(Icons.radar), label: const Text('Nearby')),
               if (c.reconnecting && !c.busy)
                 TextButton(onPressed: c.disconnect, child: const Text('Cancel reconnect')),
-              OutlinedButton(
-                onPressed: c.disable,
-                child: Text(c.connected ? 'Pause sync' : 'Turn off'),
-              ),
+              if (c.connected)
+                ValueListenableBuilder<bool>(
+                  valueListenable: c.syncPausedListenable,
+                  builder: (context, paused, _) => OutlinedButton(
+                    key: const ValueKey('ecosystem-sync-toggle'),
+                    onPressed: c.toggleSync,
+                    child: Text(paused ? 'Resume sync' : 'Pause sync'),
+                  ),
+                )
+              else
+                OutlinedButton(onPressed: c.disable, child: const Text('Turn off')),
             ],
           ]),
           if (c.sharedText != null) ListTile(title: Text(c.sharedText!, maxLines: 2, overflow: TextOverflow.ellipsis),
-            subtitle: const Text('Shared from Android'), trailing: FilledButton.tonal(
-              onPressed: c.connected ? () => c.sendText(c.sharedText!) : null, child: const Text('Send'))),
+            subtitle: const Text('Shared from Android'), trailing: ValueListenableBuilder<bool>(
+              valueListenable: c.syncPausedListenable,
+              builder: (context, paused, _) => FilledButton.tonal(
+                onPressed: c.connected && !paused ? () => c.sendText(c.sharedText!) : null,
+                child: const Text('Send')))),
         ]),
       PageCardGroup(children: [
         _textList(context, EcosystemKind.text),
