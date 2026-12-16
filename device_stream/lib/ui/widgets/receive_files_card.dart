@@ -335,15 +335,16 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
                   ),
                 ValueListenableBuilder<bool>(
                   valueListenable: _ready,
-                  builder: (context, ready, _) => Center(
-                    child: OnlineDot(online: ready,
-                      label: ready ? 'Ready to receive' : 'Not discoverable'),
+                  builder: (context, ready, _) => OnlineDot(
+                    online: ready,
+                    label: ready ? 'Ready to receive' : 'Not discoverable',
+                    alignment: MainAxisAlignment.center,
                   ),
                 ),
                 TransferActionGrid(
                   children: [
                     BusyButton(
-                      label: 'Show QR code',
+                      label: Platform.isAndroid ? 'Show QR' : 'Show QR code',
                       icon: LucideIcons.qrCode,
                       onPressed: _busy ? null : _showCode,
                     ),
