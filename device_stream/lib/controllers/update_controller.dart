@@ -42,6 +42,8 @@ class UpdateController extends ChangeNotifier {
   final Future<UpdateInfo?> Function()? _updateLookup;
   static const _checkTimeout = Duration(minutes: 1);
   Future<({UpdateInfo? next, File? cached, bool velopackReady})>? _checkWork;
+  ({UpdateInfo? next, File? cached, bool velopackReady})? _recent;
+  DateTime? _recentAt;
   final Future<bool> Function() _isMetered;
   final UpdateDownloader _download;
   final Future<File?> Function(UpdateInfo) _cacheLookup;
@@ -88,8 +90,21 @@ class UpdateController extends ChangeNotifier {
 
   // A native Velopack check may still be running after the UI deadline.
   // Reuse it instead of starting a second concurrent native operation.
-  Future<({UpdateInfo? next, File? cached, bool velopackReady})> _pendingCheck() =>
-      _checkWork ??= _lookupUpdate().whenComplete(() { _checkWork = null; });
+  Future<({UpdateInfo? next, File? cached, bool velopackReady})> _pendingCheck() {
+    final recent = _recent;
+    final at = _recentAt;
+    // The check at start-up is reused for a few minutes, so tapping Check
+    // right after opening the app answers at once.
+    if (_updateLookup == null && recent != null && at != null &&
+        DateTime.now().difference(at) < const Duration(minutes: 5)) {
+      return Future.value(recent);
+    }
+    return _checkWork ??= _lookupUpdate().then((result) {
+      _recent = result;
+      _recentAt = DateTime.now();
+      return result;
+    }).whenComplete(() { _checkWork = null; });
+  }
 
   /// [quiet] is the check at startup, which shows nothing if it fails.
   Future<void> check({bool quiet = false}) async {
@@ -132,6 +147,7 @@ class UpdateController extends ChangeNotifier {
   }) async {
     final next = update;
     if (next == null || busy) return;
+    _recent = null; // What is on disk is about to change.
     _set(UpdateStatus.preparing);
     if (_managedWindows) {
       await _installVelopack(next);

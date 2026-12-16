@@ -105,10 +105,13 @@ class UpdateCard extends StatelessWidget {
               const Text('Download complete. Ready to install.'),
             if (updates.message != null && updates.status != UpdateStatus.failed && !(current && next == null)) Text(updates.message!),
             if (downloading) ...[
-              LinearProgressIndicator(value: preparing ? null : total > 0 ? fraction : null),
+              // Android may take a moment to begin; show that, not a stuck 0%.
+              LinearProgressIndicator(value: preparing || received == 0 ? null : total > 0 ? fraction : null),
               Text(preparing
                   ? '${formatBytes(received)} of ${formatBytes(total)} · Preparing update…'
-                  : '${formatBytes(received)} of ${formatBytes(total)} · ${(fraction * 100).floor()}%'),
+                  : received == 0
+                      ? 'Starting download…'
+                      : '${formatProgress(received, total)} · ${(fraction * 100).floor()}%'),
             ],
             ActionButtons(
               children: [

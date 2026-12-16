@@ -174,7 +174,7 @@ Future<File> _downloadBySystem(
   if (id == null) throw const HttpException('Could not start the download.');
   var waited = 0;
   while (true) {
-    await Future<void>.delayed(const Duration(milliseconds: 500));
+    await Future<void>.delayed(const Duration(milliseconds: 250));
     final now = await AndroidBridge.updateDownload(id);
     switch (now?['state']) {
       case 'done':
@@ -183,7 +183,7 @@ Future<File> _downloadBySystem(
         waited = 0;
       case 'paused':
         // Two minutes without a usable network is enough.
-        if (++waited < 240) break;
+        if (++waited < 480) break;
         await AndroidBridge.cancelUpdateDownload(id);
         throw const HttpException('No network for the download.');
       default:
