@@ -342,6 +342,30 @@ void main() {
     expect((await client.list('')).single.name, 'a.mp4');
   });
 
+  test('declining a public QR offer never restores it on rejoin', () async {
+    final chosen = await File(p.join(temp.path, 'public.pdf')).writeAsString('public');
+    final public = await HostServer.start('', identity: identity, files: [chosen.path], forTransfer: true);
+    addTearDown(public.stop);
+    final invite = PairingInfo(hosts: const ['127.0.0.1'], port: public.port,
+      code: public.registry.inviteCode, name: 'sender', fingerprint: identity.fingerprint);
+    final receiver = await RemoteClient.join(invite, 'receiver', deviceId: 'stable-receiver');
+    addTearDown(receiver.close);
+    await receiver.ping();
+    final revision = receiver.transferOffer;
+    expect(revision, isNotEmpty);
+    final token = public.registry.sessions.single.token;
+    await receiver.decideTransferOffer(revision, const []);
+    final rejoined = await RemoteClient.join(invite, 'receiver', deviceId: 'stable-receiver');
+    addTearDown(rejoined.close);
+    await rejoined.ping();
+    expect(rejoined.transferOffer, isEmpty);
+    expect(public.registry.sessions.single.token, token);
+    await public.offerFiles(public.registry.sessions.single, [chosen.path], 'new send');
+    await rejoined.ping();
+    expect(rejoined.transferOffer, isNotEmpty);
+    expect(rejoined.transferOffer, isNot(revision));
+  });
+
   test('a two-file send keeps both entries and allows sequential downloads', () async {
     final session = server.registry.sessions.first;
     final first = await File(p.join(temp.path, 'first.pdf')).writeAsString('first');

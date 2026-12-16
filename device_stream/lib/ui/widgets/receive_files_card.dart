@@ -279,10 +279,14 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
       final hasOffer = revision.isNotEmpty;
       if (onlyOffer && !hasOffer) { await _noIncomingRequest(client); return; }
       final entries = hasOffer ? await client.listTransferFiles() : await client.list('');
+      widget.connections.refreshOfferState(client);
       if (!mounted) return;
       final files = entries.where((entry) => !entry.isDirectory).toList();
       final hasFolders = entries.any((entry) => entry.isDirectory);
       if (files.isEmpty && !hasFolders) {
+        if (hasOffer && client.transferOffer == revision) {
+          await _decide(client, revision, const []);
+        }
         await _noIncomingRequest(client);
         return;
       }
@@ -315,9 +319,11 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         // while the dialog was open. Old transfer URLs are revoked server-side.
         if (hasOffer) {
           await client.ping();
+          widget.connections.refreshOfferState(client);
           if (!mounted) return;
           if (client.transferOffer != revision) { await _noIncomingRequest(client); return; }
           final latest = await client.listTransferFiles();
+          widget.connections.refreshOfferState(client);
           if (!mounted) return;
           if (client.transferOffer != revision || !choice.files.every((file) => latest.any((entry) =>
               entry.path == file.path && entry.size == file.size && entry.modified == file.modified))) {
@@ -326,7 +332,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
           }
         }
         final message = await widget.transfers.addAll(client, choice.files,
-          beforeQueue: hasOffer ? () => _decide(client, revision, choice.files.map((file) => file.path).toList()) : null,
+          beforeQueue: hasOffer ? (files) => _decide(client, revision, files.map((file) => file.path).toList()) : null,
         );
         if (mounted) showMessage(context, message);
       }

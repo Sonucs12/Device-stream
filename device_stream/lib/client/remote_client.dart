@@ -65,6 +65,7 @@ class RemoteClient {
   String transferOffer = '';
   int _requestSequence = 0;
   int _offerSequence = 0;
+  final _consumedOffers = <String>{};
   DeviceKind deviceKind;
 
   void _updatePermission(String? permission) {
@@ -271,6 +272,9 @@ class RemoteClient {
       await _get(_uri('/transfer-decision').replace(queryParameters: {
         'revision': revision,
       }), decisionPaths: paths);
+      _consumedOffers.add(revision);
+      if (_consumedOffers.length > 32) _consumedOffers.remove(_consumedOffers.first);
+      if (transferOffer == revision) transferOffer = '';
     } on RemoteException catch (e) {
       if (e.status == HttpStatus.conflict) {
         throw const RemoteException('This request has changed or expired. Ask the sender to send again.', HttpStatus.conflict);
@@ -379,7 +383,8 @@ class RemoteClient {
     // An older in-flight ping cannot bring a consumed request back.
     if (sequence >= _offerSequence) {
       _offerSequence = sequence;
-      transferOffer = response.headers.value('x-devicestream-transfer') ?? '';
+      final pending = response.headers.value('x-devicestream-transfer') ?? '';
+      transferOffer = _consumedOffers.contains(pending) ? '' : pending;
     }
     final bytes = <int>[];
     await for (final chunk in response.timeout(limit)) {
