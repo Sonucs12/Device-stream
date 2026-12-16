@@ -245,6 +245,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         final value = await scanCode(
           context,
           (value) => PairingInfo.tryParse(value) != null,
+          purpose: ScanPurpose.receiveFiles,
         );
         if (value == null || !mounted) return;
         final invite = PairingInfo.tryParse(value);

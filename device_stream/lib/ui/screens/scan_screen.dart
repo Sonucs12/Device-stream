@@ -1,12 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../models/pairing_info.dart';
+import '../../models/receive_info.dart';
+
+enum ScanPurpose { general, sendFiles, receiveFiles }
+
+/// Explain a valid but incompatible QR without exposing its credentials.
+String rejectedQrMessage(String value, ScanPurpose purpose) {
+  if (purpose == ScanPurpose.receiveFiles && ReceiveInfo.tryParse(value) != null) {
+    return 'Receiver QR detected. Use Scan to send.';
+  }
+  if (purpose == ScanPurpose.sendFiles && PairingInfo.tryParse(value) != null) {
+    return 'Sender QR detected. Use Scan to receive.';
+  }
+  return 'This is not the right DeviceStream code.';
+}
+
 /// A small scanning window, as in payment apps. Returns the first code that
 /// [accepts] approves.
 class ScanScreen extends StatefulWidget {
-  const ScanScreen({super.key, required this.accepts});
+  const ScanScreen({super.key, required this.accepts, this.purpose = ScanPurpose.general});
 
   final bool Function(String value) accepts;
+  final ScanPurpose purpose;
 
   @override
   State<ScanScreen> createState() => _ScanScreenState();
@@ -14,18 +31,19 @@ class ScanScreen extends StatefulWidget {
 
 class _ScanScreenState extends State<ScanScreen> {
   final _camera = MobileScannerController();
-  final _wrongCode = ValueNotifier(false);
+  final _message = ValueNotifier('Scanning…');
   bool _found = false;
 
   @override
   void dispose() {
     _camera.dispose();
-    _wrongCode.dispose();
+    _message.dispose();
     super.dispose();
   }
 
   void _onDetect(BarcodeCapture capture) {
-    if (_found) return;
+    if (_found || !mounted || ModalRoute.isCurrentOf(context) != true) return;
+    String? rejection;
     for (final barcode in capture.barcodes) {
       final value = barcode.rawValue;
       if (value == null) continue;
@@ -34,8 +52,13 @@ class _ScanScreenState extends State<ScanScreen> {
         Navigator.of(context).pop(value);
         return;
       }
-      _wrongCode.value = true;
+      final message = rejectedQrMessage(value, widget.purpose);
+      // Prefer actionable guidance over an unrelated QR in the same frame.
+      if (rejection == null || message != 'This is not the right DeviceStream code.') {
+        rejection = message;
+      }
     }
+    if (rejection != null) _message.value = rejection;
   }
 
   @override
@@ -81,11 +104,9 @@ class _ScanScreenState extends State<ScanScreen> {
                     ),
                   ),
                   ValueListenableBuilder(
-                    valueListenable: _wrongCode,
-                    builder: (_, wrong, _) => Text(
-                      wrong
-                          ? 'This is not the right DeviceStream code.'
-                          : 'Scanning…',
+                    valueListenable: _message,
+                    builder: (_, message, _) => Text(
+                      message,
                       textAlign: TextAlign.center,
                     ),
                   ),
