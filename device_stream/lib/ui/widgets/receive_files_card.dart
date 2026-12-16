@@ -30,6 +30,8 @@ import 'transfer_actions.dart';
 import 'online_dot.dart';
 import 'file_name_text.dart';
 import 'transfer_device_list.dart';
+import 'edge_scroll_area.dart';
+import '../../core/offer_prompt_gate.dart';
 
 enum _ReceiveChoice { download, browse, watch }
 
@@ -81,6 +83,8 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
   bool _handlingOffer = false;
   bool _routeCurrent = false;
   int _receiverGeneration = 0;
+  final _prompts = OfferPromptGate();
+  bool _promptScheduled = false;
 
   bool get _foreground => WidgetsBinding.instance.lifecycleState == null ||
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -92,6 +96,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.activeTab?.addListener(_syncReceiver);
+    widget.connections.addListener(_schedulePrompt);
     widget.settings.addListener(_syncReceiver);
   }
 
@@ -106,6 +111,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
   void didChangeAppLifecycleState(AppLifecycleState state) => _syncReceiver();
 
   void _syncReceiver() {
+    _schedulePrompt();
     if (!_active || (!_canListen && !_handlingOffer)) {
       _receiverRetry?.cancel();
       _receiverRetry = null;
@@ -116,6 +122,30 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
     _receiverRetry ??= Timer.periodic(const Duration(seconds: 4), (_) => _startReceiver());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _canListen) unawaited(_startReceiver());
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  // Only foreground Transfers may open an offer. Existing health checks
+  // already publish revisions, so this adds no network polling or timers.
+  void _schedulePrompt() {
+    if (_promptScheduled || !_canListen || _handlingOffer) return;
+    final items = widget.connections.items;
+    _prompts.retain(items.map((item) => item.client.fingerprint));
+    if (!items.any((item) => item.online &&
+        _prompts.shouldShow(item.client.fingerprint, item.transferOffer))) return;
+    _promptScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _promptScheduled = false;
+      if (!_canListen || _handlingOffer) return;
+      for (final item in widget.connections.items) {
+        if (!item.online || !_prompts.shouldShow(item.client.fingerprint, item.transferOffer)) continue;
+        final revision = item.transferOffer;
+        _prompts.claim(item.client.fingerprint, revision);
+        unawaited(_run(() => _review(item.client, onlyOffer: true,
+          automaticRevision: revision)));
+        break;
+      }
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -195,6 +225,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.activeTab?.removeListener(_syncReceiver);
+    widget.connections.removeListener(_schedulePrompt);
     widget.settings.removeListener(_syncReceiver);
     _receiverRetry?.cancel();
     _stopReceiver();
@@ -271,16 +302,26 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
     ));
   }
 
-  Future<void> _review(RemoteClient client, {bool onlyOffer = false}) async {
+  Future<void> _review(RemoteClient client, {bool onlyOffer = false, String? automaticRevision}) async {
       if (!mounted) return;
       await client.ping();
       widget.connections.refreshOfferState(client);
       final revision = client.transferOffer;
       final hasOffer = revision.isNotEmpty;
+      if (!mounted) return;
+      if (automaticRevision != null && (revision != automaticRevision || !_active || !_routeCurrent)) {
+        if (revision == automaticRevision) _prompts.release(client.fingerprint, revision);
+        return;
+      }
       if (onlyOffer && !hasOffer) { await _noIncomingRequest(client); return; }
       final entries = hasOffer ? await client.listTransferFiles() : await client.list('');
       widget.connections.refreshOfferState(client);
       if (!mounted) return;
+      if (automaticRevision != null && (!_active || !_routeCurrent)) {
+        _prompts.release(client.fingerprint, revision);
+        return;
+      }
+      if (hasOffer && client.transferOffer != revision) return;
       final files = entries.where((entry) => !entry.isDirectory).toList();
       final hasFolders = entries.any((entry) => entry.isDirectory);
       if (files.isEmpty && !hasFolders) {
@@ -290,6 +331,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         await _noIncomingRequest(client);
         return;
       }
+      if (hasOffer) _prompts.claim(client.fingerprint, revision);
       final choice = await showDialog<_ReceiveDecision>(
         context: context,
         builder: (_) => _IncomingFilesDialog(
@@ -372,7 +414,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
                       for (final device in devices)
                         TransferDeviceRow(
                           name: device.client.deviceName,
-                          status: device.transferOffer.isNotEmpty ? 'Incoming files available' : device.online ? 'Connected' : 'Not reachable',
+                          status: !device.online ? 'Not reachable' : device.transferOffer.isNotEmpty ? 'Incoming files available' : 'Connected',
                           onTap: _busy ? null : () => _receiveConnected(device),
                         ),
                     ],
@@ -452,12 +494,17 @@ class _IncomingFilesDialogState extends State<_IncomingFilesDialog> {
       final size = (allowDownloads ? selected : files).fold<int>(0, (total, file) => total + file.size);
       return AlertDialog(
         title: const DialogHeading(icon: LucideIcons.download, title: 'Incoming files'),
+        contentPadding: const EdgeInsets.only(top: 16, bottom: 8),
+        clipBehavior: Clip.antiAlias,
         content: SizedBox(
           width: 360,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(
                 spacing: 12,
                 children: [
@@ -478,9 +525,14 @@ class _IncomingFilesDialogState extends State<_IncomingFilesDialog> {
               if (!allowDownloads)
                 const Text('Downloads are disabled by the sharing device. You can still view supported media in Watch.'),
               const Divider(height: 24),
+                ]),
+              ),
               Flexible(
-                child: ListView(
+                child: EdgeScrollArea(builder: (context, controller) => ListView(
+                  controller: controller,
+                  primary: false,
                   shrinkWrap: true,
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
                   children: [
                     if (allowDownloads && files.isNotEmpty)
                       CheckboxListTile(
@@ -511,7 +563,7 @@ class _IncomingFilesDialogState extends State<_IncomingFilesDialog> {
                     if (widget.hasFolders && allowDownloads)
                       const Text('Open folders to select files for download.'),
                   ],
-                ),
+                )),
               ),
             ],
           ),

@@ -11,6 +11,7 @@ import '../../services/network_service.dart';
 import 'dialog_details.dart';
 import 'busy_button.dart';
 import 'online_dot.dart';
+import 'edge_scroll_area.dart';
 
 /// The same Nearby dialog for both file transfers and Ecosystem. The discovery
 /// port determines which service is visible; file sessions are optional.
@@ -272,9 +273,16 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
     );
     if (!widget.inDialog) return content;
     return AlertDialog(
-      scrollable: true,
       title: const DialogHeading(icon: LucideIcons.radar, title: 'Nearby devices'),
-      content: SizedBox(width: 320, child: content),
+      contentPadding: const EdgeInsets.only(top: 16, bottom: 8),
+      clipBehavior: Clip.antiAlias,
+      content: SizedBox(width: 320, child: EdgeScrollArea(
+        builder: (context, controller) => SingleChildScrollView(
+          controller: controller, primary: false,
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: content,
+        ),
+      )),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),

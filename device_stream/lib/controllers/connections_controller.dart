@@ -34,6 +34,7 @@ class ConnectionsController extends ChangeNotifier {
   /// Told when a device connects, is lost, comes back or removes this one.
   EventHandler? onEvent;
   EventHandler? onPermissionChanged;
+  EventHandler? onIncomingOffer;
 
   List<Connection> get items => List.unmodifiable(_items);
 
@@ -181,21 +182,26 @@ class ConnectionsController extends ChangeNotifier {
   }
 
   void _checkDownloadPermission(Connection item) {
+    var changed = false;
     if (item.deviceKind != item.client.deviceKind) {
       item.deviceKind = item.client.deviceKind;
-      notifyListeners();
+      changed = true;
     }
     final offer = item.client.transferOffer;
     if (item.transferOffer != offer) {
       item.transferOffer = offer;
-      if (offer.isNotEmpty) onEvent?.call('${item.client.deviceName} has files for you. Open Transfers.');
-      notifyListeners();
+      if (offer.isNotEmpty) {
+        (onIncomingOffer ?? onEvent)?.call('${item.client.deviceName} has files for you. Open Transfers.');
+      }
+      changed = true;
     }
     final allowed = item.client.downloadsAllowed.value;
-    if (item.downloadsAllowed == allowed) return;
-    item.downloadsAllowed = allowed;
-    onPermissionChanged?.call('${item.client.deviceName} ${allowed ? 'allowed' : 'disabled'} downloads.');
-    notifyListeners();
+    if (item.downloadsAllowed != allowed) {
+      item.downloadsAllowed = allowed;
+      onPermissionChanged?.call('${item.client.deviceName} ${allowed ? 'allowed' : 'disabled'} downloads.');
+      changed = true;
+    }
+    if (changed) notifyListeners();
   }
 
   bool _still(Connection item) => !_disposed && _items.contains(item);

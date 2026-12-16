@@ -30,6 +30,7 @@ import 'share_drop_zone.dart';
 import 'transfer_actions.dart';
 import 'transfer_device_list.dart';
 import 'send_success_card.dart';
+import 'edge_scroll_area.dart';
 
 /// Select files locally before choosing a receiver. Selection never replaces
 /// the current share merely because a file was picked or removed.
@@ -397,7 +398,10 @@ class _SelectedSendFilesState extends State<SelectedSendFiles> {
         children: [
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 280),
-            child: ListView.builder(
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+              child: EdgeScrollArea(builder: (context, controller) => ListView.builder(
+              controller: controller,
               shrinkWrap: true,
               primary: false,
               itemCount: widget.paths.length,
@@ -416,7 +420,7 @@ class _SelectedSendFilesState extends State<SelectedSendFiles> {
                   ),
                 );
               },
-            ),
+            ))),
           ),
           Center(child: IconButton(
             tooltip: 'Add files',

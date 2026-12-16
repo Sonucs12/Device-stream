@@ -119,9 +119,15 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
     widget.ecosystem.addListener(_onEcosystemPairRequest);
     widget.host.addListener(_onHostChange);
     widget.connections.onEvent = _toast;
+    widget.connections.onIncomingOffer = _incomingOffer;
     widget.connections.onPermissionChanged = _onPermissionChanged;
     widget.host.onEvent = _toast;
     widget.transfers.onEvent = _toast;
+  }
+
+  void _incomingOffer(String message, {bool error = false}) {
+    // Transfers shows the acceptance dialog itself, not a duplicate toast.
+    if (!_transfersActive.value || !_foreground) _toast(message, error: error);
   }
 
   int _noticeId = 0;
@@ -157,6 +163,7 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
     widget.ecosystem.removeListener(_onEcosystemPairRequest);
     widget.host.removeListener(_onHostChange);
     widget.connections.onEvent = null;
+    widget.connections.onIncomingOffer = null;
     widget.connections.onPermissionChanged = null;
     widget.host.onEvent = null;
     widget.transfers.onEvent = null;
