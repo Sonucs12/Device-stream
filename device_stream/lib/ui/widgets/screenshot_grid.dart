@@ -16,6 +16,12 @@ enum _ImageAction { view, open, copy, save }
 bool get _mobile => defaultTargetPlatform == TargetPlatform.android ||
     defaultTargetPlatform == TargetPlatform.iOS;
 
+/// Decode a bounded thumbnail in memory, preserving the original aspect ratio.
+/// The original file is unchanged and used directly by the full image viewer.
+ImageProvider _thumbnail(File file, int pixels) => ResizeImage(
+  FileImage(file), width: pixels, height: pixels, policy: ResizeImagePolicy.fit,
+);
+
 /// Shared screenshot actions, presented as a cursor menu or a touch sheet.
 Future<void> showScreenshotMenu(BuildContext context, EcosystemItem item, {
   required VoidCallback onView,
@@ -28,11 +34,10 @@ Future<void> showScreenshotMenu(BuildContext context, EcosystemItem item, {
     title: item.value,
     subtitle: 'Image · ${formatBytes(item.size)}',
     icon: Icons.image_outlined,
-    leading: item.file == null ? null : Image.file(
-      item.file!,
+    leading: item.file == null ? null : Image(
+      image: _thumbnail(item.file!, 144),
       key: const ValueKey('screenshot-menu-thumbnail'),
-      fit: BoxFit.cover,
-      cacheWidth: 144,
+      fit: BoxFit.contain,
       errorBuilder: (_, _, _) => const Icon(Icons.image_outlined),
     ),
     position: position,
@@ -77,7 +82,7 @@ class ScreenshotGrid extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
-          final columns = _mobile ? 2 : width >= 640 ? 3 : width >= 300 ? 2 : 1;
+          final columns = _mobile ? 2 : width >= 640 ? 4 : width >= 300 ? 2 : 1;
           return GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -152,10 +157,9 @@ class _ScreenshotTileState extends State<_ScreenshotTile> {
     final file = widget.item.file;
     final picture = file == null
         ? const Icon(Icons.broken_image)
-        : Image.file(
-            file,
-            fit: _mobile ? BoxFit.cover : BoxFit.contain,
-            cacheWidth: 360,
+        : Image(
+            image: _thumbnail(file, 360),
+            fit: BoxFit.contain,
             gaplessPlayback: true,
             errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
           );
@@ -166,9 +170,7 @@ class _ScreenshotTileState extends State<_ScreenshotTile> {
         color: Theme.of(context).colorScheme.surfaceContainerHighest,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
-          side: _mobile ? BorderSide(
-            color: Theme.of(context).colorScheme.outline.withValues(alpha: .65),
-          ) : BorderSide.none,
+          side: BorderSide.none,
         ),
         borderOnForeground: true,
         clipBehavior: Clip.antiAlias,

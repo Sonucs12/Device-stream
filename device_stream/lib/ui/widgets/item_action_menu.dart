@@ -113,6 +113,10 @@ class _ItemHeader extends StatelessWidget {
           color: colors.secondaryContainer,
           borderRadius: BorderRadius.circular(10),
         ),
+        foregroundDecoration: leading == null ? null : BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: colors.outline.withValues(alpha: .65)),
+        ),
         clipBehavior: Clip.antiAlias,
         child: leading ?? Icon(icon, size: large ? 26 : 22, color: colors.onSecondaryContainer),
       ),

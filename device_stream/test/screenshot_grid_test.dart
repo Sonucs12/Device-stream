@@ -7,6 +7,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('Windows uses four columns with fit thumbnails and no grid border', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(
+      width: 760,
+      child: ScreenshotGrid(items: [
+        for (var i = 0; i < 4; i++)
+          EcosystemItem('$i', EcosystemKind.screenshot, 'Image $i', 'PC', DateTime(2026),
+            file: File('missing-test-screenshot.png')),
+      ], onSave: (_) async {}),
+    ))));
+    await tester.pumpAndSettle();
+    final grid = tester.widget<GridView>(find.byType(GridView));
+    expect((grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount).crossAxisCount, 4);
+    for (final image in tester.widgetList<Image>(find.byType(Image))) {
+      expect(image.fit, BoxFit.contain);
+      expect(image.image, isA<ResizeImage>());
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('narrow Android grid has two square thumbnails and full original preview', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -27,12 +48,15 @@ void main() {
     expect(delegate.childAspectRatio, 1);
     expect(delegate.mainAxisExtent, isNull);
     final thumbnail = tester.widget<Image>(find.byType(Image));
-    expect(thumbnail.fit, BoxFit.cover);
+    expect(thumbnail.fit, BoxFit.contain);
     expect(thumbnail.image, isA<ResizeImage>());
+    final gridProvider = thumbnail.image as ResizeImage;
+    expect(gridProvider.width, 360);
+    expect(gridProvider.height, 360);
+    expect(gridProvider.policy, ResizeImagePolicy.fit);
     final tile = find.byKey(const ValueKey('one'));
     final material = tester.widget<Material>(find.descendant(of: tile, matching: find.byType(Material)).first);
-    expect((material.shape! as RoundedRectangleBorder).side.style, BorderStyle.solid);
-    expect((material.shape! as RoundedRectangleBorder).side.width, 1);
+    expect((material.shape! as RoundedRectangleBorder).side, BorderSide.none);
     expect(material.clipBehavior, Clip.antiAlias);
     await tester.tap(find.byKey(const ValueKey('one')));
     await tester.pumpAndSettle();
@@ -40,7 +64,15 @@ void main() {
     expect(menuThumbnail.image, isA<ResizeImage>());
     final provider = menuThumbnail.image as ResizeImage;
     expect((provider.imageProvider as FileImage).file.path, item.file!.path);
-    expect(menuThumbnail.fit, BoxFit.cover);
+    expect(menuThumbnail.fit, BoxFit.contain);
+    expect(provider.width, 144);
+    expect(provider.height, 144);
+    expect(provider.policy, ResizeImagePolicy.fit);
+    final frame = tester.widget<Container>(find.ancestor(
+      of: find.byKey(const ValueKey('screenshot-menu-thumbnail')),
+      matching: find.byWidgetPredicate((w) => w is Container && w.foregroundDecoration is BoxDecoration),
+    ).first);
+    expect((frame.foregroundDecoration! as BoxDecoration).border, isNotNull);
     await tester.tap(find.text('View'));
     await tester.pumpAndSettle();
     final preview = tester.widget<Image>(find.descendant(of: find.byType(Dialog), matching: find.byType(Image)));
