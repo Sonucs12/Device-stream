@@ -2,12 +2,46 @@ import 'dart:async';
 
 import 'package:device_stream/ui/theme.dart';
 import 'package:device_stream/ui/widgets/dialog_details.dart';
+import 'package:device_stream/ui/widgets/dialogs.dart';
 import 'package:flutter/foundation.dart';
 import 'package:device_stream/ui/widgets/receive_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('desktop confirmations stay within the shared width for long filenames', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final filename = '${List.filled(20, 'Long.Movie.Title.1080p.').join()}.mkv';
+    bool? accepted;
+    await tester.pumpWidget(MaterialApp(
+      theme: appTheme(Brightness.dark),
+      home: Scaffold(body: Builder(builder: (context) => TextButton(
+        onPressed: () async {
+          accepted = await confirmDialog(context, title: 'Delete file?',
+            detail: filename, message: 'This file will be removed from this device.',
+            action: 'Delete');
+        },
+        child: const Text('Open confirmation'),
+      ))),
+    ));
+    await tester.tap(find.text('Open confirmation'));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.descendant(of: find.byType(Dialog), matching: find.byType(Material)).first).width, lessThanOrEqualTo(480));
+    final text = tester.widget<Text>(find.text(filename));
+    expect(text.maxLines, 2);
+    expect(text.overflow, TextOverflow.ellipsis);
+    expect(find.text('This file will be removed from this device.'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(accepted, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('mobile dialogs use wider content without changing desktop insets',
       (tester) async {
     tester.view.devicePixelRatio = 1;

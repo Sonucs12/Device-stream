@@ -77,8 +77,8 @@ class _OutgoingTransfersState extends State<OutgoingTransfers> {
                     final yes = await confirmDialog(
                       context,
                       title: 'Cancel sending?',
-                      message: 'Stop sending ${transfer.name} to '
-                          '${device.name}? Other transfers will continue.',
+                      detail: transfer.name,
+                      message: 'Stop sending this file to ${device.name}? Other transfers will continue.',
                       action: 'Cancel transfer',
                       cancel: 'Keep',
                     );

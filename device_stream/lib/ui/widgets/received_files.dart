@@ -48,7 +48,8 @@ class _ReceivedFilesState extends State<ReceivedFiles> {
     final yes = await confirmDialog(
       context,
       title: 'Delete file?',
-      message: '${file.name} will be removed from this device.',
+      detail: file.name,
+      message: 'This file will be removed from this device.',
       action: 'Delete',
     );
     if (yes) await transfers.delete(file);

@@ -69,7 +69,8 @@ class _Downloading extends StatelessWidget {
     final yes = await confirmDialog(
       context,
       title: 'Cancel download?',
-      message: 'Stop ${item.entry.name} and remove its incomplete download?',
+      detail: item.entry.name,
+      message: 'Stop this transfer and remove its incomplete download?',
       action: 'Cancel transfer',
       cancel: 'Keep',
     );

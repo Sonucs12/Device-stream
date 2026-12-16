@@ -25,14 +25,14 @@ ThemeData appTheme(Brightness brightness) {
   return ThemeData(
     colorScheme: colors,
     dialogTheme: DialogThemeData(
-      // Give phone dialogs more usable room without changing desktop dialogs.
-      // The viewport still constrains this width on narrow screens.
+      // Standard dialogs must not grow with long filenames or messages.
+      // Media previews can explicitly opt into a larger viewport.
       insetPadding: mobile
           ? const EdgeInsets.symmetric(horizontal: 24, vertical: 24)
           : null,
       constraints: mobile
           ? const BoxConstraints(minWidth: 320, maxWidth: 480)
-          : null,
+          : const BoxConstraints(minWidth: 280, maxWidth: 480),
       titleTextStyle: typography.titleMedium?.copyWith(
         color: colors.onSurface,
         fontWeight: FontWeight.w700,

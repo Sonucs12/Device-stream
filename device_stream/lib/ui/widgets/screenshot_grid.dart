@@ -239,6 +239,7 @@ Future<void> showImagePreview(
 }) => showDialog<void>(
       context: context,
       builder: (context) => Dialog(
+        constraints: const BoxConstraints(minWidth: 280, maxWidth: 800),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 800, maxHeight: 650),
           child: Column(

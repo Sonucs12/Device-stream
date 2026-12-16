@@ -9,12 +9,24 @@ Future<bool> confirmDialog(
   required String message,
   required String action,
   String cancel = 'Cancel',
+  String? detail,
 }) async {
   final yes = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
+      scrollable: true,
+      title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      content: detail == null ? Text(message) : Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Tooltip(message: detail, child: Text(detail,
+            maxLines: 2, overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleSmall)),
+          Text(message),
+        ],
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
