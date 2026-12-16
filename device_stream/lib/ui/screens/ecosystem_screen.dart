@@ -238,8 +238,10 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
             else ...[
               if (c.paired) OutlinedButton(onPressed: c.disconnect, child: const Text('Disconnect'))
               else OutlinedButton.icon(onPressed: c.scanning || c.busy ? null : c.search, icon: const Icon(Icons.radar), label: const Text('Nearby')),
-              if (c.connected)
-                OutlinedButton(onPressed: c.disable, child: const Text('Pause sync')),
+              OutlinedButton(
+                onPressed: c.disable,
+                child: Text(c.connected ? 'Pause sync' : 'Turn off'),
+              ),
             ],
           ]),
           if (c.enabled && !c.paired && c.pendingPeer == null) ...[
