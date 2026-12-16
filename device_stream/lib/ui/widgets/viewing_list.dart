@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../client/remote_client.dart';
 import '../../controllers/connections_controller.dart';
 import '../../controllers/transfer_controller.dart';
 import '../navigation.dart';
@@ -12,10 +13,12 @@ class ViewingList extends StatelessWidget {
     super.key,
     required this.connections,
     required this.transfers,
+    this.onOpen,
   });
 
   final ConnectionsController connections;
   final TransferController transfers;
+  final Future<void> Function(RemoteClient)? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +40,9 @@ class ViewingList extends StatelessWidget {
                   online: item.online,
                   label: !item.online
                       ? 'Not reachable'
-                      : item.watching == null
+                      : item.shareRequest.isNotEmpty
+                          ? 'Incoming files available'
+                          : item.watching == null
                           ? 'Connected'
                           : 'Viewing ${item.watching}',
                 ),
@@ -46,7 +51,7 @@ class ViewingList extends StatelessWidget {
                   icon: const Icon(Icons.link_off),
                   tooltip: 'Disconnect',
                 ),
-                onTap: () => openBrowser(
+                onTap: () => onOpen != null ? onOpen!(item.client) : openBrowser(
                   context,
                   client: item.client,
                   transfers: transfers,

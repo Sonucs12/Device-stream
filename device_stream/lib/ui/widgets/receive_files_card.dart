@@ -8,11 +8,9 @@ import '../../client/remote_client.dart';
 import '../../controllers/connections_controller.dart';
 import '../../controllers/settings_controller.dart';
 import '../../controllers/transfer_controller.dart';
-import '../../core/formatters.dart';
 import '../../core/tls_identity.dart';
 import '../../models/pairing_info.dart';
 import '../../models/device_kind.dart';
-import '../../models/remote_entry.dart';
 import '../../host/offer_receiver.dart';
 import '../../services/discovery_service.dart';
 import '../../services/identity_store.dart';
@@ -21,21 +19,15 @@ import '../navigation.dart';
 import '../../services/pairing_service.dart';
 import 'busy_button.dart';
 import 'dialog_details.dart';
-import 'file_icon.dart';
 import 'messages.dart';
 import 'receive_dialog.dart';
 import 'receive_files_graphic.dart';
 import 'section_card.dart';
 import 'transfer_actions.dart';
 import 'online_dot.dart';
-import 'file_name_text.dart';
 import 'transfer_device_list.dart';
-import 'edge_scroll_area.dart';
+import 'incoming_files_dialog.dart';
 import '../../core/offer_prompt_gate.dart';
-
-enum _ReceiveChoice { download, browse, watch }
-
-typedef _ReceiveDecision = ({_ReceiveChoice choice, List<RemoteEntry> files});
 
 /// A receiver uses the existing authenticated file server and transfer queue.
 class ReceiveFilesCard extends StatefulWidget {
@@ -142,8 +134,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         if (!item.online || !_prompts.shouldShow(item.client.fingerprint, item.transferOffer)) continue;
         final revision = item.transferOffer;
         _prompts.claim(item.client.fingerprint, revision);
-        unawaited(_run(() => _review(item.client, onlyOffer: true,
-          automaticRevision: revision)));
+        unawaited(_run(() => _review(item.client, automaticRevision: revision)));
         break;
       }
     });
@@ -290,7 +281,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
     final client = await widget.connections.connect(connection.client.fingerprint, () async {
       throw const RemoteException('Access was removed. Connect to this device again using Nearby.');
     });
-    await _review(client, onlyOffer: true);
+    await _review(client);
   });
 
   Future<void> _noIncomingRequest(RemoteClient client) async {
@@ -302,7 +293,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
     ));
   }
 
-  Future<void> _review(RemoteClient client, {bool onlyOffer = false, String? automaticRevision}) async {
+  Future<void> _review(RemoteClient client, {String? automaticRevision}) async {
       if (!mounted) return;
       await client.ping();
       widget.connections.refreshOfferState(client);
@@ -313,8 +304,8 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         if (revision == automaticRevision) _prompts.release(client.fingerprint, revision);
         return;
       }
-      if (onlyOffer && !hasOffer) { await _noIncomingRequest(client); return; }
-      final entries = hasOffer ? await client.listTransferFiles() : await client.list('');
+      if (!hasOffer) { await _noIncomingRequest(client); return; }
+      final entries = await client.listTransferFiles();
       widget.connections.refreshOfferState(client);
       if (!mounted) return;
       if (automaticRevision != null && (!_active || !_routeCurrent)) {
@@ -332,9 +323,9 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         return;
       }
       if (hasOffer) _prompts.claim(client.fingerprint, revision);
-      final choice = await showDialog<_ReceiveDecision>(
+      final choice = await showDialog<IncomingFilesDecision>(
         context: context,
-        builder: (_) => _IncomingFilesDialog(
+        builder: (_) => IncomingFilesDialog(
           sender: client.deviceName,
           files: files,
           hasFolders: hasFolders,
@@ -346,8 +337,8 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
         if (hasOffer) await _decide(client, revision, const []);
         return;
       }
-      if (choice.choice != _ReceiveChoice.download) {
-        final watch = choice.choice == _ReceiveChoice.watch;
+      if (choice.choice != IncomingFilesChoice.download) {
+        final watch = choice.choice == IncomingFilesChoice.watch;
         if (watch) widget.onWatch?.call();
         await openBrowser(
           context,
@@ -456,140 +447,3 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
   }
 }
 
-class _IncomingFilesDialog extends StatefulWidget {
-  const _IncomingFilesDialog({
-    required this.sender,
-    required this.files,
-    required this.hasFolders,
-    required this.downloadsAllowed,
-  });
-
-  final String sender;
-  final List<RemoteEntry> files;
-  final bool hasFolders;
-  final ValueNotifier<bool> downloadsAllowed;
-
-  @override
-  State<_IncomingFilesDialog> createState() => _IncomingFilesDialogState();
-}
-
-class _IncomingFilesDialogState extends State<_IncomingFilesDialog> {
-  late final _selected = widget.files.map((file) => file.path).toSet();
-
-  void _setSelected(RemoteEntry file, bool checked) => setState(() {
-    if (checked) {
-      _selected.add(file.path);
-    } else {
-      _selected.remove(file.path);
-    }
-  });
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: widget.downloadsAllowed,
-    builder: (context, allowDownloads, _) {
-      final theme = Theme.of(context);
-      final files = widget.files;
-      final selected = files.where((file) => _selected.contains(file.path)).toList();
-      final size = (allowDownloads ? selected : files).fold<int>(0, (total, file) => total + file.size);
-      return AlertDialog(
-        title: const DialogHeading(icon: LucideIcons.download, title: 'Incoming files'),
-        contentPadding: EdgeInsets.zero,
-        clipBehavior: Clip.antiAlias,
-        content: SizedBox(
-          width: 408,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(
-                spacing: 12,
-                children: [
-                  Icon(LucideIcons.monitor, color: theme.colorScheme.primary, size: 30),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(widget.sender, style: const TextStyle(fontWeight: FontWeight.w700)),
-                        Text(allowDownloads
-                            ? '${selected.length} of ${files.length} selected · ${formatBytes(size)}'
-                            : '${files.length} files · ${formatBytes(size)}'),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              if (!allowDownloads)
-                const Text('Downloads are disabled by the sharing device. You can still view supported media in Watch.'),
-                ]),
-              ),
-              Flexible(
-                child: EdgeScrollArea(builder: (context, controller) => ListView(
-                  controller: controller,
-                  primary: false,
-                  shrinkWrap: true,
-                  padding: EdgeInsets.zero,
-                  children: [
-                    if (allowDownloads && files.isNotEmpty)
-                      CheckboxListTile(
-                        hoverColor: Colors.transparent,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-                        title: const Text('Select all'),
-                        value: _selected.length == files.length,
-                        onChanged: (all) => setState(() {
-                          _selected.clear();
-                          if (all == true) _selected.addAll(files.map((file) => file.path));
-                        }),
-                      ),
-                    for (final file in files)
-                      ListTile(
-                        // The checkbox alone indicates selection; don't add
-                        // a second visual highlight when the mouse moves over.
-                        hoverColor: Colors.transparent,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-                        leading: Icon(fileIcon(file.name), color: theme.colorScheme.primary),
-                        title: FileNameText(file.name),
-                        subtitle: Text(formatBytes(file.size)),
-                        trailing: allowDownloads ? Checkbox(
-                          value: _selected.contains(file.path),
-                          onChanged: (checked) => _setSelected(file, checked == true),
-                        ) : null,
-                        onTap: allowDownloads ? () => _setSelected(file, !_selected.contains(file.path)) : null,
-                      ),
-                    if (widget.hasFolders && allowDownloads)
-                      const Padding(padding: EdgeInsets.symmetric(horizontal: 24),
-                        child: Text('Open folders to select files for download.')),
-                  ],
-                )),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Decline'),
-          ),
-          if (!allowDownloads)
-            OutlinedButton(
-              onPressed: () => Navigator.pop(context, (choice: _ReceiveChoice.watch, files: <RemoteEntry>[])),
-              child: const Text('Open in Watch'),
-            ),
-          if (widget.hasFolders && allowDownloads)
-            OutlinedButton(
-              onPressed: () => Navigator.pop(context, (choice: _ReceiveChoice.browse, files: <RemoteEntry>[])),
-              child: const Text('Select from folders'),
-            ),
-          if (files.isNotEmpty && allowDownloads)
-            FilledButton(
-              onPressed: selected.isEmpty ? null : () => Navigator.pop(context, (choice: _ReceiveChoice.download, files: selected)),
-              child: Text('Accept (${selected.length})'),
-            ),
-        ],
-      );
-    },
-  );
-}

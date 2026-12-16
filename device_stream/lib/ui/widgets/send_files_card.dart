@@ -85,10 +85,8 @@ class _SendFilesCardState extends State<SendFilesCard> {
       }
     });
     _publicSelection = const [];
-    // Close stale invitations, not paired connections or other accepted sends.
-    scheduleMicrotask(() {
-      if (mounted && !host.hasActiveSends) host.withdrawSendRequests();
-    });
+    // The answered invitation is already consumed on the server. Do not
+    // withdraw unrelated pending requests when a different batch completes.
   }
 
   Future<void> _pick() async {
@@ -330,7 +328,7 @@ class _SendFilesCardState extends State<SendFilesCard> {
                     TransferDeviceRow(
                       key: ValueKey(device.token),
                       name: device.name,
-                      status: !host.canDownload(device) ? 'Downloads disabled' : device.transferItems.isNotEmpty ? 'Files available' : 'Connected',
+                      status: !host.canDownload(device) ? 'Downloads disabled' : device.transferItems.isNotEmpty ? 'Waiting for acceptance' : 'Connected',
                       onTap: enabled && _selected.isNotEmpty && host.canDownload(device) ? () => _sendTo(device) : null,
                     ),
                 ],

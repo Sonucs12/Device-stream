@@ -75,6 +75,7 @@ class _ConnectedDevicesState extends State<ConnectedDevices> {
 
   Widget _tile(ClientSession device) {
     final activities = [
+      if (device.shareRequest.isNotEmpty) 'Waiting for acceptance',
       if (device.previews > 0) 'Viewing media',
       if (device.outgoing.isNotEmpty) 'Receiving files',
     ];
@@ -155,6 +156,14 @@ Future<void> _showDownloadSettings(BuildContext context, HostController host,
         label: 'Shared files',
         items: device.shareDisplayItems ?? host.shareDisplayItems,
       ),
+      if (!device.shareAccepted && device.shareRequest.isEmpty)
+        OutlinedButton.icon(
+          onPressed: !device.isActive || host.busy ? null : () {
+            final sent = host.resendShare(device);
+            showMessage(context, sent ? 'Share request sent.' : 'No shared files available.', error: !sent);
+          },
+          icon: const Icon(Icons.send), label: const Text('Send share request'),
+        ),
       const SizedBox(height: 6),
       TransferActionGrid(minColumnWidth: 220, children: [
       BusyButton(

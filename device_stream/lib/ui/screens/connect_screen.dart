@@ -10,6 +10,7 @@ import '../../controllers/host_controller.dart';
 import '../../controllers/settings_controller.dart';
 import '../../controllers/transfer_controller.dart';
 import '../../core/tls_identity.dart';
+import '../../core/offer_prompt_gate.dart';
 import '../../models/nearby_device.dart';
 import '../../models/pairing_info.dart';
 import '../../models/receive_info.dart';
@@ -52,7 +53,7 @@ class ConnectScreen extends StatefulWidget {
   State<ConnectScreen> createState() => _ConnectScreenState();
 }
 
-class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
+class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin, WidgetsBindingObserver {
   late final _receiveRoute = RestorableRouteFuture<PairingInfo>(
     onPresent: (navigator, arguments) => navigator.restorablePush(ReceiveDialog.route, arguments: arguments),
     onComplete: (invite) {
@@ -72,9 +73,55 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
   /// fingerprint. Its button shows the spinner.
   String? _connecting;
   bool get _busy => _connecting != null;
+  final _sharePrompts = OfferPromptGate();
+  bool _promptScheduled = false;
+  bool _routeCurrent = false;
+  bool get _canPrompt => mounted && !_busy && _routeCurrent &&
+      !_receiveRoute.isPresent && (widget.activeTab?.value ?? true) &&
+      (WidgetsBinding.instance.lifecycleState == null ||
+       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.connections.addListener(_scheduleSharePrompt);
+    widget.activeTab?.addListener(_scheduleSharePrompt);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    _scheduleSharePrompt();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _scheduleSharePrompt();
+
+  void _scheduleSharePrompt() {
+    if (!_canPrompt || _promptScheduled) return;
+    final items = widget.connections.items;
+    _sharePrompts.retain(items.map((item) => item.client.fingerprint));
+    if (!items.any((item) => item.online && _sharePrompts.shouldShow(item.client.fingerprint, item.shareRequest))) return;
+    _promptScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _promptScheduled = false;
+      if (!_canPrompt) return;
+      for (final item in widget.connections.items) {
+        if (!item.online || !_sharePrompts.claim(item.client.fingerprint, item.shareRequest)) continue;
+        unawaited(_open(item.client.fingerprint, () async => item.client));
+        break;
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.connections.removeListener(_scheduleSharePrompt);
+    widget.activeTab?.removeListener(_scheduleSharePrompt);
     _receiveRoute.dispose();
     _link.dispose();
     super.dispose();
@@ -191,13 +238,19 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
         if (!widget.connections.contains(client)) client.close();
         return;
       }
-      setState(() => _connecting = null);
       await AndroidBridge.requestNotifications();
-      if (mounted) await _browse(client);
+      if (mounted) {
+        _sharePrompts.claim(client.fingerprint, client.shareRequest);
+        await _browse(client);
+      }
     } on RemoteException catch (e) {
       if (!mounted) return;
-      setState(() => _connecting = null);
       if (e is! PairingCancelled) showMessage(context, e.message, error: true);
+    } finally {
+      if (mounted) {
+        setState(() => _connecting = null);
+        _scheduleSharePrompt();
+      }
     }
   }
 
@@ -211,7 +264,8 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin {
         if (widget.transfers.itemsFor(direct: false).isNotEmpty)
           IncomingTransfers(transfers: widget.transfers, direct: false),
         if (widget.connections.items.isNotEmpty)
-          ViewingList(connections: widget.connections, transfers: widget.transfers),
+          ViewingList(connections: widget.connections, transfers: widget.transfers,
+            onOpen: (client) => _open(client.fingerprint, () async => client)),
         PageCardGroup(children: [
         if (_busy) const Text('Connecting…'),
         SectionCard(

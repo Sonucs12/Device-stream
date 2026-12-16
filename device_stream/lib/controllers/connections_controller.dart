@@ -8,7 +8,7 @@ import '../models/device_kind.dart';
 
 /// A device whose files this one is viewing.
 class Connection {
-  Connection(this.client) : downloadsAllowed = client.downloadsAllowed.value, deviceKind = client.deviceKind, transferOffer = client.transferOffer;
+  Connection(this.client) : downloadsAllowed = client.downloadsAllowed.value, deviceKind = client.deviceKind, transferOffer = client.transferOffer, shareRequest = client.shareRequest, shareAccepted = client.shareAccepted;
 
   final RemoteClient client;
   String? watching;
@@ -16,6 +16,8 @@ class Connection {
   bool downloadsAllowed;
   DeviceKind deviceKind;
   String transferOffer;
+  String shareRequest;
+  bool shareAccepted;
 }
 
 /// Keeps connections open while the app runs, so going back to a device does
@@ -193,6 +195,11 @@ class ConnectionsController extends ChangeNotifier {
       if (offer.isNotEmpty) {
         (onIncomingOffer ?? onEvent)?.call('${item.client.deviceName} has files for you. Open Transfers.');
       }
+      changed = true;
+    }
+    if (item.shareRequest != item.client.shareRequest || item.shareAccepted != item.client.shareAccepted) {
+      item.shareRequest = item.client.shareRequest;
+      item.shareAccepted = item.client.shareAccepted;
       changed = true;
     }
     final allowed = item.client.downloadsAllowed.value;
