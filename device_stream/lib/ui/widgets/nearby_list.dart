@@ -276,7 +276,7 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
       title: const DialogHeading(icon: LucideIcons.radar, title: 'Nearby devices'),
       contentPadding: const EdgeInsets.only(top: 16, bottom: 8),
       clipBehavior: Clip.antiAlias,
-      content: SizedBox(width: 320, child: EdgeScrollArea(
+      content: SizedBox(width: 368, child: EdgeScrollArea(
         builder: (context, controller) => SingleChildScrollView(
           controller: controller, primary: false,
           padding: const EdgeInsets.symmetric(horizontal: 24),

@@ -497,7 +497,7 @@ class _IncomingFilesDialogState extends State<_IncomingFilesDialog> {
         contentPadding: const EdgeInsets.only(top: 16, bottom: 8),
         clipBehavior: Clip.antiAlias,
         content: SizedBox(
-          width: 360,
+          width: 408,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
