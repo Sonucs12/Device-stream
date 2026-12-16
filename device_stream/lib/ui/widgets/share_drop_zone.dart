@@ -112,10 +112,16 @@ class _ShareDropZoneState extends State<ShareDropZone> {
       child: Column(mainAxisSize: MainAxisSize.min, spacing: 14, children: [
         SizedBox(width: 144, height: 94, child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 120),
-          child: _dragging
-              ? Icon(Icons.file_download_outlined, key: const ValueKey('drop-pointer'),
-                  size: 58, color: c.primary)
-              : CustomPaint(key: const ValueKey('drop-art'), painter: _DropArt(c)),
+          // AnimatedSwitcher lays out its children loosely. Give the vector
+          // artwork an explicit size so it cannot collapse to zero.
+          child: _dragging && _canDrop
+              ? Center(key: const ValueKey('drop-pointer'),
+                  child: Icon(Icons.file_download_outlined, size: 58, color: c.primary))
+              : CustomPaint(
+                  key: const ValueKey('drop-art'),
+                  size: const Size(144, 94),
+                  painter: _DropArt(c),
+                ),
         )),
         Text(
           _dragging
