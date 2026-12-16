@@ -48,8 +48,8 @@ class GuidePreview extends StatelessWidget {
             Text('Example screen', style: theme.textTheme.bodySmall),
             if (section == 'Start sharing') ...[
               const DialogHeading(icon: Icons.wifi_tethering, title: 'Share'),
-              _action(context, Icons.folder_open, 'Choose a folder'),
-              _action(context, Icons.file_present, 'Choose files'),
+              _action(context, Icons.folder_open, 'Select folder'),
+              _action(context, Icons.file_present, 'Select files'),
             ] else if (section == 'On the receiver') ...[
               const DialogHeading(icon: LucideIcons.download, title: 'Receive files'),
               _action(context, LucideIcons.qrCode, 'Show QR code'),

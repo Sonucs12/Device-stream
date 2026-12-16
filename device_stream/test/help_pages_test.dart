@@ -9,7 +9,7 @@ void main() {
     await tester.tap(find.text('Watch without copying'));
     await tester.pumpAndSettle();
     expect(find.text('Connect and watch'), findsOneWidget);
-    expect(find.textContaining('Choose a folder'), findsOneWidget);
+    expect(find.textContaining('Select folder'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

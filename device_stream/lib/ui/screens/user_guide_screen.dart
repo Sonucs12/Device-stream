@@ -41,7 +41,7 @@ const _topics = <_GuideTopic>[
   _GuideTopic(Icons.play_circle_outline, 'Watch without copying', 'Stream a phone video on your laptop.', [
     ('Connect and watch', [
       '**Install DeviceStream** on both devices. **Connect** to the same Wi-Fi or phone hotspot.',
-      'On the phone, **open Share > Choose a folder** and **select** your video folder. Grant storage access if asked.',
+      'On the phone, **open Share**, tap the box, choose **Select folder** and pick your video folder. Grant storage access if asked.',
       'On the laptop, **open Watch > Nearby devices**, **select** the phone, compare both **six-digit codes** and tap **Allow** on the phone.',
       '**Open a video** from the shared file list. Playback starts as data arrives; download only to keep a copy.',
     ]),
@@ -56,7 +56,7 @@ const _topics = <_GuideTopic>[
   ]),
   _GuideTopic(Icons.folder_shared_outlined, 'Share a folder', 'Choose what another device can access.', [
     ('Start sharing', [
-      '**Open Share > Choose a folder** or **Choose files**. Select only what you want to make available.',
+      '**Open Share**, tap the box and choose **Select folder** or **Select files**. Select only what you want to make available.',
       '**Share all phone files** on Android exposes accessible phone storage. Use it only if you trust the receiving device.',
       '**Show the QR code** or **Copy link**, or let the other device find you in **Nearby devices**.',
     ]),

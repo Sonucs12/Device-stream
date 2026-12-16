@@ -74,7 +74,7 @@ The `.nupkg` packages, release feed and manifests are update assets, not install
 ## Quick start: watch a video from your phone on your laptop
 
 1. Install DeviceStream on both devices and connect them to the same Wi-Fi network, or connect the laptop to the phone's hotspot. A local-only connection does not need internet service.
-2. On the phone, open **Share > Choose a folder** and select the folder containing the video. Grant requested storage access if needed.
+2. On the phone, open **Share**, tap the box, choose **Select folder** and pick the folder containing the video. Grant requested storage access if needed.
 3. On the laptop, open **Watch > Nearby devices**, choose the phone, compare the six-digit verification code and tap **Allow** on the phone.
 4. Open the video from the shared file list. Playback starts as the data arrives. Use the download button only if you want to keep a copy.
 
