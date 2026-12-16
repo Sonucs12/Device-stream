@@ -86,6 +86,7 @@ update_xml.mkdir(parents=True, exist_ok=True)
 (update_xml / 'update_paths.xml').write_text(
     '<paths xmlns:android="http://schemas.android.com/apk/res/android">\n'
     '    <external-files-path name="updates" path="."/>\n'
+    '    <cache-path name="ecosystem" path="."/>\n'
     '</paths>\n',
     encoding='utf-8',
 )

@@ -20,6 +20,7 @@ import '../services/identity_store.dart';
 import '../services/network_service.dart';
 import '../services/android_bridge.dart';
 import '../services/storage_service.dart';
+import '../services/image_clipboard.dart';
 import '../services/windows_clipboard_image.dart';
 
 enum EcosystemKind { text, link, screenshot }
@@ -457,6 +458,19 @@ class EcosystemController extends ChangeNotifier {
   }
 
   /// Copying an item locally must not send it straight back to its source.
+  /// Puts the picture itself on this device's clipboard.
+  Future<void> copyImage(EcosystemItem item) async {
+    final file = item.file;
+    if (file == null) throw StateError('Not an image');
+    if (Platform.isWindows) {
+      await copyImageToWindowsClipboard(file);
+      ignoreCurrentClipboard();
+    } else if (!(Platform.isAndroid &&
+        await _native.invokeMethod<bool>('copyImage', file.path) == true)) {
+      throw StateError('Could not copy image');
+    }
+  }
+
   void ignoreCurrentClipboard() {
     if (_sequence != null) _clipboardSequence = _sequence!();
   }

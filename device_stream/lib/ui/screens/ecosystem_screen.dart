@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import '../../controllers/ecosystem_controller.dart';
 import '../../core/tls_identity.dart';
 import '../widgets/dialog_details.dart';
-import '../../services/image_clipboard.dart';
 import '../widgets/file_name_text.dart';
 import '../widgets/messages.dart';
 import '../widgets/muted_text.dart';
@@ -76,8 +75,7 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
 
   Future<void> _copyImage(EcosystemItem item) async {
     try {
-      await copyImageToWindowsClipboard(item.file!);
-      controller.ignoreCurrentClipboard();
+      await controller.copyImage(item);
       if (mounted) showMessage(context, 'Image copied to clipboard.');
     } catch (_) {
       if (mounted) showMessage(context, 'Could not copy image.', error: true);
@@ -162,7 +160,7 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
           ScreenshotGrid(
             items: entries,
             onSave: _save,
-            onCopy: Platform.isWindows ? _copyImage : null,
+            onCopy: _copyImage,
           ),
       ],
     );

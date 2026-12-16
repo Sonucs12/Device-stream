@@ -2,6 +2,7 @@ package com.example.device_stream
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentUris
 import android.content.Context
@@ -17,7 +18,9 @@ import android.os.Looper
 import android.provider.MediaStore
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.Locale
 
 /** Explicitly enabled screenshot observer. Only new screenshots are read. */
@@ -78,6 +81,7 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
                 "takeShare" -> { result.success(pendingText); pendingText = null }
                 "checkClipboard" -> { checkClipboard(); result.success(null) }
                 "refreshScreenshots" -> { refreshScreenshots?.invoke(); result.success(null) }
+                "copyImage" -> result.success(copyImage(call.arguments as? String ?: ""))
                 "openLink" -> {
                     val uri = Uri.parse(call.arguments as? String ?: "")
                     try {
@@ -241,6 +245,24 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
         observer = null
         thread?.quitSafely()
         thread = null
+    }
+
+    /** Puts one received picture on the clipboard. Only files of this feature. */
+    private fun copyImage(path: String): Boolean = try {
+        val file = File(path).canonicalFile
+        val folder = file.parentFile
+        val ours = folder != null &&
+            folder.parentFile == activity.cacheDir.canonicalFile &&
+            folder.name.startsWith("ecosystem-") && file.isFile
+        if (!ours) {
+            false
+        } else {
+            val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.updates", file)
+            clipboard.setPrimaryClip(ClipData.newUri(activity.contentResolver, "Image", uri))
+            true
+        }
+    } catch (_: Exception) {
+        false
     }
 
     fun close() {
