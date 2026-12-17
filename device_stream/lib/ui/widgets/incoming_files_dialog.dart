@@ -84,7 +84,9 @@ class _IncomingFilesDialogState extends State<IncomingFilesDialog> {
                 const Text('Downloads are disabled by the sharing device. You can still view supported media in Watch.'),
                 ]),
               ),
-              Flexible(
+              ConstrainedBox(
+                // Keep the dialog compact on phones; the list scrolls inside it.
+                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.45),
                 child: EdgeScrollArea(builder: (context, controller) => ListView(
                   controller: controller,
                   primary: false,
