@@ -24,7 +24,7 @@ void main() {
     expect(description.top - title.bottom, 4);
     expect(description.left, title.left);
     expect(tester.widget<Text>(find.text('Bluetooth mode')).style?.height, 1.3);
-    expect(tester.widget<Text>(find.text('Turn on when there is no Wi-Fi.')).style?.height, 1.4);
+    expect(tester.widget<Text>(find.text('Turn on when there is no Wi-Fi.')).style?.height, 1.25);
     expect(toggle.center.dy, closeTo(title.center.dy, 1));
   });
 

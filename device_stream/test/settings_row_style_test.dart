@@ -65,7 +65,7 @@ void main() {
       expect(text('Stream without Wi-Fi.').style, text('Android phone').style);
       expect(text('Android phone').style?.color, theme.colorScheme.onSurfaceVariant);
       expect(text('Android phone').style?.fontSize, 14);
-      expect(text('Android phone').style?.height, 1.4);
+      expect(text('Android phone').style?.height, 1.25);
       expect(text('Android phone').style?.fontWeight, FontWeight.w400);
       await tester.tap(find.text('Bluetooth mode'));
       await tester.pumpAndSettle();

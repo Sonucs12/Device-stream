@@ -19,6 +19,6 @@ TextStyle? settingsRowSubtitleStyle(BuildContext context) {
     color: theme.colorScheme.onSurfaceVariant,
     fontWeight: FontWeight.w400,
     fontSize: 14,
-    height: 1.4,
+    height: 1.25,
   );
 }
