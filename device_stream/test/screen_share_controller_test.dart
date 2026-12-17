@@ -1,0 +1,241 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:device_stream/controllers/screen_share_controller.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _Rig {
+  _Rig({this.canShare = true, this.grant = true}) {
+    controller = ScreenShareController(
+      canShare: canShare,
+      connected: () => connected,
+      peerName: () => 'Other device',
+      sendText: texts.add,
+      sendBinary: frames.add,
+      startCapture: () async { starts++; return grant; },
+      stopCapture: () async { stops++; },
+    );
+  }
+
+  final bool canShare;
+  final bool grant;
+  bool connected = true;
+  final texts = <String>[];
+  final frames = <Uint8List>[];
+  int starts = 0, stops = 0;
+  late final ScreenShareController controller;
+
+  List<String> get kinds => [for (final t in texts) (jsonDecode(t) as Map)['kind'] as String];
+
+  void receive(String kind) => controller.handleText(jsonEncode({'kind': kind}));
+
+  Future<void> startSharing() async {
+    controller.offer();
+    receive('screen-accept');
+    await Future<void>.delayed(Duration.zero);
+  }
+
+  static Uint8List jpeg([int size = 16]) =>
+      Uint8List.fromList([0xFF, 0xD8, 0xFF, ...List.filled(size, 1)]);
+}
+
+void main() {
+  test('offering waits for the other device and sends one offer', () {
+    final rig = _Rig();
+    rig.controller.offer();
+    rig.controller.offer();
+    expect(rig.controller.state.value, ScreenShareState.waiting);
+    expect(rig.kinds, ['screen-offer']);
+    rig.controller.dispose();
+  });
+
+  test('a device that cannot capture never offers or accepts a request', () {
+    final rig = _Rig(canShare: false);
+    rig.controller.offer();
+    expect(rig.controller.state.value, ScreenShareState.idle);
+    rig.receive('screen-request');
+    expect(rig.controller.prompt.value, isNull);
+    expect(rig.kinds, ['screen-decline']);
+    rig.controller.dispose();
+  });
+
+  test('nothing is sent when not connected', () {
+    final rig = _Rig()..connected = false;
+    rig.controller.offer();
+    rig.controller.requestView();
+    expect(rig.controller.state.value, ScreenShareState.idle);
+    expect(rig.texts, isEmpty);
+    rig.controller.dispose();
+  });
+
+  test('accepted offer starts capture after Android allows it', () async {
+    final rig = _Rig();
+    await rig.startSharing();
+    expect(rig.starts, 1);
+    expect(rig.controller.state.value, ScreenShareState.sharing);
+    expect(rig.kinds, ['screen-offer', 'screen-start']);
+    rig.controller.dispose();
+  });
+
+  test('declining the Android capture prompt ends the share', () async {
+    final rig = _Rig(grant: false);
+    await rig.startSharing();
+    expect(rig.controller.state.value, ScreenShareState.idle);
+    expect(rig.kinds, ['screen-offer', 'screen-decline']);
+    expect(rig.controller.notice.value, isNotNull);
+    rig.controller.dispose();
+  });
+
+  test('a peer decline returns to idle', () {
+    final rig = _Rig();
+    rig.controller.offer();
+    rig.receive('screen-decline');
+    expect(rig.controller.state.value, ScreenShareState.idle);
+    rig.controller.dispose();
+  });
+
+  test('an accept nobody asked for does not start capture', () async {
+    final rig = _Rig();
+    rig.receive('screen-accept');
+    await Future<void>.delayed(Duration.zero);
+    expect(rig.starts, 0);
+    expect(rig.controller.state.value, ScreenShareState.idle);
+    rig.controller.dispose();
+  });
+
+  test('a request prompts, and only Allow starts capture', () async {
+    final rig = _Rig();
+    rig.receive('screen-request');
+    expect(rig.controller.prompt.value?.kind, ScreenPromptKind.request);
+    expect(rig.starts, 0);
+    await rig.controller.answer(true);
+    expect(rig.starts, 1);
+    expect(rig.controller.state.value, ScreenShareState.sharing);
+    expect(rig.controller.prompt.value, isNull);
+    rig.controller.dispose();
+  });
+
+  test('declining a request sends decline and captures nothing', () async {
+    final rig = _Rig();
+    rig.receive('screen-request');
+    await rig.controller.answer(false);
+    expect(rig.starts, 0);
+    expect(rig.kinds, ['screen-decline']);
+    expect(rig.controller.state.value, ScreenShareState.idle);
+    rig.controller.dispose();
+  });
+
+  test('a second request while busy is refused without a prompt', () {
+    final rig = _Rig();
+    rig.receive('screen-request');
+    rig.receive('screen-offer');
+    expect(rig.kinds, ['screen-decline']);
+    expect(rig.controller.prompt.value?.kind, ScreenPromptKind.request);
+    rig.controller.dispose();
+  });
+
+  test('viewing begins only after we allowed or asked for it', () {
+    final rig = _Rig(canShare: false);
+    rig.receive('screen-start');
+    expect(rig.controller.state.value, ScreenShareState.idle);
+
+    rig.controller.requestView();
+    rig.receive('screen-start');
+    expect(rig.controller.state.value, ScreenShareState.viewing);
+    rig.controller.dispose();
+  });
+
+  test('accepting an offer then viewing sends accept and acknowledges frames', () async {
+    final rig = _Rig(canShare: false);
+    rig.receive('screen-offer');
+    await rig.controller.answer(true);
+    rig.receive('screen-start');
+    expect(rig.controller.state.value, ScreenShareState.viewing);
+    rig.controller.ack();
+    expect(rig.kinds, ['screen-accept', 'screen-ack']);
+    rig.controller.dispose();
+  });
+
+  test('frames are ignored unless viewing and must be small JPEGs', () {
+    final rig = _Rig(canShare: false);
+    rig.controller.handleBinary(_Rig.jpeg());
+    expect(rig.controller.frame.value, isNull);
+
+    rig.controller.requestView();
+    rig.receive('screen-start');
+    rig.controller.handleBinary([1, 2, 3, 4, 5]);
+    expect(rig.controller.frame.value, isNull);
+    rig.controller.handleBinary(List.filled(ScreenShareController.maxFrame + 1, 0xFF));
+    expect(rig.controller.frame.value, isNull);
+    rig.controller.handleBinary(_Rig.jpeg());
+    expect(rig.controller.frame.value, isNotNull);
+    rig.controller.dispose();
+  });
+
+  test('a slow viewer limits frames in flight and an ack frees one', () async {
+    final rig = _Rig();
+    await rig.startSharing();
+    for (var i = 0; i < 5; i++) {
+      rig.controller.onCapturedFrame(_Rig.jpeg());
+    }
+    expect(rig.frames.length, 2);
+    rig.receive('screen-ack');
+    rig.controller.onCapturedFrame(_Rig.jpeg());
+    expect(rig.frames.length, 3);
+    rig.controller.dispose();
+  });
+
+  test('captured frames are not sent unless sharing', () {
+    final rig = _Rig();
+    rig.controller.onCapturedFrame(_Rig.jpeg());
+    expect(rig.frames, isEmpty);
+    rig.controller.dispose();
+  });
+
+  test('stop from the viewer ends sharing and stops capture', () async {
+    final rig = _Rig();
+    await rig.startSharing();
+    rig.receive('screen-stop');
+    await Future<void>.delayed(Duration.zero);
+    expect(rig.controller.state.value, ScreenShareState.idle);
+    expect(rig.stops, 1);
+    rig.controller.dispose();
+  });
+
+  test('stopping locally tells the peer and stops capture', () async {
+    final rig = _Rig();
+    await rig.startSharing();
+    await rig.controller.stop();
+    expect(rig.kinds.last, 'screen-stop');
+    expect(rig.stops, 1);
+    expect(rig.controller.state.value, ScreenShareState.idle);
+    rig.controller.dispose();
+  });
+
+  test('reset on disconnect stops capture and clears the frame', () async {
+    final rig = _Rig();
+    await rig.startSharing();
+    rig.controller.reset();
+    expect(rig.controller.state.value, ScreenShareState.idle);
+    expect(rig.stops, 1);
+
+    final viewer = _Rig(canShare: false);
+    viewer.controller.requestView();
+    viewer.receive('screen-start');
+    viewer.controller.handleBinary(_Rig.jpeg());
+    viewer.controller.reset();
+    expect(viewer.controller.frame.value, isNull);
+    expect(viewer.controller.notice.value, isNotNull);
+    rig.controller.dispose();
+    viewer.controller.dispose();
+  });
+
+  test('malformed or foreign messages are ignored', () {
+    final rig = _Rig();
+    expect(rig.controller.handleText('{"kind":"sync-state"}'), isFalse);
+    expect(rig.controller.handleText('{"kind":"screen-' + 'x' * 200), isFalse);
+    expect(rig.controller.handleText('{"kind":"screen-bogus"'), isFalse);
+    expect(rig.controller.state.value, ScreenShareState.idle);
+    rig.controller.dispose();
+  });
+}
