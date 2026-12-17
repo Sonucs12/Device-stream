@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../controllers/transfer_controller.dart';
 import '../../core/formatters.dart';
 import 'file_name_text.dart';
+import 'progress_line.dart';
 
 class TransferTile extends StatelessWidget {
   const TransferTile({super.key, required this.transfer, this.onCancel});
@@ -26,20 +27,14 @@ class TransferTile extends StatelessWidget {
           title: title,
           subtitle: Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 4,
-            children: [
-              if (status != TransferStatus.done)
-                LinearProgressIndicator(value: transfer.progress),
-              Text(
-                transfer.cancelling ? 'Cancelling…' : switch (status) {
-                  TransferStatus.running => _progressText(transfer),
-                  TransferStatus.done => 'Saved to ${transfer.message}',
-                  _ => transfer.message ?? 'Paused',
-                },
-              ),
-            ],
+            child: ProgressLine(
+              showBar: status != TransferStatus.done,
+              value: transfer.progress,
+              text: transfer.cancelling ? 'Cancelling…' : switch (status) {
+                TransferStatus.running => _progressText(transfer),
+                TransferStatus.done => 'Saved to ${transfer.message}',
+                _ => transfer.message ?? 'Paused',
+              },
             ),
           ),
           trailing: status == TransferStatus.done

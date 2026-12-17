@@ -7,6 +7,7 @@ import '../../core/formatters.dart';
 import '../../host/session_registry.dart';
 import 'dialogs.dart';
 import 'file_name_text.dart';
+import 'progress_line.dart';
 
 /// Only actual outgoing file requests are included. Media previews are never
 /// reported as transfers. Poll byte counters without rebuilding the host UI.
@@ -200,14 +201,13 @@ class _OutgoingProgressState extends State<_OutgoingProgress> {
   Widget build(BuildContext context) {
     final transfer = widget.transfer;
     _last = transfer.sent;
-    return RepaintBoundary(child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ProgressLine(
+      showBar: !transfer.finished,
+      value: transfer.progress,
       spacing: 6,
-      children: [
-        if (!transfer.finished) LinearProgressIndicator(value: transfer.progress),
-        Text(_progressText(transfer), style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant)),
-      ],
-    ));
+      text: _progressText(transfer),
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+        color: Theme.of(context).colorScheme.onSurfaceVariant),
+    );
   }
 }

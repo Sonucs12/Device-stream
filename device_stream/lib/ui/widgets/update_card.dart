@@ -7,6 +7,7 @@ import 'action_buttons.dart';
 import 'busy_button.dart';
 import 'section_card.dart';
 import 'messages.dart';
+import 'progress_line.dart';
 
 /// Update status and buttons shown in Settings.
 class UpdateCard extends StatelessWidget {
@@ -33,13 +34,8 @@ class UpdateCard extends StatelessWidget {
         final downloading = updates.status == UpdateStatus.downloading;
         final installing = updates.status == UpdateStatus.installing;
         final downloaded = updates.hasDownloadedUpdate;
-        final bytes = updates.windowsDownloadBytes;
         final current = updates.status == UpdateStatus.current;
-        final managed = next?.isVelopack == true;
-        final total = managed ? bytes?.total ?? next?.size ?? 0 : next?.size ?? 0;
-        final received = managed ? bytes?.received ?? 0 : (updates.progress * total).round();
-        final preparing = managed && bytes?.preparing == true;
-        final fraction = total > 0 ? (received / total).clamp(0.0, 1.0).toDouble() : 0.0;
+        final total = updates.downloadTotal;
         return SectionCard(
           icon: Icons.system_update,
           title: next == null ? 'App update' : 'Update available',
@@ -56,15 +52,7 @@ class UpdateCard extends StatelessWidget {
             if (downloaded && !downloading)
               const Text('Download complete. Ready to install.'),
             if (updates.message != null && updates.status != UpdateStatus.failed && !(current && next == null)) Text(updates.message!),
-            if (downloading) ...[
-              // Android may take a moment to begin; show that, not a stuck 0%.
-              LinearProgressIndicator(value: preparing || received == 0 ? null : total > 0 ? fraction : null),
-              Text(preparing
-                  ? '${formatBytes(received)} of ${formatBytes(total)} · Preparing update…'
-                  : received == 0
-                      ? 'Starting download…'
-                      : '${formatBytes(received)} of ${formatBytes(total)} · ${(fraction * 100).floor()}%'),
-            ],
+            if (downloading) _DownloadProgress(updates),
             ActionButtons(
               children: [
                 if (next != null)
@@ -102,4 +90,33 @@ class UpdateCard extends StatelessWidget {
       },
     );
   }
+}
+
+/// Rebuilds on every received chunk; the rest of the card does not.
+class _DownloadProgress extends StatelessWidget {
+  const _DownloadProgress(this.updates);
+  final UpdateController updates;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+    valueListenable: updates.downloadTick,
+    builder: (context, _, __) {
+      final next = updates.update;
+      final bytes = updates.windowsDownloadBytes;
+      final managed = next?.isVelopack == true;
+      final total = updates.downloadTotal;
+      final received = managed ? bytes?.received ?? 0 : (updates.progress * total).round();
+      final preparing = managed && bytes?.preparing == true;
+      final fraction = total > 0 ? (received / total).clamp(0.0, 1.0).toDouble() : 0.0;
+      // Android may take a moment to begin; show that, not a stuck 0%.
+      return ProgressLine(
+        value: preparing || received == 0 ? null : total > 0 ? fraction : null,
+        text: preparing
+            ? '${formatBytes(received)} of ${formatBytes(total)} · Preparing update…'
+            : received == 0
+                ? 'Starting download…'
+                : '${formatBytes(received)} of ${formatBytes(total)} · ${(fraction * 100).floor()}%',
+      );
+    },
+  );
 }

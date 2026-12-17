@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import '../widgets/device_art.dart';
 import '../../core/tls_identity.dart';
 import '../../core/pairing_cancellation.dart';
 import '../widgets/dialog_details.dart';
+import '../widgets/listen_select.dart';
 import '../widgets/nearby_list.dart';
 import '../widgets/messages.dart';
 import '../widgets/muted_text.dart';
@@ -29,13 +31,21 @@ class EcosystemScreen extends StatefulWidget {
 
 class _EcosystemScreenState extends State<EcosystemScreen> {
   EcosystemController get controller => widget.controller;
-  final _sent = <EcosystemKind, bool>{};
-  bool _nearbyOpen = false;
+  // Each card listens only to its own switch and to the data it shows.
+  final _sent = {for (final kind in EcosystemKind.values) kind: ValueNotifier<bool>(false)};
+  final _nearbyOpen = ValueNotifier<bool>(false);
+
+  @override
+  void dispose() {
+    for (final notifier in _sent.values) { notifier.dispose(); }
+    _nearbyOpen.dispose();
+    super.dispose();
+  }
 
   Future<void> _nearby() async {
     final c = controller;
-    if (_nearbyOpen || !c.canPair) return;
-    setState(() => _nearbyOpen = true);
+    if (_nearbyOpen.value || !c.canPair) return;
+    _nearbyOpen.value = true;
     try {
       final device = await showNearbyDialog(context,
         port: EcosystemController.nearbyPort,
@@ -51,14 +61,23 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
         showMessage(context, c.status ?? 'Device is no longer available. Try Nearby again.', error: true);
       }
     } finally {
-      if (mounted) setState(() => _nearbyOpen = false);
+      if (mounted) _nearbyOpen.value = false;
     }
   }
 
   List<EcosystemItem> _entries(EcosystemKind kind) => controller.items
-      .where((item) => item.kind == kind && item.sent == (_sent[kind] ?? false)).toList();
+      .where((item) => item.kind == kind && item.sent == _sent[kind]!.value).toList();
 
-  Widget _direction(EcosystemKind kind) => SegmentedButton<bool>(
+  /// One card: rebuilt only when its entries, status, connection or Sent/Received switch change.
+  Widget _card<T>(EcosystemKind kind, T Function() select, Widget Function(BuildContext, T) builder,
+      {bool Function(T, T)? equals}) => ListenSelect<T>(
+    listenable: Listenable.merge([controller, _sent[kind]!]),
+    select: select,
+    equals: equals,
+    builder: builder,
+  );
+
+  Widget _direction(EcosystemKind kind, bool sent) => SegmentedButton<bool>(
     showSelectedIcon: false,
     style: ButtonStyle(
       visualDensity: Platform.isAndroid
@@ -72,15 +91,15 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
       ButtonSegment(value: true, label: Text('Sent')),
       ButtonSegment(value: false, label: Text('Received')),
     ],
-    selected: {_sent[kind] ?? false},
-    onSelectionChanged: (value) => setState(() => _sent[kind] = value.first),
+    selected: {sent},
+    onSelectionChanged: (value) => _sent[kind]!.value = value.first,
   );
 
   /// The Sent/Received switch, with an optional send button before it.
-  Widget _header(EcosystemKind kind, {Widget? action}) => Row(
+  Widget _header(EcosystemKind kind, bool sent, {Widget? action}) => Row(
         mainAxisSize: MainAxisSize.min,
         spacing: 4,
-        children: [if (action != null) action, _direction(kind)],
+        children: [if (action != null) action, _direction(kind, sent)],
       );
 
   Widget _sendButton(String tooltip, IconData icon, VoidCallback onPressed) =>
@@ -173,15 +192,23 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
     if (context.mounted) showMessage(context, 'Could not open link.', error: true);
   }
 
-  Widget _textList(BuildContext context, EcosystemKind kind) {
-    final entries = _entries(kind);
+  Widget _textList(EcosystemKind kind) => _card(
+    kind,
+    () => (entries: _entries(kind), connected: controller.connected, sent: _sent[kind]!.value),
+    (context, view) => _textCard(context, kind, view.entries, view.connected, view.sent),
+    equals: (a, b) => a.connected == b.connected && a.sent == b.sent && listEquals(a.entries, b.entries),
+  );
+
+  Widget _textCard(BuildContext context, EcosystemKind kind, List<EcosystemItem> entries,
+      bool connected, bool sent) {
     final links = kind == EcosystemKind.link;
     return SectionCard(
       title: links ? 'Shared links' : 'Copied text',
       icon: links ? Icons.link : Icons.content_paste,
       trailing: _header(
         kind,
-        action: !links && controller.connected
+        sent,
+        action: !links && connected
             ? _sendButton('Send clipboard', Icons.content_paste_go, () => _paste(context))
             : null,
       ),
@@ -206,15 +233,24 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
     );
   }
 
-  Widget _screenshots(BuildContext context) {
-    final entries = _entries(EcosystemKind.screenshot);
-    final error = controller.screenshotStatus;
+  Widget _screenshots() => _card(
+    EcosystemKind.screenshot,
+    () => (entries: _entries(EcosystemKind.screenshot), connected: controller.connected,
+        sent: _sent[EcosystemKind.screenshot]!.value, error: controller.screenshotStatus),
+    (context, view) => _screenshotCard(context, view.entries, view.connected, view.sent, view.error),
+    equals: (a, b) => a.connected == b.connected && a.sent == b.sent && a.error == b.error &&
+        listEquals(a.entries, b.entries),
+  );
+
+  Widget _screenshotCard(BuildContext context, List<EcosystemItem> entries, bool connected,
+      bool sent, String? error) {
     return SectionCard(
       title: 'Screenshots',
       icon: Icons.image_outlined,
       trailing: _header(
         EcosystemKind.screenshot,
-        action: controller.connected
+        sent,
+        action: connected
             ? _sendButton('Send image', Icons.add_photo_alternate_outlined,
                 () => _sendImage(context))
             : null,
@@ -286,11 +322,32 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: controller, builder: (context, _) {
-    final c = controller;
-    final theme = Theme.of(context);
-    return PageBody(title: 'Ecosystem', maxWidth: 860, children: [
-      SectionCard(icon: Icons.devices, title: 'Your devices',
+  Widget build(BuildContext context) => PageBody(title: 'Ecosystem', maxWidth: 860, children: [
+    _devices(),
+    PageCardGroup(children: [
+      _textList(EcosystemKind.text),
+      _screenshots(),
+      _textList(EcosystemKind.link),
+    ]),
+  ]);
+
+  Widget _devices() => ListenSelect(
+    listenable: Listenable.merge([controller, _nearbyOpen]),
+    select: () => (
+      connected: controller.connected,
+      reconnecting: controller.reconnecting,
+      enabled: controller.enabled,
+      busy: controller.busy,
+      canPair: controller.canPair,
+      peer: controller.peer,
+      status: controller.status,
+      sharedText: controller.sharedText,
+      nearbyOpen: _nearbyOpen.value,
+    ),
+    builder: (context, v) {
+      final c = controller;
+      final theme = Theme.of(context);
+      return SectionCard(icon: Icons.devices, title: 'Your devices',
         trailing: IconButton(tooltip: 'Ecosystem settings', onPressed: () => _settings(context), icon: const Icon(Icons.settings_outlined)),
         children: [
           ValueListenableBuilder<bool>(
@@ -298,26 +355,26 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
             builder: (context, paused, _) => ValueListenableBuilder<DeviceKind>(
               valueListenable: c.peerKindListenable,
               builder: (context, peer, _) => _DeviceGraphic(
-                connected: c.connected, paused: paused,
+                connected: v.connected, paused: paused,
                 local: DeviceKind.local, peer: peer,
               ),
             ),
           ),
           Center(child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-            Icon(c.connected ? Icons.check_circle : Icons.circle_outlined, size: 16,
-              color: c.connected ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant),
-            Flexible(child: Text(c.connected ? 'Connected · ${c.peer}' :
-              c.reconnecting ? 'Reconnecting · ${c.peer}' : c.enabled ? 'Ready to connect' : 'Not connected')),
+            Icon(v.connected ? Icons.check_circle : Icons.circle_outlined, size: 16,
+              color: v.connected ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant),
+            Flexible(child: Text(v.connected ? 'Connected · ${v.peer}' :
+              v.reconnecting ? 'Reconnecting · ${v.peer}' : v.enabled ? 'Ready to connect' : 'Not connected')),
           ])),
-          if (c.status != null) Text(c.status!, textAlign: TextAlign.center),
+          if (v.status != null) Text(v.status!, textAlign: TextAlign.center),
           Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
-            if (!c.enabled) FilledButton(onPressed: c.busy ? null : c.enable, child: const Text('Enable Ecosystem'))
+            if (!v.enabled) FilledButton(onPressed: v.busy ? null : c.enable, child: const Text('Enable Ecosystem'))
             else ...[
-              if (c.connected) OutlinedButton(onPressed: c.disconnect, child: const Text('Disconnect'))
-              else OutlinedButton.icon(onPressed: _nearbyOpen || !c.canPair ? null : _nearby, icon: const Icon(Icons.radar), label: const Text('Nearby')),
-              if (c.reconnecting && !c.busy)
+              if (v.connected) OutlinedButton(onPressed: c.disconnect, child: const Text('Disconnect'))
+              else OutlinedButton.icon(onPressed: v.nearbyOpen || !v.canPair ? null : _nearby, icon: const Icon(Icons.radar), label: const Text('Nearby')),
+              if (v.reconnecting && !v.busy)
                 TextButton(onPressed: c.disconnect, child: const Text('Cancel reconnect')),
-              if (c.connected)
+              if (v.connected)
                 ValueListenableBuilder<bool>(
                   valueListenable: c.syncPausedListenable,
                   builder: (context, paused, _) => OutlinedButton(
@@ -330,20 +387,15 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
                 OutlinedButton(onPressed: c.disable, child: const Text('Turn off')),
             ],
           ]),
-          if (c.sharedText != null) ListTile(title: Text(c.sharedText!, maxLines: 2, overflow: TextOverflow.ellipsis),
+          if (v.sharedText != null) ListTile(title: Text(v.sharedText!, maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: const Text('Shared from Android'), trailing: ValueListenableBuilder<bool>(
               valueListenable: c.syncPausedListenable,
               builder: (context, paused, _) => FilledButton.tonal(
-                onPressed: c.connected && !paused ? () => c.sendText(c.sharedText!) : null,
+                onPressed: v.connected && !paused ? () => c.sendText(v.sharedText!) : null,
                 child: const Text('Send')))),
-        ]),
-      PageCardGroup(children: [
-        _textList(context, EcosystemKind.text),
-        _screenshots(context),
-        _textList(context, EcosystemKind.link),
-      ]),
-    ]);
-  });
+        ]);
+    },
+  );
 }
 
 class _DeviceGraphic extends StatelessWidget {

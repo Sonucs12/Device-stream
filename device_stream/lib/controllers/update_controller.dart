@@ -67,6 +67,19 @@ class UpdateController extends ChangeNotifier {
   UpdateInfo? update;
   double progress = 0;
   UpdateDownloadBytes? windowsDownloadBytes;
+
+  int get downloadTotal => update?.isVelopack == true
+      ? windowsDownloadBytes?.total ?? update?.size ?? 0
+      : update?.size ?? 0;
+
+  /// Ticks while bytes arrive, so only the progress bar rebuilds, not the card.
+  final downloadTick = ValueNotifier<int>(0);
+
+  @override
+  void dispose() {
+    downloadTick.dispose();
+    super.dispose();
+  }
   String? message;
 
   bool get busy =>
@@ -172,7 +185,7 @@ class UpdateController extends ChangeNotifier {
           next,
           (value) {
             progress = value;
-            notifyListeners();
+            downloadTick.value++;
           },
         );
       }
@@ -233,10 +246,16 @@ class UpdateController extends ChangeNotifier {
         _set(UpdateStatus.downloading);
         await downloadVelopackUpdate(next.build, (value) {
           progress = value;
-          notifyListeners();
+          downloadTick.value++;
         }, onBytes: (value) {
+          final previous = windowsDownloadBytes;
           windowsDownloadBytes = value;
-          notifyListeners();
+          // The card text depends on the total and the preparing state only.
+          if (previous?.total != value.total || previous?.preparing != value.preparing) {
+            notifyListeners();
+          } else {
+            downloadTick.value++;
+          }
         });
         _velopackReady = true;
       }
