@@ -1,0 +1,72 @@
+import 'package:flutter/material.dart';
+
+import '../../models/device_kind.dart';
+import 'device_art.dart';
+
+/// Shows a screen travelling from [source] to [viewer]. [active] fills the
+/// link while sharing; otherwise it is dashed and quiet.
+class ScreenShareGraphic extends StatelessWidget {
+  const ScreenShareGraphic({
+    super.key,
+    this.source = DeviceKind.phone,
+    this.viewer = DeviceKind.computer,
+    this.active = false,
+    this.height = 104,
+  });
+
+  final DeviceKind source, viewer;
+  final bool active;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: SizedBox(
+      height: height, width: double.infinity,
+      child: Center(child: FittedBox(fit: BoxFit.scaleDown,
+        child: RepaintBoundary(child: CustomPaint(
+          size: const Size(252, 100),
+          painter: _ScreenSharePainter(Theme.of(context).colorScheme, source, viewer, active),
+        )),
+      )),
+    ),
+  );
+}
+
+class _ScreenSharePainter extends CustomPainter {
+  const _ScreenSharePainter(this.colors, this.source, this.viewer, this.active);
+  final ColorScheme colors;
+  final DeviceKind source, viewer;
+  final bool active;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const left = Offset(46, 48), right = Offset(206, 48);
+    final edge = active ? colors.primary : colors.outline;
+    for (final (center, kind) in [(left, source), (right, viewer)]) {
+      paintDevice(canvas, center, kind, edge: edge,
+        shell: colors.surfaceContainerHighest, screen: colors.primaryContainer);
+    }
+    final line = Paint()..color = edge..style = PaintingStyle.stroke
+      ..strokeWidth = 2..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round;
+    // The screen itself: a small monitor between the devices.
+    final badge = Rect.fromCenter(center: const Offset(126, 48), width: 34, height: 26);
+    canvas.drawRRect(RRect.fromRectAndRadius(badge, const Radius.circular(5)),
+      Paint()..color = active ? colors.primary : colors.surfaceContainerHighest);
+    final ink = Paint()..color = active ? colors.onPrimary : edge..style = PaintingStyle.stroke
+      ..strokeWidth = 2..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round;
+    canvas.drawRRect(RRect.fromRectAndRadius(
+      Rect.fromCenter(center: const Offset(126, 46), width: 18, height: 12), const Radius.circular(2)), ink);
+    canvas.drawLine(const Offset(121, 56), const Offset(131, 56), ink);
+    for (var x = 76.0; x < 100; x += 8) {
+      canvas.drawLine(Offset(x, 48), Offset(x + 4, 48), line);
+    }
+    for (var x = 150.0; x < 166; x += 8) {
+      canvas.drawLine(Offset(x, 48), Offset(x + 4, 48), line);
+    }
+    canvas.drawPath(Path()..moveTo(165, 43)..lineTo(171, 48)..lineTo(165, 53), line);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScreenSharePainter old) =>
+      old.colors != colors || old.source != source || old.viewer != viewer || old.active != active;
+}

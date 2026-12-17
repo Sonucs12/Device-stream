@@ -1,0 +1,201 @@
+package com.example.device_stream
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.SystemClock
+import android.util.DisplayMetrics
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Captures this phone's screen only after the user accepted Android's own
+ * capture prompt, and while an ongoing notification is visible. Frames are
+ * small JPEGs, throttled, and handed to [ScreenFrames].
+ */
+class ScreenCaptureService : Service() {
+    private var projection: MediaProjection? = null
+    private var display: VirtualDisplay? = null
+    private var reader: ImageReader? = null
+    private var thread: HandlerThread? = null
+    private var lastFrame = 0L
+    private var stopped = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopCapture()
+            return START_NOT_STICKY
+        }
+        val code = intent?.getIntExtra("code", 0) ?: 0
+        @Suppress("DEPRECATION")
+        val data = intent?.getParcelableExtra<Intent>("data")
+        if (data == null || projection != null) {
+            stopCapture()
+            return START_NOT_STICKY
+        }
+        val notification = buildNotification()
+        // The projection type must be declared before the projection is created.
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(2, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else {
+            startForeground(2, notification)
+        }
+        try {
+            start(code, data)
+        } catch (_: Exception) {
+            stopCapture()
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun start(code: Int, data: Intent) {
+        val worker = HandlerThread("devicestream-screen").also { it.start() }
+        thread = worker
+        val handler = Handler(worker.looper)
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        val mediaProjection = manager.getMediaProjection(code, data)
+        projection = mediaProjection
+        // Android 14 requires the callback before the virtual display exists.
+        mediaProjection.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() { stopCapture() }
+        }, handler)
+
+        val metrics = DisplayMetrics()
+        val displays = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        @Suppress("DEPRECATION")
+        displays.getDisplay(0).getRealMetrics(metrics)
+        val scale = minOf(1f, MAX_SIDE.toFloat() / maxOf(metrics.widthPixels, metrics.heightPixels))
+        val width = (metrics.widthPixels * scale).toInt().coerceAtLeast(2) and 1.inv()
+        val height = (metrics.heightPixels * scale).toInt().coerceAtLeast(2) and 1.inv()
+
+        val imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+        reader = imageReader
+        imageReader.setOnImageAvailableListener({ source ->
+            val image = try { source.acquireLatestImage() } catch (_: Exception) { null } ?: return@setOnImageAvailableListener
+            try {
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastFrame < FRAME_MS || !ScreenFrames.ready()) return@setOnImageAvailableListener
+                val plane = image.planes[0]
+                val rowPadding = plane.rowStride - plane.pixelStride * image.width
+                val padded = Bitmap.createBitmap(
+                    image.width + rowPadding / plane.pixelStride, image.height, Bitmap.Config.ARGB_8888)
+                padded.copyPixelsFromBuffer(plane.buffer)
+                val frame = if (rowPadding == 0) padded else
+                    Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
+                val out = ByteArrayOutputStream(96 * 1024)
+                frame.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)
+                if (frame !== padded) frame.recycle()
+                padded.recycle()
+                lastFrame = now
+                ScreenFrames.deliver(out.toByteArray())
+            } catch (_: Exception) {
+                // One bad frame is skipped; the stream continues.
+            } finally {
+                image.close()
+            }
+        }, handler)
+        display = mediaProjection.createVirtualDisplay(
+            "DeviceStream", width, height, metrics.densityDpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, imageReader.surface, null, handler)
+        running = true
+    }
+
+    private fun buildNotification(): Notification {
+        val stop = PendingIntent.getService(
+            this, 2,
+            Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val builder = Notifications.builder(this, "screen", "Screen sharing", NotificationManager.IMPORTANCE_LOW)
+            .setContentTitle("Sharing your screen")
+            .setContentText("A paired device can see this screen.")
+            .setOngoing(true)
+        @Suppress("DEPRECATION")
+        builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop sharing", stop)
+        return builder.build()
+    }
+
+    private fun stopCapture() {
+        if (stopped) return
+        stopped = true
+        running = false
+        try { display?.release() } catch (_: Exception) {}
+        try { reader?.setOnImageAvailableListener(null, null); reader?.close() } catch (_: Exception) {}
+        try { projection?.stop() } catch (_: Exception) {}
+        display = null
+        reader = null
+        projection = null
+        thread?.quitSafely()
+        thread = null
+        ScreenFrames.stopped()
+        @Suppress("DEPRECATION")
+        stopForeground(true)
+        stopSelf()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) { stopCapture() }
+
+    override fun onDestroy() {
+        stopCapture()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val ACTION_STOP = "devicestream.STOP_SCREEN"
+        private const val MAX_SIDE = 1280
+        private const val FRAME_MS = 100L
+        private const val QUALITY = 55
+
+        @Volatile var running = false
+
+        fun start(context: Context, code: Int, data: Intent) {
+            val intent = Intent(context, ScreenCaptureService::class.java)
+                .putExtra("code", code).putExtra("data", data)
+            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
+            else context.startService(intent)
+        }
+
+        fun stop(context: Context) {
+            if (!running) return
+            context.startService(
+                Intent(context, ScreenCaptureService::class.java).setAction(ACTION_STOP))
+        }
+    }
+}
+
+/** Hands frames to Dart one at a time, so a slow link never queues up frames. */
+object ScreenFrames {
+    private val inFlight = AtomicBoolean(false)
+    @Volatile var sink: ((ByteArray, () -> Unit) -> Unit)? = null
+    @Volatile var onStopped: (() -> Unit)? = null
+
+    fun ready(): Boolean = sink != null && !inFlight.get()
+
+    fun deliver(bytes: ByteArray) {
+        val target = sink ?: return
+        if (!inFlight.compareAndSet(false, true)) return
+        target(bytes) { inFlight.set(false) }
+    }
+
+    fun stopped() {
+        inFlight.set(false)
+        onStopped?.invoke()
+    }
+}

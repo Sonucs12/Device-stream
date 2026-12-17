@@ -25,6 +25,7 @@ import '../services/storage_service.dart';
 import '../services/download_library.dart';
 import '../services/image_clipboard.dart';
 import '../services/windows_clipboard_image.dart';
+import 'screen_share_controller.dart';
 import 'settings_controller.dart';
 
 enum EcosystemKind { text, link, screenshot }
@@ -69,6 +70,18 @@ class EcosystemController extends ChangeNotifier {
   }
 
   static const _native = MethodChannel('devicestream/ecosystem');
+
+  /// Screen sharing over this same verified connection. Frames and prompts
+  /// have their own notifiers, so they never rebuild the history cards.
+  late final screen = ScreenShareController(
+    canShare: Platform.isAndroid,
+    connected: () => connected && enabled && !syncPaused,
+    peerName: () => peer ?? 'Connected device',
+    sendText: (text) => _socket?.add(text),
+    sendBinary: (bytes) => _socket?.add(bytes),
+    startCapture: () async => await _native.invokeMethod<bool>('startScreenCapture') ?? false,
+    stopCapture: () => _native.invokeMethod<void>('stopScreenCapture'),
+  );
   static const nearbyPort = 45455;
   static const _maxImage = 8 * 1024 * 1024;
   final String Function() _name;
@@ -157,6 +170,7 @@ class EcosystemController extends ChangeNotifier {
 
   void _setSyncPaused(bool value) {
     if (_disposed || syncPaused == value) return;
+    if (value) screen.reset();
     _syncEpoch++;
     ignoreCurrentClipboard();
     _syncPaused.value = value;
@@ -420,7 +434,12 @@ class EcosystemController extends ChangeNotifier {
       if (_socket != socket) return;
       // Tiny control frames bypass the bounded image/data queue. Applying
       // them before the next payload arrives also preserves resume ordering.
-      if (_handleSyncState(message) || _handleDeviceKind(message) || _handleScreenshotControl(message)) return;
+      if (message is! String) {
+        if (message is List<int>) screen.handleBinary(message);
+        return;
+      }
+      if (_handleSyncState(message) || _handleDeviceKind(message) || _handleScreenshotControl(message) ||
+          screen.handleText(message)) return;
       if (_queued >= 12) return;
       _queued++;
       final syncEpoch = _syncEpoch;
@@ -515,6 +534,7 @@ class EcosystemController extends ChangeNotifier {
   void _lost(WebSocket socket) {
     if (_socket != socket) return;
     _socket = null;
+    screen.reset();
     _client?.close(force: true);
     _client = null;
     final explicit = socket.closeCode == 1000 && socket.closeReason == 'Disconnected';
@@ -576,6 +596,7 @@ class EcosystemController extends ChangeNotifier {
   // Invalidate asynchronous operations before releasing the old credentials.
   // An old HTTP or WebSocket completion cannot change a new pairing's state.
   void _forgetPairing({String? message}) {
+    screen.reset();
     _epoch++;
     _removedScreenshots.clear();
     _pendingScreenshotRemovals.clear();
@@ -616,6 +637,7 @@ class EcosystemController extends ChangeNotifier {
   }
 
   Future<void> disconnect() async {
+    screen.reset();
     final socket = _socket;
     final http = _client;
     _socket = null;
@@ -890,6 +912,12 @@ class EcosystemController extends ChangeNotifier {
     if (_disposed) return;
     if (call.method == 'sharedText') { await _takeShare(); return; }
     if (call.method == 'sharedImage') { await _takeSharedImage(); return; }
+    if (call.method == 'screenFrame') {
+      final bytes = call.arguments;
+      if (bytes is Uint8List) screen.onCapturedFrame(bytes);
+      return;
+    }
+    if (call.method == 'screenStopped') { screen.onCaptureStopped(); return; }
     if (syncPaused) return;
     if (call.method == 'screenshotStatus' && screenshots) {
       screenshotStatus = call.arguments as String?;
@@ -1064,6 +1092,7 @@ class EcosystemController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    screen.dispose();
     _syncPaused.dispose();
     _peerKind.dispose();
     _settings?.removeListener(_changed);

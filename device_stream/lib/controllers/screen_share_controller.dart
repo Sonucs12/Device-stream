@@ -1,0 +1,305 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
+
+enum ScreenShareState {
+  idle,
+
+  /// A request or offer was sent, or accepted, and the other side must answer.
+  waiting,
+
+  /// Android is showing its own capture prompt.
+  starting,
+
+  /// This device is the source.
+  sharing,
+
+  /// This device shows the other device's screen.
+  viewing,
+}
+
+enum ScreenPromptKind {
+  /// The other device wants to show its screen here.
+  offer,
+
+  /// The other device asks to see this device's screen.
+  request,
+}
+
+typedef ScreenPrompt = ({ScreenPromptKind kind, String peer});
+
+/// Screen sharing over the already paired and verified Ecosystem connection.
+/// Nothing is shown or captured without an explicit answer on the device whose
+/// screen is shared, plus Android's own capture prompt. Each part of the UI
+/// listens to one of the notifiers below, so a frame never rebuilds a page.
+class ScreenShareController {
+  ScreenShareController({
+    required this.canShare,
+    required bool Function() connected,
+    required String Function() peerName,
+    required void Function(String) sendText,
+    required void Function(Uint8List) sendBinary,
+    required Future<bool> Function() startCapture,
+    required Future<void> Function() stopCapture,
+  })  : _connected = connected,
+        _peerName = peerName,
+        _sendText = sendText,
+        _sendBinary = sendBinary,
+        _startCapture = startCapture,
+        _stopCapture = stopCapture;
+
+  /// Only Android can capture its screen; any paired device can view.
+  final bool canShare;
+  final bool Function() _connected;
+  final String Function() _peerName;
+  final void Function(String) _sendText;
+  final void Function(Uint8List) _sendBinary;
+  final Future<bool> Function() _startCapture;
+  final Future<void> Function() _stopCapture;
+
+  static const maxFrame = 2 * 1024 * 1024;
+  static const _answerWindow = Duration(seconds: 60);
+  static const _maxOutstanding = 2;
+
+  final state = ValueNotifier(ScreenShareState.idle);
+  final frame = ValueNotifier<Uint8List?>(null);
+  final prompt = ValueNotifier<ScreenPrompt?>(null);
+
+  /// The last thing worth telling the user, such as "Declined".
+  final notice = ValueNotifier<String?>(null);
+
+  bool _expectView = false;
+  bool _offered = false;
+  int _outstanding = 0;
+  DateTime _lastAck = DateTime.now();
+  Timer? _answerTimer;
+  int _session = 0;
+  bool _disposed = false;
+
+  bool get active => state.value != ScreenShareState.idle;
+  String get peer => _peerName();
+
+  void _set(ScreenShareState next) {
+    if (!_disposed && state.value != next) state.value = next;
+  }
+
+  void _send(String kind) {
+    try { _sendText(jsonEncode({'kind': kind})); } catch (_) {}
+  }
+
+  void _waitForAnswer() {
+    _answerTimer?.cancel();
+    final session = _session;
+    _answerTimer = Timer(_answerWindow, () {
+      if (session != _session || state.value != ScreenShareState.waiting) return;
+      _send('screen-stop');
+      _finish('No answer from the other device.');
+    });
+  }
+
+  /// This phone offers its screen; the other device must allow it first.
+  void offer() {
+    if (!canShare || !_connected() || active) return;
+    _session++;
+    _offered = true;
+    _expectView = false;
+    notice.value = null;
+    _set(ScreenShareState.waiting);
+    _send('screen-offer');
+    _waitForAnswer();
+  }
+
+  /// Ask the other device to show its screen here. It must allow it.
+  void requestView() {
+    if (!_connected() || active) return;
+    _session++;
+    _offered = false;
+    _expectView = true;
+    notice.value = null;
+    _set(ScreenShareState.waiting);
+    _send('screen-request');
+    _waitForAnswer();
+  }
+
+  /// The user's answer to [prompt].
+  Future<void> answer(bool allow) async {
+    final current = prompt.value;
+    if (current == null) return;
+    prompt.value = null;
+    if (!_connected() || state.value != ScreenShareState.idle) return;
+    if (!allow) {
+      _send('screen-decline');
+      return;
+    }
+    if (current.kind == ScreenPromptKind.offer) {
+      _session++;
+      _offered = false;
+      _expectView = true;
+      _set(ScreenShareState.waiting);
+      _send('screen-accept');
+      _waitForAnswer();
+    } else {
+      await _begin();
+    }
+  }
+
+  Future<void> _begin() async {
+    final session = ++_session;
+    _answerTimer?.cancel();
+    _set(ScreenShareState.starting);
+    var granted = false;
+    try { granted = await _startCapture(); } catch (_) {}
+    if (session != _session || _disposed) {
+      if (granted) unawaited(_stopCapture());
+      return;
+    }
+    if (!granted || !_connected()) {
+      if (granted) unawaited(_stopCapture());
+      _send('screen-decline');
+      _finish('Screen sharing was not started.');
+      return;
+    }
+    _outstanding = 0;
+    _lastAck = DateTime.now();
+    _set(ScreenShareState.sharing);
+    _send('screen-start');
+  }
+
+  /// A frame from Android's capture. Dropped when the viewer is behind.
+  void onCapturedFrame(Uint8List bytes) {
+    if (state.value != ScreenShareState.sharing || !_connected()) return;
+    if (_outstanding >= _maxOutstanding) {
+      if (DateTime.now().difference(_lastAck) < const Duration(seconds: 3)) return;
+      _outstanding = 0;
+    }
+    _outstanding++;
+    try { _sendBinary(bytes); } catch (_) { _outstanding--; }
+  }
+
+  /// The capture ended on this phone, for example from its notification.
+  void onCaptureStopped() {
+    if (state.value != ScreenShareState.sharing && state.value != ScreenShareState.starting) return;
+    _send('screen-stop');
+    _finish('Screen sharing stopped.');
+  }
+
+  /// The viewer shows the latest frame and is ready for another.
+  void ack() {
+    if (state.value == ScreenShareState.viewing) _send('screen-ack');
+  }
+
+  /// Stops sharing or viewing from this device.
+  Future<void> stop() async {
+    if (!active) return;
+    final wasSharing = state.value == ScreenShareState.sharing ||
+        state.value == ScreenShareState.starting;
+    _send('screen-stop');
+    _finish(null);
+    if (wasSharing) await _stopCapture().catchError((Object _) {});
+  }
+
+  /// Control messages from the other device. Returns true if it was one of ours.
+  bool handleText(String message) {
+    if (message.length > 128 || !message.startsWith('{"kind":"screen-')) return false;
+    Object? data;
+    try { data = jsonDecode(message); } catch (_) { return false; }
+    if (data is! Map) return false;
+    switch (data['kind']) {
+      case 'screen-offer':
+        _incoming(ScreenPromptKind.offer);
+      case 'screen-request':
+        if (!canShare) {
+          _send('screen-decline');
+        } else {
+          _incoming(ScreenPromptKind.request);
+        }
+      case 'screen-accept':
+        if (state.value == ScreenShareState.waiting && _offered) {
+          _offered = false;
+          unawaited(_begin());
+        }
+      case 'screen-start':
+        if (state.value == ScreenShareState.waiting && _expectView) {
+          _answerTimer?.cancel();
+          frame.value = null;
+          _set(ScreenShareState.viewing);
+        }
+      case 'screen-decline':
+        if (state.value == ScreenShareState.waiting) _finish('The other device declined.');
+      case 'screen-ack':
+        if (state.value == ScreenShareState.sharing) {
+          if (_outstanding > 0) _outstanding--;
+          _lastAck = DateTime.now();
+        }
+      case 'screen-stop':
+        final wasSharing = state.value == ScreenShareState.sharing ||
+            state.value == ScreenShareState.starting;
+        final wasViewing = state.value == ScreenShareState.viewing;
+        if (prompt.value != null) prompt.value = null;
+        if (active) _finish(wasViewing ? 'Screen sharing ended.' : null);
+        if (wasSharing) unawaited(_stopCapture().catchError((Object _) {}));
+    }
+    return true;
+  }
+
+  void _incoming(ScreenPromptKind kind) {
+    // One request at a time; anything else is refused without showing UI.
+    if (state.value != ScreenShareState.idle || prompt.value != null) {
+      _send('screen-decline');
+      return;
+    }
+    prompt.value = (kind: kind, peer: _peerName());
+    final session = _session;
+    _answerTimer?.cancel();
+    _answerTimer = Timer(_answerWindow, () {
+      if (session != _session || prompt.value == null) return;
+      prompt.value = null;
+      _send('screen-decline');
+    });
+  }
+
+  /// A JPEG frame from the paired source; ignored unless we agreed to view.
+  void handleBinary(List<int> data) {
+    if (state.value != ScreenShareState.viewing) return;
+    if (data.length < 4 || data.length > maxFrame) return;
+    if (data[0] != 0xFF || data[1] != 0xD8 || data[2] != 0xFF) return;
+    frame.value = data is Uint8List ? data : Uint8List.fromList(data);
+  }
+
+  void _finish(String? message) {
+    _session++;
+    _answerTimer?.cancel();
+    _answerTimer = null;
+    _offered = false;
+    _expectView = false;
+    _outstanding = 0;
+    if (_disposed) return;
+    notice.value = message;
+    frame.value = null;
+    prompt.value = null;
+    _set(ScreenShareState.idle);
+  }
+
+  /// The connection ended or sync was paused: stop everything quietly.
+  void reset() {
+    if (!active && prompt.value == null) return;
+    final wasSharing = state.value == ScreenShareState.sharing ||
+        state.value == ScreenShareState.starting;
+    _finish(state.value == ScreenShareState.viewing ? 'Screen sharing ended.' : null);
+    if (wasSharing) unawaited(_stopCapture().catchError((Object _) {}));
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    final wasSharing = state.value == ScreenShareState.sharing;
+    _disposed = true;
+    _answerTimer?.cancel();
+    if (wasSharing) unawaited(_stopCapture().catchError((Object _) {}));
+    state.dispose();
+    frame.dispose();
+    prompt.dispose();
+    notice.dispose();
+  }
+}

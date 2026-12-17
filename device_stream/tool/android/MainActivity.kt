@@ -194,6 +194,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (ecosystemBridge?.onActivityResult(requestCode, resultCode, data) == true) return
         if (requestCode == CONNECTION_SETTINGS) {
             super.onActivityResult(requestCode, resultCode, data)
             connectionSettingsResult?.success(true)

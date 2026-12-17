@@ -18,6 +18,7 @@ import 'screens/share_screen.dart';
 import 'screens/transfers_screen.dart';
 import 'widgets/messages.dart';
 import 'widgets/dialog_details.dart';
+import 'widgets/screen_share_coordinator.dart';
 import 'widgets/side_bar.dart';
 import 'widgets/scrollable_bottom_nav.dart';
 
@@ -267,7 +268,9 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
       sizing: StackFit.expand,
       children: _pages,
     );
-    return Scaffold(
+    return ScreenShareCoordinator(
+      controller: widget.ecosystem.screen,
+      child: Scaffold(
       body: SafeArea(
         child: wide
             ? Row(
@@ -291,7 +294,7 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
               selectedIndex: _index,
               onDestinationSelected: _select,
             ),
-    );
+    ));
   }
 }
 

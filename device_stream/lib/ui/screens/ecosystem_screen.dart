@@ -16,6 +16,9 @@ import '../widgets/nearby_list.dart';
 import '../widgets/messages.dart';
 import '../widgets/muted_text.dart';
 import '../widgets/page_body.dart';
+import '../../controllers/screen_share_controller.dart';
+import '../widgets/action_buttons.dart';
+import '../widgets/screen_share_graphic.dart';
 import '../widgets/screenshot_grid.dart';
 import '../widgets/section_card.dart';
 import '../widgets/setting_switch.dart';
@@ -324,12 +327,65 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
   @override
   Widget build(BuildContext context) => PageBody(title: 'Ecosystem', maxWidth: 860, children: [
     _devices(),
+    _screenShare(),
     PageCardGroup(children: [
       _textList(EcosystemKind.text),
       _screenshots(),
       _textList(EcosystemKind.link),
     ]),
   ]);
+
+  /// Only this card listens to the screen-sharing state and connection.
+  Widget _screenShare() {
+    final screen = controller.screen;
+    return ListenSelect(
+      listenable: Listenable.merge([controller, screen.state, controller.syncPausedListenable, controller.peerKindListenable]),
+      select: () => (
+        connected: controller.connected,
+        state: screen.state.value,
+        paused: controller.syncPaused,
+        peerKind: controller.peerKindListenable.value,
+      ),
+      builder: (context, v) {
+        if (!v.connected) return const SizedBox.shrink();
+        final sharing = v.state == ScreenShareState.sharing;
+        final waiting = v.state == ScreenShareState.waiting || v.state == ScreenShareState.starting;
+        final viewing = v.state == ScreenShareState.viewing;
+        final text = v.paused
+            ? 'Resume sync to share a screen.'
+            : sharing ? 'Your screen is being shared. Stop any time here or from the notification.'
+            : waiting ? 'Waiting for the other device to answer…'
+            : viewing ? 'Viewing the other device screen.'
+            : screen.canShare
+                ? 'Show this phone on your other device. It must allow it, and Android asks you to confirm.'
+                : 'View the screen of your phone. The phone must allow it.';
+        return SectionCard(
+          icon: Icons.screen_share_outlined,
+          title: 'Screen sharing',
+          children: [
+            ScreenShareGraphic(
+              source: screen.canShare ? DeviceKind.local : v.peerKind,
+              viewer: screen.canShare ? v.peerKind : DeviceKind.local,
+              active: sharing || viewing,
+            ),
+            MutedText(text, textAlign: TextAlign.center),
+            if (!v.paused) ActionButtons(children: [
+              if (sharing || waiting || viewing)
+                FilledButton.tonal(onPressed: screen.stop, child: Text(waiting ? 'Cancel' : 'Stop'))
+              else ...[
+                if (screen.canShare)
+                  FilledButton.icon(onPressed: screen.offer,
+                    icon: const Icon(Icons.screen_share_outlined), label: const Text('Share my screen')),
+                if (v.peerKind == DeviceKind.phone && !screen.canShare)
+                  FilledButton.icon(onPressed: screen.requestView,
+                    icon: const Icon(Icons.cast_connected), label: const Text('View phone screen')),
+              ],
+            ]),
+          ],
+        );
+      },
+    );
+  }
 
   Widget _devices() => ListenSelect(
     listenable: Listenable.merge([controller, _nearbyOpen]),

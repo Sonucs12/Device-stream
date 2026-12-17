@@ -1,0 +1,92 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+
+import '../../controllers/screen_share_controller.dart';
+
+/// Draws the newest received frame. Only this widget rebuilds per frame, and
+/// frames that arrive while one is still decoding are replaced by the newest.
+class ScreenFrameView extends StatefulWidget {
+  const ScreenFrameView({super.key, required this.controller});
+  final ScreenShareController controller;
+
+  @override
+  State<ScreenFrameView> createState() => _ScreenFrameViewState();
+}
+
+class _ScreenFrameViewState extends State<ScreenFrameView> {
+  ui.Image? _image;
+  Uint8List? _pending;
+  bool _decoding = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.frame.addListener(_onFrame);
+    _onFrame();
+  }
+
+  @override
+  void didUpdateWidget(covariant ScreenFrameView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.frame.removeListener(_onFrame);
+      widget.controller.frame.addListener(_onFrame);
+    }
+  }
+
+  void _onFrame() {
+    final bytes = widget.controller.frame.value;
+    if (bytes == null) return;
+    _pending = bytes;
+    if (!_decoding) _decodeNext();
+  }
+
+  void _decodeNext() {
+    final bytes = _pending;
+    if (bytes == null) return;
+    _pending = null;
+    _decoding = true;
+    ui.decodeImageFromList(bytes, (image) {
+      _decoding = false;
+      if (!mounted) {
+        image.dispose();
+        return;
+      }
+      final old = _image;
+      setState(() => _image = image);
+      // The old picture is released only after the new one is on screen.
+      if (old != null) WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+      widget.controller.ack();
+      if (_pending != null) _decodeNext();
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.controller.frame.removeListener(_onFrame);
+    _image?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final image = _image;
+    if (image == null) {
+      return const Center(child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: [
+          CircularProgressIndicator(),
+          Text('Waiting for the screen…', style: TextStyle(color: Colors.white70)),
+        ],
+      ));
+    }
+    return RepaintBoundary(
+      child: SizedBox.expand(
+        child: RawImage(image: image, fit: BoxFit.contain, filterQuality: FilterQuality.low),
+      ),
+    );
+  }
+}

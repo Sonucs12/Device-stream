@@ -120,6 +120,7 @@ Ecosystem is a separate one-to-one connection for small pieces of content, not a
 | Copied text | Copy text in another app and tap **Send clipboard** in Copied text, or enable automatic text sync. |
 | Shared links | Send a copied HTTP(S) link. Find it under Shared links; copy it or open it in your browser. |
 | Screenshots and images | Tap **Send image** in Screenshots to select an image (up to 8 MB). Preview or save received images; Windows also supports copying the image itself. |
+| Screen sharing | With a connected Ecosystem device, tap **Share my screen** on an Android phone, or **View phone screen** on the other device. The device whose screen is shown must allow it, Android shows its own capture prompt, and a notification stays visible until you stop. View only: nothing on the phone can be controlled. Pausing sync or disconnecting stops it. |
 | History | Switch between Sent and Received in each section. Use Clear history in Ecosystem settings to remove local history and cached screenshots; saved files are kept. |
 | Automatic sync | Open the settings icon beside Your devices. Auto-sync copied text and Auto-sync screenshots default to on; turn either off as desired. Grant Android photo permission when requested. |
 | Paste received items | Text, links and supported images are copied to the receiving device's system clipboard by default. Disable Copy received items to clipboard in Ecosystem settings to keep history only. | 

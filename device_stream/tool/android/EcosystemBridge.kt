@@ -8,6 +8,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
@@ -25,6 +26,7 @@ import java.io.File
 import java.util.Locale
 
 private const val MAX_IMAGE = 8 * 1024 * 1024
+private const val REQUEST_SCREEN = 7204
 
 /** Explicitly enabled screenshot observer. Only new screenshots are read. */
 class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger) {
@@ -82,6 +84,8 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
                     }
                     result.success(null)
                 }
+                "startScreenCapture" -> requestScreenCapture(result)
+                "stopScreenCapture" -> { ScreenCaptureService.stop(activity); result.success(null) }
                 "takeShare" -> { result.success(pendingText); pendingText = null }
                 "takeSharedImage" -> { result.success(pendingImage); pendingImage = null }
                 "checkClipboard" -> { checkClipboard(); result.success(null) }
@@ -102,6 +106,47 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private var screenResult: MethodChannel.Result? = null
+
+    /** Always asks through Android's own capture prompt; nothing starts silently. */
+    private fun requestScreenCapture(result: MethodChannel.Result) {
+        screenResult?.success(false)
+        val manager = activity.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        screenResult = result
+        try {
+            activity.startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_SCREEN)
+        } catch (_: Exception) {
+            screenResult = null
+            result.success(false)
+        }
+    }
+
+    /** Returns true when the result belonged to the screen-capture prompt. */
+    fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode != REQUEST_SCREEN) return false
+        val result = screenResult
+        screenResult = null
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            result?.success(false)
+            return true
+        }
+        ScreenFrames.sink = { bytes, done ->
+            main.post {
+                channel.invokeMethod("screenFrame", bytes, object : MethodChannel.Result {
+                    override fun success(value: Any?) { done() }
+                    override fun error(code: String, message: String?, details: Any?) { done() }
+                    override fun notImplemented() { done() }
+                })
+            }
+        }
+        ScreenFrames.onStopped = {
+            main.post { channel.invokeMethod("screenStopped", null) }
+        }
+        ScreenCaptureService.start(activity, resultCode, data)
+        result?.success(true)
+        return true
     }
 
     fun acceptShare(intent: Intent?) {
@@ -349,6 +394,9 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
     }
 
     fun close() {
+        ScreenFrames.sink = null
+        ScreenFrames.onStopped = null
+        ScreenCaptureService.stop(activity)
         stopScreenshots()
         if (clipboardEnabled) clipboard.removePrimaryClipChangedListener(listener)
         clipboardEnabled = false

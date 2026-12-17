@@ -11,6 +11,7 @@ PERMISSIONS = [
     ('WAKE_LOCK', ''),
     ('FOREGROUND_SERVICE', ''),
     ('FOREGROUND_SERVICE_CONNECTED_DEVICE', ''),
+    ('FOREGROUND_SERVICE_MEDIA_PROJECTION', ''),
     ('POST_NOTIFICATIONS', ''),
     ('REQUEST_INSTALL_PACKAGES', ''),
     ('MANAGE_EXTERNAL_STORAGE', ''),
@@ -21,6 +22,9 @@ PERMISSIONS = [
 SERVICE = (
     '        <service android:name=".SharingService" android:exported="false" '
     'android:foregroundServiceType="connectedDevice"/>\n'
+    # Screen sharing: only after Android's own capture prompt is accepted.
+    '        <service android:name=".ScreenCaptureService" android:exported="false" '
+    'android:foregroundServiceType="mediaProjection"/>\n'
     # Lets another app read one downloaded file that the user opens.
     '        <provider android:name=".DownloadsProvider" '
     'android:authorities="${applicationId}.files" android:exported="false" '
