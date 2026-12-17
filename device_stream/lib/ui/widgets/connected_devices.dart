@@ -11,6 +11,7 @@ import 'dialogs.dart';
 import 'messages.dart';
 import 'section_card.dart';
 import 'settings_sheet.dart';
+import 'setting_switch.dart';
 import 'shared_items_card.dart';
 import 'transfer_actions.dart';
 
@@ -129,15 +130,13 @@ Future<void> _showDownloadSettings(BuildContext context, HostController host,
   title: device?.name ?? 'Download settings',
   listenable: host,
   children: (context) => [
-    SwitchListTile(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      title: const Text('Allow downloads'),
-      subtitle: Text(device == null
+    SettingSwitch(
+      title: 'Allow downloads',
+      description: device == null
           ? 'When off, devices can only view supported media.'
           : host.allowDownloads
               ? 'Allow this device to save shared files.'
-              : 'Downloads are disabled for the entire share.'),
+              : 'Downloads are disabled for the entire share.',
       value: device == null ? host.allowDownloads : host.canDownload(device),
       onChanged: !host.isSharing || (device != null && (device.revoked || !host.allowDownloads))
           ? null

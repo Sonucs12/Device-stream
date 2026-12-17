@@ -5,6 +5,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('title-only and described switches use the same shared title style', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Column(children: [
+      SettingSwitch(title: 'Allow downloads', description: 'Allow this device to save shared files.',
+        value: false, onChanged: (_) {}),
+      SettingSwitch(title: 'Auto-sync screenshots', value: true, onChanged: (_) {}),
+    ]))));
+    final a = find.text('Allow downloads');
+    final b = find.text('Auto-sync screenshots');
+    expect(tester.widget<Text>(a).style, settingsRowTitleStyle(tester.element(a)));
+    expect(tester.widget<Text>(b).style, tester.widget<Text>(a).style);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('settings switches and edit rows share medium-weight typography',
       (tester) async {
     for (final brightness in [Brightness.light, Brightness.dark]) {
