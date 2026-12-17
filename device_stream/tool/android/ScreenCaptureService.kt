@@ -70,7 +70,10 @@ class ScreenCaptureService : Service() {
         thread = worker
         val handler = Handler(worker.looper)
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        // Android may return null if the capture authorization is unavailable.
+        // Fail through onStartCommand's cleanup path instead of starting a display.
         val mediaProjection = manager.getMediaProjection(code, data)
+            ?: throw IllegalStateException("Screen capture authorization is unavailable")
         projection = mediaProjection
         // Android 14 requires the callback before the virtual display exists.
         mediaProjection.registerCallback(object : MediaProjection.Callback() {
