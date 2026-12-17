@@ -28,7 +28,10 @@ class SettingSwitch extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+            // Keep the toggle at the title, regardless of description length.
+            // Title-only rows remain centered within the touch target.
+            crossAxisAlignment: description == null || description.isEmpty
+                ? CrossAxisAlignment.center : CrossAxisAlignment.start,
             spacing: 12,
             children: [
               Expanded(

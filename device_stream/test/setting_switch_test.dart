@@ -25,7 +25,7 @@ void main() {
     expect(description.left, title.left);
     expect(tester.widget<Text>(find.text('Bluetooth mode')).style?.height, 1.3);
     expect(tester.widget<Text>(find.text('Turn on when there is no Wi-Fi.')).style?.height, 1.4);
-    expect(toggle.center.dy, closeTo((title.top + description.bottom) / 2, 0.01));
+    expect(toggle.top, closeTo(title.top, 3));
   });
 
   testWidgets('long descriptions wrap without overlapping the switch',
@@ -53,7 +53,9 @@ void main() {
     final description = tester.getRect(find.text(
       'Ask before downloading an update over mobile data or a metered connection.',
     ));
-    expect(description.right, lessThan(tester.getRect(find.byType(Switch)).left));
+    final toggle = tester.getRect(find.byType(Switch));
+    expect(description.right, lessThan(toggle.left));
+    expect(toggle.top, closeTo(tester.getTopLeft(find.text('Use mobile data for app updates')).dy, 3));
   });
 
   testWidgets('title remains tappable without a description', (tester) async {
@@ -69,6 +71,8 @@ void main() {
         ),
       ),
     );
+    expect(tester.getCenter(find.text('Show in Nearby devices')).dy,
+      closeTo(tester.getCenter(find.byType(Switch)).dy, .1));
     await tester.tap(find.text('Show in Nearby devices'));
     expect(changed, isTrue);
   });
