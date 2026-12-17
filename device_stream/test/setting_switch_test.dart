@@ -25,7 +25,7 @@ void main() {
     expect(description.left, title.left);
     expect(tester.widget<Text>(find.text('Bluetooth mode')).style?.height, 1.3);
     expect(tester.widget<Text>(find.text('Turn on when there is no Wi-Fi.')).style?.height, 1.4);
-    expect(toggle.top, closeTo(title.top, 3));
+    expect(toggle.center.dy, closeTo(title.center.dy, 1));
   });
 
   testWidgets('long descriptions wrap without overlapping the switch',
@@ -55,7 +55,16 @@ void main() {
     ));
     final toggle = tester.getRect(find.byType(Switch));
     expect(description.right, lessThan(toggle.left));
-    expect(toggle.top, closeTo(tester.getTopLeft(find.text('Use mobile data for app updates')).dy, 3));
+    final titleFinder = find.text('Use mobile data for app updates');
+    final titleWidget = tester.widget<Text>(titleFinder);
+    final context = tester.element(titleFinder);
+    final painter = TextPainter(
+      text: TextSpan(text: titleWidget.data, style: DefaultTextStyle.of(context).style.merge(titleWidget.style)),
+      textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context), maxLines: 1,
+    )..layout();
+    final firstLineCenter = tester.getTopLeft(titleFinder).dy + painter.height / 2;
+    painter.dispose();
+    expect(toggle.center.dy, closeTo(firstLineCenter, 1));
   });
 
   testWidgets('title remains tappable without a description', (tester) async {
