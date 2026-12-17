@@ -66,6 +66,9 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: EcosystemScreen(controller: controller))));
+    // The Screen sharing card sits above, so scroll the button into view.
+    await tester.ensureVisible(find.byTooltip('Send clipboard'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Send clipboard'));
     await tester.pumpAndSettle();
     expect(find.text('No text in clipboard. Copy some text first.'), findsOneWidget);
