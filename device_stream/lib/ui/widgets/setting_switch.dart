@@ -22,7 +22,7 @@ class SettingSwitch extends StatelessWidget {
     final description = this.description;
     final titleStyle = settingsRowTitleStyle(context);
     final described = description != null && description.isNotEmpty;
-    final alignment = described ? _titleSwitchInsets(context, title, titleStyle) : (title: 0.0, toggle: 0.0);
+
     return MergeSemantics(
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -36,7 +36,9 @@ class SettingSwitch extends StatelessWidget {
             children: [
               Expanded(
                 child: Padding(
-                  padding: EdgeInsets.only(top: alignment.title),
+                  // Optical top alignment: the visible M3 track starts about 9dp
+                  // inside its 48dp target; text has its own font ascent inset.
+                  padding: EdgeInsets.only(top: described ? 6 : 0),
                   child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -56,15 +58,12 @@ class SettingSwitch extends StatelessWidget {
                   ),
                 ),
               ),
-              Padding(
-                padding: EdgeInsets.only(top: alignment.toggle),
-                child: SizedBox(
-                  height: described ? kMinInteractiveDimension : null,
-                  child: Transform.scale(
-                    scaleY: 0.92,
-                    transformHitTests: false,
-                    child: Switch(value: value, onChanged: onChanged),
-                  ),
+              SizedBox(
+                height: described ? kMinInteractiveDimension : null,
+                child: Transform.scale(
+                  scaleY: 0.92,
+                  transformHitTests: false,
+                  child: Switch(value: value, onChanged: onChanged),
                 ),
               ),
             ],
@@ -73,22 +72,4 @@ class SettingSwitch extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Align the painted track (centered inside Flutter's 48dp target) to the
-/// first text line rather than aligning the top edges of their layout boxes.
-/// Keep the entire touch target inside the row, including at large text sizes.
-({double title, double toggle}) _titleSwitchInsets(
-  BuildContext context, String title, TextStyle? style,
-) {
-  final painter = TextPainter(
-    text: TextSpan(text: title.isEmpty ? ' ' : title,
-      style: DefaultTextStyle.of(context).style.merge(style)),
-    textDirection: Directionality.of(context),
-    textScaler: MediaQuery.textScalerOf(context),
-    maxLines: 1,
-  )..layout();
-  final delta = (kMinInteractiveDimension - painter.height) / 2;
-  painter.dispose();
-  return (title: delta > 0 ? delta : 0.0, toggle: delta < 0 ? -delta : 0.0);
 }
