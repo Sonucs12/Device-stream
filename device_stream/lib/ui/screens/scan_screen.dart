@@ -14,7 +14,7 @@ String rejectedQrMessage(String value, ScanPurpose purpose) {
   if (purpose == ScanPurpose.sendFiles && PairingInfo.tryParse(value) != null) {
     return 'Sender QR detected. Use Scan to receive.';
   }
-  return 'This is not the right DeviceStream code.';
+  return 'This is not the right MyStream code.';
 }
 
 /// A small scanning window, as in payment apps. Returns the first code that
@@ -54,7 +54,7 @@ class _ScanScreenState extends State<ScanScreen> {
       }
       final message = rejectedQrMessage(value, widget.purpose);
       // Prefer actionable guidance over an unrelated QR in the same frame.
-      if (rejection == null || message != 'This is not the right DeviceStream code.') {
+      if (rejection == null || message != 'This is not the right MyStream code.') {
         rejection = message;
       }
     }
