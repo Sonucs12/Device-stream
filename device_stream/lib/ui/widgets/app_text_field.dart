@@ -40,39 +40,19 @@ class _AppTextFieldState extends State<AppTextField> {
   late final TextEditingController? _own = widget.controller == null
       ? TextEditingController(text: widget.initialValue)
       : null;
-  bool _focused = false;
+  final _focused = ValueNotifier(false);
 
   @override
   void dispose() {
     _own?.dispose();
+    _focused.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onFocusChange: (focused) => setState(() => _focused = focused),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(widget.radius),
-          border: Border.all(
-            color: _focused ? colors.primary : colors.outlineVariant,
-            width: 1.5,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: colors.primary.withValues(alpha: _focused ? 0.3 : 0),
-              blurRadius: _focused ? 10 : 0,
-            ),
-          ],
-        ),
-        child: TextField(
+    final input = TextField(
           controller: widget.controller ?? _own,
           autofocus: widget.autofocus,
           textInputAction: widget.textInputAction,
@@ -93,8 +73,26 @@ class _AppTextFieldState extends State<AppTextField> {
               vertical: 12,
             ),
           ),
+    );
+
+    return RepaintBoundary(child: Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (focused) => _focused.value = focused,
+      child: ValueListenableBuilder<bool>(
+        valueListenable: _focused, child: input,
+        builder: (context, focused, child) => AnimatedContainer(
+          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(widget.radius),
+            border: Border.all(color: focused ? colors.primary : colors.outlineVariant, width: 1.5),
+            boxShadow: [BoxShadow(color: colors.primary.withValues(alpha: focused ? .3 : 0), blurRadius: focused ? 10 : 0)],
+          ),
+          child: child,
         ),
       ),
-    );
+    ));
   }
 }

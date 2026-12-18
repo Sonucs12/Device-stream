@@ -15,10 +15,16 @@ class SearchField extends StatefulWidget {
 
 class _SearchFieldState extends State<SearchField> {
   final _text = TextEditingController();
+  final _hasText = ValueNotifier(false);
+  @override
+  void initState() { super.initState(); _text.addListener(_changed); }
+  void _changed() => _hasText.value = _text.text.isNotEmpty;
 
   @override
   void dispose() {
+    _text.removeListener(_changed);
     _text.dispose();
+    _hasText.dispose();
     super.dispose();
   }
 
@@ -39,10 +45,10 @@ class _SearchFieldState extends State<SearchField> {
         padding: EdgeInsets.only(left: 8),
         child: Icon(Icons.search),
       ),
-      suffixIcon: ValueListenableBuilder(
-        valueListenable: _text,
-        builder: (_, value, _) => value.text.isEmpty
-            ? const SizedBox.shrink()
+      suffixIcon: ValueListenableBuilder<bool>(
+        valueListenable: _hasText,
+        builder: (context, hasText, child) => !hasText
+            ? const SizedBox.square(dimension: 48)
             : IconButton(
                 onPressed: _clear,
                 icon: const Icon(Icons.close),

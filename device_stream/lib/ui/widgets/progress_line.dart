@@ -25,9 +25,31 @@ class ProgressLine extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: spacing,
       children: [
-        if (showBar) LinearProgressIndicator(value: value),
+        if (showBar) AppLinearProgress(value: value),
         Text(text, style: style),
       ],
     ),
   );
+}
+
+class AppLinearProgress extends StatelessWidget {
+  const AppLinearProgress({super.key, required this.value, this.height = 6});
+  final double? value;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget bar(double? v) => ClipRRect(
+      borderRadius: BorderRadius.circular(height / 2),
+      child: LinearProgressIndicator(value: v, minHeight: height,
+        borderRadius: BorderRadius.circular(height / 2), trackGap: 0, stopIndicatorRadius: 0),
+    );
+    return RepaintBoundary(child: value == null ? bar(null) :
+      TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: value!.clamp(0.0, 1.0).toDouble()),
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        builder: (context, fraction, child) => bar(fraction),
+      ));
+  }
 }

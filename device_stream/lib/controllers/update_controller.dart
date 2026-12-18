@@ -149,13 +149,14 @@ class UpdateController extends ChangeNotifier {
   }
 
   Future<void> install() => _prepareUpdate(downloadOnly: false);
+  Future<void> download() => _prepareUpdate(downloadOnly: true, manual: true);
 
-  Future<void> _prepareUpdate({required bool downloadOnly}) async {
+  Future<void> _prepareUpdate({required bool downloadOnly, bool manual = false}) async {
     final next = update;
     if (next == null || busy) return;
     _set(UpdateStatus.preparing);
     if (_managedWindows) {
-      await _installVelopack(next, downloadOnly: downloadOnly);
+      await _installVelopack(next, downloadOnly: downloadOnly, manual: manual);
       return;
     }
     try {
@@ -175,7 +176,7 @@ class UpdateController extends ChangeNotifier {
         _downloadedFile = null;
         _downloadedUpdate = null;
         if (!await _ensureInternet()) return;
-        if (downloadOnly && !_settings.value.autoDownloadUpdates) {
+        if (downloadOnly && !manual && !_settings.value.autoDownloadUpdates) {
           _set(UpdateStatus.available);
           return;
         }
@@ -232,12 +233,12 @@ class UpdateController extends ChangeNotifier {
     }
   }
 
-  Future<void> _installVelopack(UpdateInfo next, {required bool downloadOnly}) async {
+  Future<void> _installVelopack(UpdateInfo next, {required bool downloadOnly, required bool manual}) async {
     try {
       if (!next.isVelopack) throw StateError('Check for updates again.');
       if (!_velopackReady) {
         if (!await _ensureInternet()) return;
-        if (downloadOnly && !_settings.value.autoDownloadUpdates) {
+        if (downloadOnly && !manual && !_settings.value.autoDownloadUpdates) {
           _set(UpdateStatus.available);
           return;
         }

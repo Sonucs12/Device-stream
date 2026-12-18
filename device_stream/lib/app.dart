@@ -16,6 +16,7 @@ import 'services/velopack_update.dart';
 import 'ui/home_screen.dart';
 import 'ui/theme.dart';
 import 'ui/widgets/smooth_scroll.dart';
+import 'ui/widgets/listen_select.dart';
 
 /// Owns the controllers that must outlive individual screens.
 class DeviceStreamApp extends StatefulWidget {
@@ -50,6 +51,9 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> with WidgetsBindingOb
   final _connections = ConnectionsController();
   late final _host = HostController(_settings);
   late final _ecosystem = EcosystemController(() => _settings.value.deviceName, settings: _settings);
+
+  late final _home = HomeScreen(host: _host, transfers: _transfers,
+    settings: _settings, updates: _updates, connections: _connections, ecosystem: _ecosystem);
 
   String? _service;
 
@@ -116,6 +120,7 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> with WidgetsBindingOb
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _settings.removeListener(_reportInstallation);
+    _settings.removeListener(_applyRouting);
     AndroidBridge.stopService();
     _ecosystem.removeListener(_applyService);
     _ecosystem.dispose();
@@ -130,29 +135,22 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> with WidgetsBindingOb
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return ListenSelect<String>(
       listenable: _settings,
-      builder: (context, home) => MaterialApp(
+      select: () => _settings.value.theme,
+      builder: (context, selectedTheme) => MaterialApp(
         title: 'DeviceStream',
         restorationScopeId: 'device_stream',
         debugShowCheckedModeBanner: false,
         scrollBehavior: const AppScrollBehavior(),
         theme: appTheme(Brightness.light),
         darkTheme: appTheme(Brightness.dark),
-        themeMode: switch (_settings.value.theme) {
+        themeMode: switch (selectedTheme) {
           'light' => ThemeMode.light,
           'dark' => ThemeMode.dark,
           _ => ThemeMode.system,
         },
-        home: home,
-      ),
-      child: HomeScreen(
-        host: _host,
-        transfers: _transfers,
-        settings: _settings,
-        updates: _updates,
-        connections: _connections,
-        ecosystem: _ecosystem,
+        home: _home,
       ),
     );
   }

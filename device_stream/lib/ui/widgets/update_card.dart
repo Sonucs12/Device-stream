@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 import '../../controllers/update_controller.dart';
 import '../../core/formatters.dart';
 import '../../services/update_service.dart';
-import 'action_buttons.dart';
 import 'busy_button.dart';
-import 'section_card.dart';
+import 'settings_row_style.dart';
 import 'messages.dart';
 import 'progress_line.dart';
 
@@ -31,62 +30,57 @@ class UpdateCard extends StatelessWidget {
       listenable: updates,
       builder: (context, _) {
         final next = updates.update;
+        final theme = Theme.of(context);
+        final colors = theme.colorScheme;
         final downloading = updates.status == UpdateStatus.downloading;
-        final installing = updates.status == UpdateStatus.installing;
         final downloaded = updates.hasDownloadedUpdate;
-        final current = updates.status == UpdateStatus.current;
-        final total = updates.downloadTotal;
-        return SectionCard(
-          icon: Icons.system_update,
-          title: next == null ? 'App update' : 'Update available',
-          spacing: 6,
-          children: [
-            Text(
-              appBuild == 0
-                  ? 'This is a local build.'
-                  : next == null
-                      ? 'Build $appBuild${current ? ' · Up to date' : ' installed'}'
-                      : '${downloading ? 'Downloading' : 'Latest'} build ${next.build} (${formatBytes(total)})',
-            ),
-
-            if (downloaded && !downloading)
-              const Text('Download complete. Ready to install.'),
-            if (updates.message != null && updates.status != UpdateStatus.failed && !(current && next == null)) Text(updates.message!),
+        final current = updates.status == UpdateStatus.current && next == null;
+        final failed = updates.status == UpdateStatus.failed;
+        final status = switch (updates.status) {
+          UpdateStatus.checking => 'Checking for updates…',
+          UpdateStatus.preparing => 'Preparing update…',
+          UpdateStatus.downloading => 'Downloading update…',
+          UpdateStatus.installing => 'Preparing installation…',
+          UpdateStatus.permissionRequired => 'Installation permission required',
+          UpdateStatus.readyToInstall => 'Update ready to install',
+          UpdateStatus.failed => next == null ? 'Could not check for updates' : 'Update failed',
+          _ => current ? 'App is latest version' : next != null ? 'App update available' : 'App update',
+        };
+        final accent = current ? const Color(0xFF2E9D62) :
+          failed ? colors.error : next != null ? const Color(0xFFE8B54B) : colors.primary;
+        final foreground = current ? Colors.white :
+          failed ? colors.onError : next != null ? const Color(0xFF332300) : colors.onPrimary;
+        return Card(child: Padding(padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
+            Row(spacing: 12, children: [
+              CircleAvatar(radius: 21, backgroundColor: accent, foregroundColor: foreground,
+                child: Icon(current ? Icons.check_rounded : failed ? Icons.error_outline :
+                  next != null ? Icons.system_update_rounded : Icons.system_update_outlined, size: 23)),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 3, children: [
+                Text(status, style: settingsRowTitleStyle(context)),
+                Text(next != null ? 'Build ${next.build}' : appBuild > 0 ? 'Build $appBuild' : 'Local build',
+                  style: theme.textTheme.bodySmall),
+              ])),
+            ]),
             if (downloading) _DownloadProgress(updates),
-            ActionButtons(
-              children: [
-                if (next != null)
-                  BusyButton(
-                    // Android can suspend Flutter immediately when its installer
-                    // opens. Do not leave the button midway through a color
-                    // transition between enabled and disabled states.
-                    // All colors still come from the native Material theme.
-                    style: const ButtonStyle(animationDuration: Duration.zero),
-                    label: downloaded && next.isVelopack ? 'Install and restart' : downloaded ? 'Install update' : 'Update now',
-                    busyLabel: installing
-                        ? 'Preparing installation…'
-                        : downloading
-                            ? 'Downloading…'
-                            : 'Preparing…',
-                    icon: downloaded ? Icons.system_update : Icons.download,
-                    busy: updates.busy,
-                    onPressed: updates.busy
-                        ? null
-                        : () => _runUpdate(context, updates.install),
-                  )
-                else
-                  BusyButton(
-                    kind: ButtonKind.outlined,
-                    label: 'Check for updates',
-                    busyLabel: 'Checking…',
-                    icon: Icons.refresh,
-                    busy: updates.status == UpdateStatus.checking,
-                    onPressed: appBuild == 0 ? null : () => _runUpdate(context, updates.check),
-                  ),
-              ],
-            ),
-          ],
-        );
+            if (updates.status == UpdateStatus.permissionRequired)
+              const Text('Allow installation from this source.'),
+            if (next != null)
+              BusyButton(
+                style: const ButtonStyle(animationDuration: Duration.zero),
+                label: downloaded && next.isVelopack ? 'Install and restart' : downloaded ? 'Install update' : 'Download update',
+                busyLabel: updates.status == UpdateStatus.installing ? 'Preparing installation…' :
+                  downloading ? 'Downloading…' : 'Preparing…',
+                icon: downloaded ? Icons.system_update : Icons.download,
+                busy: updates.busy,
+                onPressed: updates.busy ? null : () => _runUpdate(context,
+                  downloaded ? updates.install : updates.download),
+              )
+            else
+              BusyButton(kind: ButtonKind.outlined, label: 'Check for updates', busyLabel: 'Checking…',
+                busy: updates.busy, onPressed: appBuild == 0 || updates.busy ? null : () => _runUpdate(context, updates.check)),
+          ]),
+        ));
       },
     );
   }
@@ -112,10 +106,10 @@ class _DownloadProgress extends StatelessWidget {
       return ProgressLine(
         value: preparing || received == 0 ? null : total > 0 ? fraction : null,
         text: preparing
-            ? '${formatBytes(received)} of ${formatBytes(total)} · Preparing update…'
+            ? 'Preparing update…'
             : received == 0
                 ? 'Starting download…'
-                : '${formatBytes(received)} of ${formatBytes(total)} · ${(fraction * 100).floor()}%',
+                : '${formatBytes(received)} / ${formatBytes(total)} · ${(fraction * 100).floor()}%',
       );
     },
   );

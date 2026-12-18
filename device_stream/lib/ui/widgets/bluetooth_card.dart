@@ -7,6 +7,7 @@ import '../../services/android_bridge.dart';
 import 'action_buttons.dart';
 import 'section_card.dart';
 import 'setting_switch.dart';
+import 'listen_select.dart';
 
 /// Streaming without Wi-Fi, over a Bluetooth network set up in the system.
 class BluetoothCard extends StatelessWidget {
@@ -16,19 +17,19 @@ class BluetoothCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final value = settings.value;
     final android = Platform.isAndroid;
-    return SectionCard(
+    return ListenSelect<bool>(listenable: settings, select: () => settings.value.bluetooth,
+      builder: (context, enabled) => SectionCard(
       icon: Icons.bluetooth,
       title: 'Stream over Bluetooth',
       children: [
         SettingSwitch(
           title: 'Bluetooth mode',
           description: 'Stream without Wi-Fi.',
-          value: value.bluetooth,
-          onChanged: (on) => settings.update(value.copyWith(bluetooth: on)),
+          value: enabled,
+          onChanged: (on) => settings.update(settings.value.copyWith(bluetooth: on)),
         ),
-        if (value.bluetooth) ...[
+        if (enabled) ...[
           const Divider(),
           Text(
             'How to connect',
@@ -64,6 +65,6 @@ class BluetoothCard extends StatelessWidget {
           ),
         ],
       ],
-    );
+    ));
   }
 }

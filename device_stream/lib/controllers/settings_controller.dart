@@ -8,6 +8,7 @@ class SettingsController extends ChangeNotifier {
   final _store = SettingsStore();
 
   AppSettings value = AppSettings(deviceName: deviceName());
+  Future<void> _writes = Future.value();
 
   Future<void> load() async {
     value = await _store.load(value);
@@ -18,7 +19,9 @@ class SettingsController extends ChangeNotifier {
     value = settings;
     notifyListeners();
     try {
-      await _store.save(settings);
+      final write = _writes.then((_) => _store.save(settings));
+      _writes = write.catchError((Object _) {});
+      await write;
     } catch (_) {
       // The setting still applies until the app closes.
     }

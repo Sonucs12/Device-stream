@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'settings_row_style.dart';
+import 'listen_select.dart';
 
 /// A switch beside a compact title and optional description.
 class SettingSwitch extends StatelessWidget {
@@ -11,6 +12,15 @@ class SettingSwitch extends StatelessWidget {
     required this.onChanged,
     this.description,
   });
+
+  /// Bind to a single preference instead of rebuilding the containing card.
+  static Widget listen({required String title, String? description,
+    required Listenable listenable, required bool Function() select,
+    required ValueChanged<bool>? onChanged}) => ListenSelect<bool>(
+      listenable: listenable, select: select,
+      builder: (context, value) => SettingSwitch(title: title, description: description,
+        value: value, onChanged: onChanged),
+    );
 
   final String title;
   final String? description;
@@ -63,7 +73,7 @@ class SettingSwitch extends StatelessWidget {
                 child: Transform.scale(
                   scaleY: 0.92,
                   transformHitTests: false,
-                  child: Switch(value: value, onChanged: onChanged),
+                  child: RepaintBoundary(child: Switch(value: value, onChanged: onChanged)),
                 ),
               ),
             ],

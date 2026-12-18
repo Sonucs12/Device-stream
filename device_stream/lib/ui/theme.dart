@@ -52,6 +52,9 @@ ThemeData appTheme(Brightness brightness) {
     iconButtonTheme: IconButtonThemeData(style: button),
     segmentedButtonTheme: SegmentedButtonThemeData(style: button),
     switchTheme: SwitchThemeData(mouseCursor: _pointer),
+    progressIndicatorTheme: ProgressIndicatorThemeData(linearMinHeight: 6,
+      borderRadius: BorderRadius.circular(3), trackGap: 0, stopIndicatorRadius: 0,
+      strokeCap: StrokeCap.round),
     // Padding keeps the hover highlight away from the text.
     listTileTheme: ListTileThemeData(
       contentPadding: const EdgeInsets.symmetric(horizontal: 12),
