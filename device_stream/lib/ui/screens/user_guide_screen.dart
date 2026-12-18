@@ -18,13 +18,13 @@ const _windowsInstall = _GuideTopic(
   Icons.desktop_windows_outlined, 'Install on Windows',
   'Recommended Setup.exe, portable ZIP and updates.', [
     ('Recommended installation', [
-      '**Download DeviceStream-Setup.exe** from the official GitHub Releases page.',
+      '**Download MyStream-Setup.exe** from the official GitHub Releases page.',
       '**Run the installer** and follow its prompts. Verify the source if Windows displays a security warning; keep security protections enabled.',
-      '**Open DeviceStream** from Start or its shortcut. Allow firewall access on **private networks** if prompted.',
+      '**Open MyStream** from Start or its shortcut. Allow firewall access on **private networks** if prompted.',
       'Moving from the ZIP version? **Close the old copy** before installing Setup.exe. Launch the installed app afterwards.',
     ]),
     ('Portable ZIP', [
-      '**Download DeviceStream-Windows.zip** and **extract all** files into a writable folder.',
+      '**Download MyStream-Windows.zip** and **extract all** files into a writable folder.',
       '**Open device_stream.exe** in the extracted folder. Keep its DLLs and data folder together. Do not run it inside the ZIP.',
       'Setup.exe is recommended for managed updates. The .nupkg files and release manifests are updater assets, not manual installers.',
     ]),
@@ -40,7 +40,7 @@ const _topics = <_GuideTopic>[
   _windowsInstall,
   _GuideTopic(Icons.play_circle_outline, 'Watch without copying', 'Stream a phone video on your laptop.', [
     ('Connect and watch', [
-      '**Install DeviceStream** on both devices. **Connect** to the same Wi-Fi or phone hotspot.',
+      '**Install MyStream** on both devices. **Connect** to the same Wi-Fi or phone hotspot.',
       'On the phone, **open Share**, tap the box, choose **Select folder** and pick your video folder. Grant storage access if asked.',
       'On the laptop, **open Watch > Nearby devices**, **select** the phone, compare both **six-digit codes** and tap **Allow** on the phone.',
       '**Open a video** from the shared file list. Playback starts as data arrives; download only to keep a copy.',
@@ -110,8 +110,8 @@ const _topics = <_GuideTopic>[
     ]),
     ('Automatic sync and reconnect', [
       'Tap the settings icon next to Your devices. Enable **Auto-sync copied text**, **Auto-sync screenshots** or **Automatically reconnect** as needed.',
-      'Received text, links and images are automatically copied to the system clipboard by default. Paste in another app without opening DeviceStream. Disable Copy received items to clipboard to keep them in history only.',
-      'Android 10 and later restrict reading the clipboard while DeviceStream is in the background. Return to the app or use the Android Share menu to send text. Receiving into the clipboard is subject to device restrictions; image paste needs a compatible app.',
+      'Received text, links and images are automatically copied to the system clipboard by default. Paste in another app without opening MyStream. Disable Copy received items to clipboard to keep them in history only.',
+      'Android 10 and later restrict reading the clipboard while MyStream is in the background. Return to the app or use the Android Share menu to send text. Receiving into the clipboard is subject to device restrictions; image paste needs a compatible app.',
       'Android screenshot sync requires photo access and depends on the device keeping the app active. Windows sync detects images copied to the clipboard; it does not record your screen.',
       'Automatic copied text, screenshot sync and reconnection default to on when you enable Ecosystem. Android still requires photo access. Turn individual options off in settings whenever you prefer. Pair only with a trusted peer and avoid copying sensitive text.',
       'Use **Pause sync** to temporarily stop sending and syncing without disconnecting; choose **Resume sync** when ready. Use **Disconnect** to end the connection.',
@@ -124,9 +124,9 @@ const _topics = <_GuideTopic>[
       '**Start sharing**, then pair using **Nearby**, **QR** or a **link**. Internet data is not required for local streaming.',
     ]),
     ('Bluetooth tethering', [
-      '**Pair** the phone and laptop in system Bluetooth settings. Enable **Bluetooth mode** in DeviceStream.',
+      '**Pair** the phone and laptop in system Bluetooth settings. Enable **Bluetooth mode** in MyStream.',
       '**Turn on Bluetooth tethering** on the phone and join its **Personal Area Network** on Windows (Access point). Turn Wi-Fi off for Bluetooth-only use.',
-      '**Pair in DeviceStream** using a QR or link. Bluetooth is best for small files, music and photos, not HD video.',
+      '**Pair in MyStream** using a QR or link. Bluetooth is best for small files, music and photos, not HD video.',
     ]),
     ('VPN / different networks', [
       '**Install Tailscale** on both devices and connect them to the same tailnet. Enable **Allow VPN connections** in Settings and restart sharing.',
@@ -144,7 +144,7 @@ const _topics = <_GuideTopic>[
     ('Data use and updates', [
       'Mobile data for downloads controls file downloads over VPN. Auto download updates checks and downloads new builds on launch, using available internet including mobile data. Install the downloaded update when ready.',
       '**Open Settings > App update** to check for or install the latest build. Android may request installation permission and a **Play Protect** scan.',
-      'On Windows, use **DeviceStream-Setup.exe** for managed updates. See **Install on Windows** for Setup and portable instructions.',
+      'On Windows, use **MyStream-Setup.exe** for managed updates. See **Install on Windows** for Setup and portable instructions.',
     ]),
   ]),
   _GuideTopic(Icons.shield_outlined, 'Security & privacy', 'Understand pairing and protect your shared files.', [
@@ -165,7 +165,7 @@ const _topics = <_GuideTopic>[
       'Check Windows private-network firewall access. Guest networks may isolate devices; try a hotspot. If only discovery fails, try a QR or pairing link.',
     ]),
     ('Does sharing consume mobile internet data?', [
-      '**No.** Keeping mobile data ON does not mean DeviceStream consumes your internet quota during local sharing.',
+      '**No.** Keeping mobile data ON does not mean MyStream consumes your internet quota during local sharing.',
       'Your network speed indicator can increase because it measures **local Wi-Fi or hotspot traffic**, not just internet traffic.',
       'For example, if you transfer a **1 GB file through your hotspot**, the network speed indicator increases and 1 GB travels directly between your devices. Your mobile internet quota is not consumed by that local transfer.',
       '**To confirm practically:** Turn off mobile data, keep your Wi-Fi or hotspot connected, and start sharing. If your phone supports a hotspot without mobile data, sharing should work normally at a similar speed under similar network conditions.',
@@ -208,7 +208,7 @@ class UserGuideScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('User guide')),
     body: PageBody(
-      title: 'How to use DeviceStream',
+      title: 'How to use MyStream',
       spacing: PageBody.cardGap,
       children: [
         for (final topic in _topics)
