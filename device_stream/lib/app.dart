@@ -19,14 +19,14 @@ import 'ui/widgets/smooth_scroll.dart';
 import 'ui/widgets/listen_select.dart';
 
 /// Owns the controllers that must outlive individual screens.
-class MyStreamApp extends StatefulWidget {
-  const MyStreamApp({super.key});
+class DeviceStreamApp extends StatefulWidget {
+  const DeviceStreamApp({super.key});
 
   @override
-  State<MyStreamApp> createState() => _MyStreamAppState();
+  State<DeviceStreamApp> createState() => _DeviceStreamAppState();
 }
 
-class _MyStreamAppState extends State<MyStreamApp> with WidgetsBindingObserver {
+class _DeviceStreamAppState extends State<DeviceStreamApp> with WidgetsBindingObserver {
   final _settings = SettingsController();
   final _analytics = InstallationAnalytics();
   bool _settingsLoaded = false;
