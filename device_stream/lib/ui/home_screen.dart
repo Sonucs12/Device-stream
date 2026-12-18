@@ -19,6 +19,9 @@ import 'screens/transfers_screen.dart';
 import 'widgets/messages.dart';
 import 'widgets/dialog_details.dart';
 import 'widgets/screen_share_coordinator.dart';
+import 'dart:io';
+import '../models/device_kind.dart';
+import '../controllers/screen_share_controller.dart';
 import 'widgets/side_bar.dart';
 import 'widgets/scrollable_bottom_nav.dart';
 
@@ -268,11 +271,19 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
       sizing: StackFit.expand,
       children: _pages,
     );
-    return ScreenShareCoordinator(
-      controller: widget.ecosystem.screen,
+    return ValueListenableBuilder<DeviceKind>(valueListenable: widget.ecosystem.peerKindListenable,
       child: Scaffold(
-      body: SafeArea(
-        child: wide
+      body: SafeArea(child: Column(children: [
+        if (Platform.isWindows) ValueListenableBuilder<ScreenShareState>(
+          valueListenable: widget.ecosystem.screen.state,
+          builder: (context, state, _) => state == ScreenShareState.sharing
+            ? Material(color: Theme.of(context).colorScheme.errorContainer, child: ListTile(
+                dense: true, leading: const Icon(Icons.screen_share_outlined),
+                title: const Text('Sharing your screen'), trailing: TextButton(
+                  onPressed: widget.ecosystem.screen.stop, child: const Text('Stop sharing'))))
+            : const SizedBox.shrink(),
+        ),
+        Expanded(child: wide
             ? Row(
                 children: [
                   SideBar(
@@ -285,8 +296,8 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
                   Expanded(child: pages),
                 ],
               )
-            : pages,
-      ),
+            : pages),
+      ])),
       bottomNavigationBar: wide
           ? null
           : ScrollableBottomNav(
@@ -294,7 +305,9 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
               selectedIndex: _index,
               onDestinationSelected: _select,
             ),
-    ));
+    ), builder: (context, kind, child) => ScreenShareCoordinator(
+      controller: widget.ecosystem.screen, peerKind: kind, child: child!),
+    );
   }
 }
 

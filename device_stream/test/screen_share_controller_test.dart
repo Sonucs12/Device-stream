@@ -40,6 +40,39 @@ class _Rig {
 }
 
 void main() {
+  test('both capture-capable peers can reverse source after stopping', () async {
+    final a = _Rig(), b = _Rig();
+    a.controller.offer();
+    b.receive(a.kinds.last);
+    await b.controller.answer(true);
+    a.receive(b.kinds.last);
+    await Future<void>.delayed(Duration.zero);
+    b.receive(a.kinds.last);
+    expect(a.controller.state.value, ScreenShareState.sharing);
+    expect(b.controller.state.value, ScreenShareState.viewing);
+    await b.controller.stop();
+    a.receive(b.kinds.last);
+    expect(a.controller.state.value, ScreenShareState.idle);
+    a.controller.requestView();
+    expect(a.controller.viewingRemote, isTrue);
+    b.receive(a.kinds.last);
+    await b.controller.answer(true);
+    a.receive(b.kinds.last);
+    expect(b.controller.state.value, ScreenShareState.sharing);
+    expect(a.controller.state.value, ScreenShareState.viewing);
+    a.controller.dispose(); b.controller.dispose();
+  });
+
+  test('pending incoming request cannot be overridden by a local offer', () {
+    final rig = _Rig();
+    rig.receive('screen-request');
+    rig.controller.offer();
+    rig.controller.requestView();
+    expect(rig.texts, isEmpty);
+    expect(rig.controller.prompt.value?.kind, ScreenPromptKind.request);
+    rig.controller.dispose();
+  });
+
   test('offering waits for the other device and sends one offer', () {
     final rig = _Rig();
     rig.controller.offer();

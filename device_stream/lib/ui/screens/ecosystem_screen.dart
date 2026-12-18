@@ -333,33 +333,43 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
   Widget _screenShare() {
     final screen = controller.screen;
     return ListenSelect(
-      listenable: Listenable.merge([controller, screen.state, controller.syncPausedListenable, controller.peerKindListenable]),
+      listenable: Listenable.merge([controller, screen.state, screen.prompt,
+        controller.syncPausedListenable, controller.peerKindListenable, controller.peerCanShareListenable]),
       select: () => (
         connected: controller.connected,
         state: screen.state.value,
+        pending: screen.prompt.value != null,
         paused: controller.syncPaused,
         peerKind: controller.peerKindListenable.value,
+        peerCanShare: controller.peerCanShareListenable.value,
+        remoteSource: screen.viewingRemote,
       ),
       builder: (context, v) {
         if (!v.connected) return const SizedBox.shrink();
         final sharing = v.state == ScreenShareState.sharing;
-        final waiting = v.state == ScreenShareState.waiting || v.state == ScreenShareState.starting;
         final viewing = v.state == ScreenShareState.viewing;
-        final text = v.paused
-            ? 'Resume sync to share a screen.'
-            : sharing ? 'Your screen is being shared. Stop any time here or from the notification.'
-            : waiting ? 'Waiting for the other device to answer…'
-            : viewing ? 'Viewing the other device screen.'
-            : screen.canShare
-                ? 'Show this phone on your other device. It must allow it, and Android asks you to confirm.'
-                : 'View the screen of your phone. The phone must allow it.';
+        final waiting = v.state == ScreenShareState.waiting || v.state == ScreenShareState.starting;
+        final idle = v.state == ScreenShareState.idle;
+        final other = switch (v.peerKind) {
+          DeviceKind.phone => 'phone', DeviceKind.computer => 'PC', _ => 'other device',
+        };
+        final text = v.paused ? 'Resume sync to share a screen.'
+          : sharing ? 'Sharing your screen with $other.'
+          : viewing ? 'Viewing $other screen.'
+          : v.state == ScreenShareState.starting ? 'Starting screen capture…'
+          : waiting ? 'Waiting for $other to allow…'
+          : v.pending ? 'Screen-sharing request received.'
+          : screen.canShare && v.peerCanShare ? 'Share or view the connected screen.'
+          : screen.canShare ? 'Share your screen.'
+          : v.peerCanShare ? 'View the connected screen.' : 'Screen capture is not supported by this device.';
         return SectionCard(
           icon: Icons.screen_share_outlined,
           title: 'Screen sharing',
           children: [
             ScreenShareGraphic(
-              source: screen.canShare ? DeviceKind.local : v.peerKind,
-              viewer: screen.canShare ? v.peerKind : DeviceKind.local,
+              source: DeviceKind.local, viewer: v.peerKind,
+              reverse: v.remoteSource,
+              bidirectional: idle && screen.canShare && v.peerCanShare,
               active: sharing || viewing,
             ),
             MutedText(text, textAlign: TextAlign.center),
@@ -368,11 +378,18 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
                 FilledButton.tonal(onPressed: screen.stop, child: Text(waiting ? 'Cancel' : 'Stop'))
               else ...[
                 if (screen.canShare)
-                  FilledButton.icon(onPressed: screen.offer,
+                  FilledButton.icon(onPressed: v.pending ? null : () async {
+                      if (Platform.isWindows) {
+                        final allowed = await confirmDialog(context, title: 'Share your screen?',
+                          message: 'Everything visible on your primary display may be shared with the connected device.', action: 'Share');
+                        if (!allowed || !context.mounted) return;
+                      }
+                      screen.offer();
+                    },
                     icon: const Icon(Icons.screen_share_outlined), label: const Text('Share my screen')),
-                if (v.peerKind == DeviceKind.phone && !screen.canShare)
-                  FilledButton.icon(onPressed: screen.requestView,
-                    icon: const Icon(Icons.cast_connected), label: const Text('View phone screen')),
+                if (v.peerCanShare)
+                  OutlinedButton.icon(onPressed: v.pending ? null : screen.requestView,
+                    icon: const Icon(Icons.cast_connected), label: Text('View $other screen')),
               ],
             ]),
           ],

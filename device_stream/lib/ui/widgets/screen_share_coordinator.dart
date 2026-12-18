@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import '../../models/device_kind.dart';
 
 import '../../controllers/screen_share_controller.dart';
 import '../screens/screen_viewer_screen.dart';
@@ -9,9 +11,10 @@ import 'screen_share_graphic.dart';
 /// Shows the permission prompt and the viewer page for screen sharing, from
 /// any tab. It listens to the three small notifiers it needs, not to the page.
 class ScreenShareCoordinator extends StatefulWidget {
-  const ScreenShareCoordinator({super.key, required this.controller, required this.child});
+  const ScreenShareCoordinator({super.key, required this.controller, required this.child, this.peerKind = DeviceKind.unknown});
   final ScreenShareController controller;
   final Widget child;
+  final DeviceKind peerKind;
 
   @override
   State<ScreenShareCoordinator> createState() => _ScreenShareCoordinatorState();
@@ -51,7 +54,7 @@ class _ScreenShareCoordinatorState extends State<ScreenShareCoordinator> {
     final route = DialogRoute<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _PromptDialog(prompt: prompt),
+      builder: (_) => _PromptDialog(prompt: prompt, peerKind: widget.peerKind),
     );
     _promptRoute = route;
     Navigator.of(context, rootNavigator: true).push(route).then((allow) {
@@ -90,8 +93,9 @@ class _ScreenShareCoordinatorState extends State<ScreenShareCoordinator> {
 }
 
 class _PromptDialog extends StatelessWidget {
-  const _PromptDialog({required this.prompt});
+  const _PromptDialog({required this.prompt, required this.peerKind});
   final ScreenPrompt prompt;
+  final DeviceKind peerKind;
 
   @override
   Widget build(BuildContext context) {
@@ -107,12 +111,14 @@ class _PromptDialog extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
-          ScreenShareGraphic(height: 88),
+          ScreenShareGraphic(height: 88, source: DeviceKind.local, viewer: peerKind, reverse: offer),
           Text(prompt.peer, style: Theme.of(context).textTheme.titleSmall,
             maxLines: 2, overflow: TextOverflow.ellipsis),
           Text(offer
               ? 'This device wants to show its screen here. It can only be viewed, not controlled.'
-              : 'This device asks to see your screen. Android will ask you to confirm, and a notification stays visible while it is shared. You can stop at any time.'),
+              : Platform.isWindows
+                ? 'This device asks to view your primary display. Everything visible on that display may be shared. You can stop at any time.'
+                : 'This device asks to see your screen. Android will ask you to confirm, and a notification stays visible while it is shared. You can stop at any time.'),
         ],
       ),
       actions: [

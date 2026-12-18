@@ -50,7 +50,7 @@ class ScreenShareController {
         _startCapture = startCapture,
         _stopCapture = stopCapture;
 
-  /// Only Android can capture its screen; any paired device can view.
+  /// Android and Windows can capture; any paired device can view.
   final bool canShare;
   final bool Function() _connected;
   final String Function() _peerName;
@@ -79,6 +79,9 @@ class ScreenShareController {
   bool _disposed = false;
 
   bool get active => state.value != ScreenShareState.idle;
+  bool get viewingRemote => _expectView || state.value == ScreenShareState.viewing;
+  bool get canSendFrame => !_disposed && state.value == ScreenShareState.sharing && _connected() &&
+    (_outstanding < _maxOutstanding || DateTime.now().difference(_lastAck) >= const Duration(seconds: 3));
   String get peer => _peerName();
 
   void _set(ScreenShareState next) {
@@ -101,7 +104,7 @@ class ScreenShareController {
 
   /// This phone offers its screen; the other device must allow it first.
   void offer() {
-    if (!canShare || !_connected() || active) return;
+    if (_disposed || !canShare || !_connected() || active || prompt.value != null) return;
     _session++;
     _offered = true;
     _expectView = false;
@@ -113,7 +116,7 @@ class ScreenShareController {
 
   /// Ask the other device to show its screen here. It must allow it.
   void requestView() {
-    if (!_connected() || active) return;
+    if (_disposed || !_connected() || active || prompt.value != null) return;
     _session++;
     _offered = false;
     _expectView = true;
@@ -169,7 +172,8 @@ class ScreenShareController {
 
   /// A frame from Android's capture. Dropped when the viewer is behind.
   void onCapturedFrame(Uint8List bytes) {
-    if (state.value != ScreenShareState.sharing || !_connected()) return;
+    if (!canSendFrame || bytes.length < 4 || bytes.length > maxFrame ||
+        bytes[0] != 0xFF || bytes[1] != 0xD8 || bytes[2] != 0xFF) return;
     if (_outstanding >= _maxOutstanding) {
       if (DateTime.now().difference(_lastAck) < const Duration(seconds: 3)) return;
       _outstanding = 0;
@@ -202,15 +206,15 @@ class ScreenShareController {
 
   /// Control messages from the other device. Returns true if it was one of ours.
   bool handleText(String message) {
-    if (message.length > 128 || !message.startsWith('{"kind":"screen-')) return false;
+    if (_disposed || message.length > 128 || !message.startsWith('{"kind":"screen-')) return false;
     Object? data;
     try { data = jsonDecode(message); } catch (_) { return false; }
     if (data is! Map) return false;
     switch (data['kind']) {
       case 'screen-offer':
-        _incoming(ScreenPromptKind.offer);
+        if (_connected()) { _incoming(ScreenPromptKind.offer); } else { _send('screen-decline'); }
       case 'screen-request':
-        if (!canShare) {
+        if (!canShare || !_connected()) {
           _send('screen-decline');
         } else {
           _incoming(ScreenPromptKind.request);
@@ -221,7 +225,7 @@ class ScreenShareController {
           unawaited(_begin());
         }
       case 'screen-start':
-        if (state.value == ScreenShareState.waiting && _expectView) {
+        if (_connected() && state.value == ScreenShareState.waiting && _expectView) {
           _answerTimer?.cancel();
           frame.value = null;
           _set(ScreenShareState.viewing);
@@ -284,7 +288,7 @@ class ScreenShareController {
 
   /// The connection ended or sync was paused: stop everything quietly.
   void reset() {
-    if (!active && prompt.value == null) return;
+    if (_disposed || (!active && prompt.value == null)) return;
     final wasSharing = state.value == ScreenShareState.sharing ||
         state.value == ScreenShareState.starting;
     _finish(state.value == ScreenShareState.viewing ? 'Screen sharing ended.' : null);
@@ -293,7 +297,7 @@ class ScreenShareController {
 
   void dispose() {
     if (_disposed) return;
-    final wasSharing = state.value == ScreenShareState.sharing;
+    final wasSharing = state.value == ScreenShareState.sharing || state.value == ScreenShareState.starting;
     _disposed = true;
     _answerTimer?.cancel();
     if (wasSharing) unawaited(_stopCapture().catchError((Object _) {}));

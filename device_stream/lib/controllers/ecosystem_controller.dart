@@ -25,6 +25,7 @@ import '../services/storage_service.dart';
 import '../services/download_library.dart';
 import '../services/image_clipboard.dart';
 import '../services/windows_clipboard_image.dart';
+import '../services/windows_screen_capture.dart';
 import 'screen_share_controller.dart';
 import 'settings_controller.dart';
 
@@ -73,14 +74,17 @@ class EcosystemController extends ChangeNotifier {
 
   /// Screen sharing over this same verified connection. Frames and prompts
   /// have their own notifiers, so they never rebuild the history cards.
+  late final _windowsCapture = WindowsScreenCapture(onFrame: (bytes) => screen.onCapturedFrame(bytes),
+    onStopped: () => screen.onCaptureStopped(), canSend: () => screen.canSendFrame);
   late final screen = ScreenShareController(
-    canShare: Platform.isAndroid,
+    canShare: Platform.isAndroid || Platform.isWindows,
     connected: () => connected && enabled && !syncPaused,
     peerName: () => peer ?? 'Connected device',
     sendText: (text) => _socket?.add(text),
     sendBinary: (bytes) => _socket?.add(bytes),
-    startCapture: () async => await _native.invokeMethod<bool>('startScreenCapture') ?? false,
-    stopCapture: () => _native.invokeMethod<void>('stopScreenCapture'),
+    startCapture: () async => Platform.isWindows ? _windowsCapture.start() :
+      (await _native.invokeMethod<bool>('startScreenCapture') ?? false),
+    stopCapture: () => Platform.isWindows ? _windowsCapture.stop() : _native.invokeMethod<void>('stopScreenCapture'),
   );
   static const nearbyPort = 45455;
   static const _maxImage = 8 * 1024 * 1024;
@@ -145,6 +149,8 @@ class EcosystemController extends ChangeNotifier {
   String? peer;
   final _peerKind = ValueNotifier(DeviceKind.unknown);
   ValueListenable<DeviceKind> get peerKindListenable => _peerKind;
+  final _peerCanShare = ValueNotifier(false);
+  ValueListenable<bool> get peerCanShareListenable => _peerCanShare;
   String? pendingPeer;
   String? pendingCode;
   String? status;
@@ -418,7 +424,7 @@ class EcosystemController extends ChangeNotifier {
     socket.pingInterval = const Duration(seconds: 8);
     status = null;
     if (syncPaused) _sendSyncState();
-    try { socket.add(jsonEncode({'kind': 'device-kind', 'type': DeviceKind.local.name})); }
+    try { socket.add(jsonEncode({'kind': 'device-kind', 'type': DeviceKind.local.name, 'screenCapture': screen.canShare})); }
     catch (_) { /* Older peers may not report a device type. */ }
     for (final id in _pendingScreenshotRemovals) {
       _sendScreenshotControl('remove-screenshot', id);
@@ -453,7 +459,11 @@ class EcosystemController extends ChangeNotifier {
     try {
       final data = jsonDecode(message);
       if (data is Map && data['kind'] == 'device-kind') {
-        if (!_disposed) _peerKind.value = DeviceKind.parse(data['type']);
+        if (!_disposed) {
+          _peerKind.value = DeviceKind.parse(data['type']);
+          _peerCanShare.value = data['screenCapture'] is bool ? data['screenCapture'] as bool :
+            _peerKind.value == DeviceKind.phone;
+        }
         return true;
       }
     } catch (_) {}
@@ -535,6 +545,7 @@ class EcosystemController extends ChangeNotifier {
     if (_socket != socket) return;
     _socket = null;
     screen.reset();
+    if (!_disposed) _peerCanShare.value = false;
     _client?.close(force: true);
     _client = null;
     final explicit = socket.closeCode == 1000 && socket.closeReason == 'Disconnected';
@@ -618,7 +629,7 @@ class EcosystemController extends ChangeNotifier {
     _clientToken = null;
     _target = null;
     peer = null;
-    if (!_disposed) _peerKind.value = DeviceKind.unknown;
+    if (!_disposed) { _peerKind.value = DeviceKind.unknown; _peerCanShare.value = false; }
     status = message;
   }
 
@@ -1095,6 +1106,7 @@ class EcosystemController extends ChangeNotifier {
     screen.dispose();
     _syncPaused.dispose();
     _peerKind.dispose();
+    _peerCanShare.dispose();
     _settings?.removeListener(_changed);
     _retry?.cancel();
     _clipboardTimer?.cancel();

@@ -11,11 +11,13 @@ class ScreenShareGraphic extends StatelessWidget {
     this.source = DeviceKind.phone,
     this.viewer = DeviceKind.computer,
     this.active = false,
+    this.reverse = false,
+    this.bidirectional = false,
     this.height = 104,
   });
 
   final DeviceKind source, viewer;
-  final bool active;
+  final bool active, reverse, bidirectional;
   final double height;
 
   @override
@@ -25,7 +27,7 @@ class ScreenShareGraphic extends StatelessWidget {
       child: Center(child: FittedBox(fit: BoxFit.scaleDown,
         child: RepaintBoundary(child: CustomPaint(
           size: const Size(252, 100),
-          painter: _ScreenSharePainter(Theme.of(context).colorScheme, source, viewer, active),
+          painter: _ScreenSharePainter(Theme.of(context).colorScheme, source, viewer, active, reverse, bidirectional),
         )),
       )),
     ),
@@ -33,10 +35,10 @@ class ScreenShareGraphic extends StatelessWidget {
 }
 
 class _ScreenSharePainter extends CustomPainter {
-  const _ScreenSharePainter(this.colors, this.source, this.viewer, this.active);
+  const _ScreenSharePainter(this.colors, this.source, this.viewer, this.active, this.reverse, this.bidirectional);
   final ColorScheme colors;
   final DeviceKind source, viewer;
-  final bool active;
+  final bool active, reverse, bidirectional;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -63,10 +65,11 @@ class _ScreenSharePainter extends CustomPainter {
     for (var x = 150.0; x < 166; x += 8) {
       canvas.drawLine(Offset(x, 48), Offset(x + 4, 48), line);
     }
-    canvas.drawPath(Path()..moveTo(165, 43)..lineTo(171, 48)..lineTo(165, 53), line);
+    if (!reverse || bidirectional) canvas.drawPath(Path()..moveTo(165, 43)..lineTo(171, 48)..lineTo(165, 53), line);
+    if (reverse || bidirectional) canvas.drawPath(Path()..moveTo(87, 43)..lineTo(81, 48)..lineTo(87, 53), line);
   }
 
   @override
   bool shouldRepaint(covariant _ScreenSharePainter old) =>
-      old.colors != colors || old.source != source || old.viewer != viewer || old.active != active;
+      old.colors != colors || old.source != source || old.viewer != viewer || old.active != active || old.reverse != reverse || old.bidirectional != bidirectional;
 }
