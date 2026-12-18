@@ -170,6 +170,8 @@ void main() {
   test('only host ICE and video-only SDP are accepted', () {
     expect(LocalScreenVideo.hostCandidate('candidate:1 1 udp 123 192.168.1.2 4567 typ host'), isTrue);
     expect(LocalScreenVideo.hostCandidate('candidate:1 1 udp 123 192.168.1.2 4567 typ relay'), isFalse);
+    expect(LocalScreenVideo.hostCandidate('candidate:1 1 udp 123 8.8.8.8 4567 typ host'), isFalse);
+    expect(LocalScreenVideo.hostCandidate('candidate:1 1 udp 123 127.0.0.1 4567 typ host'), isFalse);
     expect(LocalScreenVideo.validVideoSdp('v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n'), isTrue);
     expect(LocalScreenVideo.validVideoSdp('v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n'), isFalse);
     expect(LocalScreenVideo.validVideoSdp('m=video 9 UDP/TLS/RTP/SAVPF 96\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel'), isFalse);
