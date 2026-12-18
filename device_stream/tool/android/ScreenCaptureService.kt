@@ -11,6 +11,7 @@ import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -35,6 +36,13 @@ class ScreenCaptureService : Service() {
     private var thread: HandlerThread? = null
     private var lastFrame = 0L
     private var stopped = false
+    private var handler: Handler? = null
+    // The newest picture waits here until it is time to send it, so the last
+    // change on screen is never lost when the screen then stays still.
+    private var held: Image? = null
+    private var scratch: Bitmap? = null
+    private val out = ByteArrayOutputStream(128 * 1024)
+    private val flush = Runnable { sendHeld() }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -69,6 +77,7 @@ class ScreenCaptureService : Service() {
         val worker = HandlerThread("devicestream-screen").also { it.start() }
         thread = worker
         val handler = Handler(worker.looper)
+        this.handler = handler
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         // Android may return null if the capture authorization is unavailable.
         // Fail through onStartCommand's cleanup path instead of starting a display.
@@ -88,36 +97,59 @@ class ScreenCaptureService : Service() {
         val width = (metrics.widthPixels * scale).toInt().coerceAtLeast(2) and 1.inv()
         val height = (metrics.heightPixels * scale).toInt().coerceAtLeast(2) and 1.inv()
 
-        val imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+        val imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
         reader = imageReader
         imageReader.setOnImageAvailableListener({ source ->
-            val image = try { source.acquireLatestImage() } catch (_: Exception) { null } ?: return@setOnImageAvailableListener
-            try {
-                val now = SystemClock.elapsedRealtime()
-                if (now - lastFrame < FRAME_MS || !ScreenFrames.ready()) return@setOnImageAvailableListener
-                val plane = image.planes[0]
-                val rowPadding = plane.rowStride - plane.pixelStride * image.width
-                val padded = Bitmap.createBitmap(
-                    image.width + rowPadding / plane.pixelStride, image.height, Bitmap.Config.ARGB_8888)
-                padded.copyPixelsFromBuffer(plane.buffer)
-                val frame = if (rowPadding == 0) padded else
-                    Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
-                val out = ByteArrayOutputStream(96 * 1024)
-                frame.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)
-                if (frame !== padded) frame.recycle()
-                padded.recycle()
-                lastFrame = now
-                ScreenFrames.deliver(out.toByteArray())
-            } catch (_: Exception) {
-                // One bad frame is skipped; the stream continues.
-            } finally {
-                image.close()
+            val image = try { source.acquireLatestImage() } catch (_: Exception) { null }
+            if (image != null) {
+                held?.close()
+                held = image
             }
+            scheduleSend()
         }, handler)
         display = mediaProjection.createVirtualDisplay(
             "DeviceStream", width, height, metrics.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, imageReader.surface, null, handler)
         running = true
+    }
+
+    private fun scheduleSend() {
+        val worker = handler ?: return
+        worker.removeCallbacks(flush)
+        val wait = frameMs - (SystemClock.elapsedRealtime() - lastFrame)
+        if (wait <= 0 && ScreenFrames.ready()) sendHeld()
+        else worker.postDelayed(flush, if (wait > 0) wait else RETRY_MS)
+    }
+
+    private fun sendHeld() {
+        val image = held ?: return
+        if (!ScreenFrames.ready()) {
+            handler?.postDelayed(flush, RETRY_MS)
+            return
+        }
+        held = null
+        try {
+            val plane = image.planes[0]
+            val rowPadding = plane.rowStride - plane.pixelStride * image.width
+            val paddedWidth = image.width + rowPadding / plane.pixelStride
+            val padded = scratch?.takeIf { it.width == paddedWidth && it.height == image.height }
+                ?: Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888).also {
+                    scratch?.recycle()
+                    scratch = it
+                }
+            padded.copyPixelsFromBuffer(plane.buffer)
+            val frame = if (rowPadding == 0) padded else
+                Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
+            out.reset()
+            frame.compress(Bitmap.CompressFormat.JPEG, quality, out)
+            if (frame !== padded) frame.recycle()
+            lastFrame = SystemClock.elapsedRealtime()
+            ScreenFrames.deliver(out.toByteArray())
+        } catch (_: Exception) {
+            // One bad frame is skipped; the stream continues.
+        } finally {
+            image.close()
+        }
     }
 
     private fun buildNotification(): Notification {
@@ -139,6 +171,9 @@ class ScreenCaptureService : Service() {
         if (stopped) return
         stopped = true
         running = false
+        handler?.removeCallbacksAndMessages(null)
+        try { held?.close() } catch (_: Exception) {}
+        held = null
         try { display?.release() } catch (_: Exception) {}
         try { reader?.setOnImageAvailableListener(null, null); reader?.close() } catch (_: Exception) {}
         try { projection?.stop() } catch (_: Exception) {}
@@ -147,6 +182,9 @@ class ScreenCaptureService : Service() {
         projection = null
         thread?.quitSafely()
         thread = null
+        handler = null
+        scratch?.recycle()
+        scratch = null
         ScreenFrames.stopped()
         @Suppress("DEPRECATION")
         stopForeground(true)
@@ -163,8 +201,16 @@ class ScreenCaptureService : Service() {
     companion object {
         private const val ACTION_STOP = "devicestream.STOP_SCREEN"
         private const val MAX_SIDE = 1280
-        private const val FRAME_MS = 100L
-        private const val QUALITY = 55
+        private const val RETRY_MS = 15L
+
+        // Set from Dart as the viewer keeps up or falls behind.
+        @Volatile private var frameMs = 100L
+        @Volatile private var quality = 55
+
+        fun tune(newQuality: Int, intervalMs: Int) {
+            quality = newQuality.coerceIn(30, 90)
+            frameMs = intervalMs.toLong().coerceIn(33L, 500L)
+        }
 
         @Volatile var running = false
 

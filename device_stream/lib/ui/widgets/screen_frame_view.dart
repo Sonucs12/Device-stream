@@ -58,7 +58,6 @@ class _ScreenFrameViewState extends State<ScreenFrameView> {
       setState(() => _image = image);
       // The old picture is released only after the new one is on screen.
       if (old != null) WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
-      widget.controller.ack();
       if (_pending != null) _decodeNext();
     });
   }

@@ -25,6 +25,7 @@ import '../services/storage_service.dart';
 import '../services/download_library.dart';
 import '../services/image_clipboard.dart';
 import '../services/windows_clipboard_image.dart';
+import '../core/capture_profile.dart';
 import '../services/windows_screen_capture.dart';
 import 'screen_share_controller.dart';
 import 'settings_controller.dart';
@@ -85,6 +86,17 @@ class EcosystemController extends ChangeNotifier {
     startCapture: () async => Platform.isWindows ? _windowsCapture.start() :
       (await _native.invokeMethod<bool>('startScreenCapture') ?? false),
     stopCapture: () => Platform.isWindows ? _windowsCapture.stop() : _native.invokeMethod<void>('stopScreenCapture'),
+    tune: (level) {
+      final profile = CaptureProfile.of(level);
+      if (Platform.isWindows) {
+        _windowsCapture.tune(profile);
+      } else if (Platform.isAndroid) {
+        unawaited(_native.invokeMethod<void>('tuneScreenCapture', {
+          'quality': profile.quality,
+          'interval': profile.interval.inMilliseconds,
+        }).catchError((Object _) {}));
+      }
+    },
   );
   static const nearbyPort = 45455;
   static const _maxImage = 8 * 1024 * 1024;

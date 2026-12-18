@@ -86,6 +86,10 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
                 }
                 "startScreenCapture" -> requestScreenCapture(result)
                 "stopScreenCapture" -> { ScreenCaptureService.stop(activity); result.success(null) }
+                "tuneScreenCapture" -> {
+                    ScreenCaptureService.tune(call.argument<Int>("quality") ?: 55, call.argument<Int>("interval") ?: 100)
+                    result.success(null)
+                }
                 "takeShare" -> { result.success(pendingText); pendingText = null }
                 "takeSharedImage" -> { result.success(pendingImage); pendingImage = null }
                 "checkClipboard" -> { checkClipboard(); result.success(null) }

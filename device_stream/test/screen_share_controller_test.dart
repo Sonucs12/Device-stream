@@ -6,7 +6,7 @@ import 'package:device_stream/controllers/screen_share_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Rig {
-  _Rig({this.canShare = true, this.grant = true}) {
+  _Rig({this.canShare = true, this.grant = true, this.tuned, this.playout = Duration.zero}) {
     controller = ScreenShareController(
       canShare: canShare,
       connected: () => connected,
@@ -15,9 +15,13 @@ class _Rig {
       sendBinary: frames.add,
       startCapture: () async { starts++; return grant; },
       stopCapture: () async { stops++; },
+      playoutDelay: playout,
+      tune: tuned?.add,
     );
   }
 
+  final List<int>? tuned;
+  final Duration playout;
   final bool canShare;
   final bool grant;
   bool connected = true;
@@ -318,10 +322,10 @@ void main() {
     for (var i = 0; i < 5; i++) {
       rig.controller.onCapturedFrame(_Rig.jpeg());
     }
-    expect(rig.frames.length, 2);
+    expect(rig.frames.length, 4);
     rig.receive('screen-ack');
     rig.controller.onCapturedFrame(_Rig.jpeg());
-    expect(rig.frames.length, 3);
+    expect(rig.frames.length, 5);
     rig.controller.dispose();
   });
 
@@ -377,5 +381,74 @@ void main() {
     expect(rig.controller.handleText('{"kind":"screen-bogus"'), isFalse);
     expect(rig.controller.state.value, ScreenShareState.idle);
     rig.controller.dispose();
+  });
+
+  test('frames carry the source time and play back through the buffer', () async {
+    final source = _Rig();
+    await source.startSharing();
+    final jpeg = _Rig.jpeg(32);
+    source.controller.onCapturedFrame(jpeg);
+    final sent = source.frames.single;
+    expect(sent.length, jpeg.length + 6);
+    expect(sent.sublist(0, 2), [0x44, 0x53]);
+
+    final viewer = _Rig(canShare: false);
+    viewer.controller.requestView();
+    viewer.receive('screen-start');
+    viewer.controller.handleBinary(sent);
+    expect(viewer.controller.frame.value, jpeg);
+    expect(viewer.kinds.last, 'screen-ack');
+    source.controller.dispose();
+    viewer.controller.dispose();
+  });
+
+  test('a short buffer holds the first frame back and smooth mode lengthens it', () async {
+    final viewer = _Rig(canShare: false, playout: const Duration(milliseconds: 60));
+    viewer.controller.requestView();
+    viewer.receive('screen-start');
+    viewer.controller.handleBinary(_Rig.jpeg());
+    expect(viewer.controller.frame.value, isNull);
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    expect(viewer.controller.frame.value, isNotNull);
+
+    viewer.controller.setSmooth(true);
+    expect(viewer.controller.smooth.value, isTrue);
+    viewer.controller.setSmooth(false);
+    expect(viewer.controller.smooth.value, isFalse);
+    viewer.controller.dispose();
+  });
+
+  test('a slow acknowledgement lowers the effort of the source', () async {
+    final tuned = <int>[];
+    final rig = _Rig(tuned: tuned);
+    await rig.startSharing();
+    expect(tuned, [1]);
+    rig.controller.onCapturedFrame(_Rig.jpeg());
+    await Future<void>.delayed(const Duration(milliseconds: 260));
+    rig.receive('screen-ack');
+    expect(tuned, [1, 2]);
+    rig.controller.dispose();
+  });
+
+  test('many quick acknowledgements raise the effort again', () async {
+    final tuned = <int>[];
+    final rig = _Rig(tuned: tuned);
+    await rig.startSharing();
+    for (var i = 0; i < 25; i++) {
+      rig.controller.onCapturedFrame(_Rig.jpeg());
+      rig.receive('screen-ack');
+    }
+    expect(tuned, [1, 0]);
+    rig.controller.dispose();
+  });
+
+  test('older frames without a header still play', () {
+    final viewer = _Rig(canShare: false);
+    viewer.controller.requestView();
+    viewer.receive('screen-start');
+    final raw = _Rig.jpeg(8);
+    viewer.controller.handleBinary(raw);
+    expect(viewer.controller.frame.value, raw);
+    viewer.controller.dispose();
   });
 }

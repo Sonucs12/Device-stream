@@ -67,6 +67,7 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
           foregroundColor: Colors.white,
           title: Text(widget.peer, maxLines: 1, overflow: TextOverflow.ellipsis),
           actions: [
+            _SmoothButton(controller: widget.controller),
             if (_phone) IconButton(
               tooltip: 'Fullscreen',
               icon: const Icon(Icons.fullscreen),
@@ -86,14 +87,38 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
           )),
           if (full) Positioned(
             top: 8, right: 8,
-            child: SafeArea(child: IconButton.filledTonal(
-              tooltip: 'Exit fullscreen',
-              icon: const Icon(Icons.fullscreen_exit),
-              onPressed: () => _setFull(false),
-            )),
+            child: SafeArea(child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+              _SmoothButton(controller: widget.controller, tonal: true),
+              IconButton.filledTonal(
+                tooltip: 'Exit fullscreen',
+                icon: const Icon(Icons.fullscreen_exit),
+                onPressed: () => _setFull(false),
+              ),
+            ])),
           ),
         ]),
       ),
     ),
+  );
+}
+
+/// Switches the 2 second smoothing buffer. Only this button listens to it.
+class _SmoothButton extends StatelessWidget {
+  const _SmoothButton({required this.controller, this.tonal = false});
+  final ScreenShareController controller;
+  final bool tonal;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: controller.smooth,
+    builder: (context, on, _) {
+      final tooltip = on ? 'Smooth video on (2 s delay)' : 'Smooth video (2 s delay)';
+      const off = Icon(Icons.slow_motion_video_outlined);
+      const onIcon = Icon(Icons.slow_motion_video);
+      void toggle() => controller.setSmooth(!on);
+      return tonal
+          ? IconButton.filledTonal(tooltip: tooltip, isSelected: on, icon: off, selectedIcon: onIcon, onPressed: toggle)
+          : IconButton(tooltip: tooltip, isSelected: on, icon: off, selectedIcon: onIcon, onPressed: toggle);
+    },
   );
 }

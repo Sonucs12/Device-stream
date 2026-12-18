@@ -8,18 +8,23 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:image/image.dart' as image;
 
+import '../core/capture_profile.dart';
+
 /// Capture the primary Windows display only, after explicit local consent.
 /// Each capture/encode runs off the UI isolate. No files, shell, or cloud API.
 class WindowsScreenCapture {
   WindowsScreenCapture({required this.onFrame, required this.onStopped,
     required this.canSend, Future<Uint8List?> Function()? capture})
-    : _capture = capture ?? _captureOffUi;
+    : _custom = capture;
 
   final void Function(Uint8List) onFrame;
   final void Function() onStopped;
   final bool Function() canSend;
-  final Future<Uint8List?> Function() _capture;
-  static const interval = Duration(milliseconds: 150);
+  final Future<Uint8List?> Function()? _custom;
+  CaptureProfile _profile = CaptureProfile.of(CaptureProfile.start);
+
+  /// Frame rate, size and quality follow how well the viewer keeps up.
+  void tune(CaptureProfile profile) => _profile = profile;
   int _epoch = 0;
   bool _running = false;
   bool _starting = false;
@@ -27,7 +32,13 @@ class WindowsScreenCapture {
   Future<Uint8List?>? _work;
   int _failures = 0;
 
-  static Future<Uint8List?> _captureOffUi() => Isolate.run(_capturePrimary);
+  Future<Uint8List?> _capture() {
+    final custom = _custom;
+    if (custom != null) return custom();
+    final side = _profile.maxSide, quality = _profile.quality;
+    return Isolate.run(() => _capturePrimary(side, quality));
+  }
+
   Future<Uint8List?> _read() async {
     try { return await (_work ??= _capture().whenComplete(() => _work = null)); }
     catch (_) { return null; }
@@ -48,12 +59,18 @@ class WindowsScreenCapture {
     return true;
   }
 
-  void _schedule(int epoch) {
+  // [spent] is how long the last capture took, so the rate stays steady
+  // instead of waiting a full interval on top of the work.
+  void _schedule(int epoch, [Duration spent = Duration.zero]) {
     if (!_running || epoch != _epoch) return;
-    _timer = Timer(interval, () async {
+    final wait = _profile.interval - spent;
+    _timer = Timer(wait.isNegative ? Duration.zero : wait, () async {
       if (!_running || epoch != _epoch) return;
+      var took = Duration.zero;
       if (canSend()) {
+        final watch = Stopwatch()..start();
         final bytes = await _read();
+        took = watch.elapsed;
         if (!_running || epoch != _epoch) return;
         if (bytes != null) {
           _failures = 0;
@@ -64,7 +81,7 @@ class WindowsScreenCapture {
           return;
         }
       }
-      _schedule(epoch);
+      _schedule(epoch, took);
     });
   }
 
@@ -80,7 +97,7 @@ class WindowsScreenCapture {
   }
 }
 
-Uint8List? _capturePrimary() {
+Uint8List? _capturePrimary(int maxSide, int quality) {
   if (!Platform.isWindows) return null;
   final user = DynamicLibrary.open('user32.dll');
   final gdi = DynamicLibrary.open('gdi32.dll');
@@ -100,7 +117,7 @@ Uint8List? _capturePrimary() {
     int Function(Pointer<Void>, int, int, int, int, Pointer<Void>, int, int, int, int, int)>('StretchBlt');
   final sourceW = metric(0), sourceH = metric(1);
   if (sourceW <= 0 || sourceH <= 0) return null;
-  final scale = math.min(1.0, 1280 / math.max(sourceW, sourceH));
+  final scale = math.min(1.0, maxSide / math.max(sourceW, sourceH));
   final width = math.max(2, (sourceW * scale).round());
   final height = math.max(2, (sourceH * scale).round());
   final dc = getDC(nullptr);
@@ -126,7 +143,7 @@ Uint8List? _capturePrimary() {
     final flush = gdi.lookupFunction<Int32 Function(), int Function()>('GdiFlush');
     flush();
     final bytes = Uint8List.fromList(bits.value.cast<Uint8>().asTypedList(width * height * 4));
-    return encodeWindowsScreenFrame(bytes, width, height);
+    return encodeWindowsScreenFrame(bytes, width, height, quality: quality);
   } finally {
     if (memory != nullptr && previous != nullptr && previous.address != -1 &&
         previous.address != 0xFFFFFFFFFFFFFFFF) select(memory, previous);
@@ -139,7 +156,7 @@ Uint8List? _capturePrimary() {
 }
 
 /// GDI supplies BGRX (the fourth byte is undefined). Strip it before JPEG.
-Uint8List? encodeWindowsScreenFrame(Uint8List bgra, int width, int height) {
+Uint8List? encodeWindowsScreenFrame(Uint8List bgra, int width, int height, {int quality = 55}) {
   if (width <= 0 || height <= 0 || width > 1280 || height > 1280 ||
       bgra.length != width * height * 4) return null;
   final rgb = Uint8List(width * height * 3);
@@ -150,6 +167,6 @@ Uint8List? encodeWindowsScreenFrame(Uint8List bgra, int width, int height) {
   }
   final frame = image.Image.fromBytes(width: width, height: height, bytes: rgb.buffer,
     numChannels: 3, order: image.ChannelOrder.rgb);
-  final jpg = image.encodeJpg(frame, quality: 55, chroma: image.JpegChroma.yuv420);
+  final jpg = image.encodeJpg(frame, quality: quality, chroma: image.JpegChroma.yuv420);
   return jpg.length <= 2 * 1024 * 1024 ? jpg : null;
 }

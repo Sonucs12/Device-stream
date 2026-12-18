@@ -2,7 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'dart:collection';
+
 import 'package:flutter/foundation.dart';
+
+import '../core/capture_profile.dart';
+import '../core/frame_playout.dart';
 
 enum ScreenShareState {
   idle,
@@ -44,15 +49,27 @@ class ScreenShareController {
     required Future<bool> Function() startCapture,
     required Future<void> Function() stopCapture,
     this.stopTimeout = const Duration(seconds: 5),
+    this.playoutDelay = const Duration(milliseconds: 400),
+    void Function(int level)? tune,
   })  : _connected = connected,
         _peerName = peerName,
         _sendText = sendText,
         _sendBinary = sendBinary,
         _startCapture = startCapture,
-        _stopCapture = stopCapture;
+        _stopCapture = stopCapture,
+        _tune = tune {
+    _playout = FramePlayout(delay: playoutDelay, onFrame: (bytes) {
+      if (!_disposed) frame.value = bytes;
+    });
+  }
 
   /// Android and Windows can capture; any paired device can view.
   final bool canShare;
+
+  /// Frames wait this long before showing, so motion looks even.
+  final Duration playoutDelay;
+  final void Function(int level)? _tune;
+  late final FramePlayout _playout;
 
   /// A native stop that never returns must not block sharing forever.
   final Duration stopTimeout;
@@ -65,7 +82,10 @@ class ScreenShareController {
 
   static const maxFrame = 2 * 1024 * 1024;
   static const _answerWindow = Duration(seconds: 60);
-  static const _maxOutstanding = 2;
+  static const _maxOutstanding = 4;
+  static const smoothDelay = Duration(seconds: 2);
+  // 'D', 'S', then the frame time on the sender as a 32-bit millisecond count.
+  static const _headerLength = 6;
 
   final state = ValueNotifier(ScreenShareState.idle);
   final frame = ValueNotifier<Uint8List?>(null);
@@ -74,6 +94,9 @@ class ScreenShareController {
   /// The last thing worth telling the user, such as "Declined".
   final notice = ValueNotifier<String?>(null);
 
+  /// A 2 second buffer for watching video; off keeps the delay short.
+  final smooth = ValueNotifier<bool>(false);
+
   bool _expectView = false;
   bool _offered = false;
   int _outstanding = 0;
@@ -81,6 +104,12 @@ class ScreenShareController {
   Timer? _answerTimer;
   int _session = 0;
   bool _disposed = false;
+  final _sendClock = Stopwatch();
+  final _sentAt = Queue<int>();
+  double? _rtt;
+  int _level = CaptureProfile.start;
+  int _goodAcks = 0;
+  int _lastTuned = -100000;
   bool _captureStarting = false;
   Future<void>? _captureStopping;
   bool get _captureBusy => _captureStarting || _captureStopping != null;
@@ -200,6 +229,12 @@ class ScreenShareController {
     }
     _outstanding = 0;
     _lastAck = DateTime.now();
+    _sendClock..reset()..start();
+    _sentAt.clear();
+    _rtt = null;
+    _goodAcks = 0;
+    _level = CaptureProfile.start;
+    _tune?.call(_level);
     _set(ScreenShareState.sharing);
     _send('screen-start');
   }
@@ -211,9 +246,43 @@ class ScreenShareController {
     if (_outstanding >= _maxOutstanding) {
       if (DateTime.now().difference(_lastAck) < const Duration(seconds: 3)) return;
       _outstanding = 0;
+      _sentAt.clear();
     }
+    final stamped = Uint8List(_headerLength + bytes.length);
+    stamped[0] = 0x44;
+    stamped[1] = 0x53;
+    ByteData.sublistView(stamped).setUint32(2, _sendClock.elapsedMilliseconds & 0xFFFFFFFF, Endian.little);
+    stamped.setRange(_headerLength, stamped.length, bytes);
     _outstanding++;
-    try { _sendBinary(bytes); } catch (_) { _outstanding--; }
+    try {
+      _sendBinary(stamped);
+      _sentAt.add(_sendClock.elapsedMilliseconds);
+    } catch (_) { _outstanding--; }
+  }
+
+  /// The viewer confirmed a frame: measure how long it took and adjust effort.
+  void _onAck() {
+    if (_outstanding > 0) _outstanding--;
+    _lastAck = DateTime.now();
+    if (_sentAt.isEmpty) return;
+    final now = _sendClock.elapsedMilliseconds;
+    final sample = (now - _sentAt.removeFirst()).toDouble();
+    final rtt = _rtt = _rtt == null ? sample : _rtt! * 0.7 + sample * 0.3;
+    if (_tune == null || now - _lastTuned < 1500) return;
+    if (rtt > 220 && _level < CaptureProfile.levels.length - 1) {
+      _setLevel(_level + 1, now);
+    } else if (rtt < 80) {
+      if (++_goodAcks >= 25 && _level > 0) _setLevel(_level - 1, now);
+    } else {
+      _goodAcks = 0;
+    }
+  }
+
+  void _setLevel(int level, int now) {
+    _level = level;
+    _goodAcks = 0;
+    _lastTuned = now;
+    _tune?.call(level);
   }
 
   /// The capture ended on this phone, for example from its notification.
@@ -267,10 +336,7 @@ class ScreenShareController {
       case 'screen-decline':
         if (state.value == ScreenShareState.waiting) _finish('The other device declined.');
       case 'screen-ack':
-        if (state.value == ScreenShareState.sharing) {
-          if (_outstanding > 0) _outstanding--;
-          _lastAck = DateTime.now();
-        }
+        if (state.value == ScreenShareState.sharing) _onAck();
       case 'screen-stop':
         final wasSharing = state.value == ScreenShareState.sharing ||
             state.value == ScreenShareState.starting;
@@ -302,9 +368,29 @@ class ScreenShareController {
   /// A JPEG frame from the paired source; ignored unless we agreed to view.
   void handleBinary(List<int> data) {
     if (_disposed || !_connected() || state.value != ScreenShareState.viewing) return;
-    if (data.length < 4 || data.length > maxFrame) return;
-    if (data[0] != 0xFF || data[1] != 0xD8 || data[2] != 0xFF) return;
-    frame.value = data is Uint8List ? data : Uint8List.fromList(data);
+    if (data.length < 4 || data.length > maxFrame + _headerLength) return;
+    var offset = 0;
+    int? sourceMs;
+    if (data.length > _headerLength + 3 && data[0] == 0x44 && data[1] == 0x53) {
+      sourceMs = data[2] | data[3] << 8 | data[4] << 16 | data[5] << 24;
+      offset = _headerLength;
+    }
+    if (data.length - offset > maxFrame) return;
+    if (data[offset] != 0xFF || data[offset + 1] != 0xD8 || data[offset + 2] != 0xFF) return;
+    final jpeg = data is Uint8List
+        ? Uint8List.sublistView(data, offset)
+        : Uint8List.fromList(data.sublist(offset));
+    // Confirm on arrival so the sender keeps a few frames in flight; the
+    // playout buffer, not the network, now decides when each one is shown.
+    ack();
+    _playout.add(jpeg, sourceMs);
+  }
+
+  /// Switches between the short and the 2 second buffer.
+  void setSmooth(bool value) {
+    if (_disposed || smooth.value == value) return;
+    smooth.value = value;
+    _playout.setDelay(value ? smoothDelay : playoutDelay);
   }
 
   void _finish(String? message) {
@@ -314,6 +400,8 @@ class ScreenShareController {
     _offered = false;
     _expectView = false;
     _outstanding = 0;
+    _sentAt.clear();
+    _playout.clear();
     if (_disposed) return;
     notice.value = message;
     frame.value = null;
@@ -336,7 +424,9 @@ class ScreenShareController {
     _disposed = true;
     _answerTimer?.cancel();
     if (wasSharing) unawaited(_releaseCapture());
+    _playout.dispose();
     state.dispose();
+    smooth.dispose();
     frame.dispose();
     prompt.dispose();
     notice.dispose();
