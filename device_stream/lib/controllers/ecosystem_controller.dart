@@ -74,9 +74,9 @@ class EcosystemController extends ChangeNotifier {
 
   /// Screen sharing over this same verified connection. Frames and prompts
   /// have their own notifiers, so they never rebuild the history cards.
-  late final _windowsCapture = WindowsScreenCapture(onFrame: (bytes) => screen.onCapturedFrame(bytes),
+  late final WindowsScreenCapture _windowsCapture = WindowsScreenCapture(onFrame: (bytes) => screen.onCapturedFrame(bytes),
     onStopped: () => screen.onCaptureStopped(), canSend: () => screen.canSendFrame);
-  late final screen = ScreenShareController(
+  late final ScreenShareController screen = ScreenShareController(
     canShare: Platform.isAndroid || Platform.isWindows,
     connected: () => connected && enabled && !syncPaused,
     peerName: () => peer ?? 'Connected device',
