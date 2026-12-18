@@ -47,8 +47,7 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
         checkClipboard()
     }
 
-    // Android only permits clipboard reads while our window has focus.
-    // On returning from another app, read its latest copy once, not its history.
+    // Read the latest clipboard value when the window gains focus.
     fun onWindowFocused() {
         if (!clipboardEnabled) return
         main.postDelayed({ checkClipboard() }, 180L)
@@ -243,8 +242,7 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
             for (collection in volumes) {
                 try {
                     val pending = if (Build.VERSION.SDK_INT >= 29) " AND is_pending=0" else ""
-                    // Date-added catches newly published screenshots even when
-                    // a vendor leaves date-taken empty. Only inspect recent rows.
+                    // Use recent date-added rows if date-taken is missing.
                     resolver.query(collection, projection, "date_added>=?$pending",
                         arrayOf(since.toString()), "date_added DESC")?.use { cursor ->
                         var count = 0
@@ -299,8 +297,7 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
             report(failure)
         }
         val scanNow = Runnable { scan() }
-        // Debounce media notifications, but keep a small local fallback scan:
-        // some Android vendors do not emit a reliable image observer event.
+        // Debounce observer events; poll locally on unreliable devices.
         val fallback = object : Runnable {
             override fun run() {
                 if (current != generation) return

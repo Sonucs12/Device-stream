@@ -6,8 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 
-/// Scrolling that feels the same everywhere: it can be dragged with a mouse
-/// and bounces softly at the ends.
+/// Mouse dragging with soft edge bounce.
 class AppScrollBehavior extends MaterialScrollBehavior {
   const AppScrollBehavior();
 
@@ -34,8 +33,7 @@ class AppScrollBehavior extends MaterialScrollBehavior {
       child;
 }
 
-/// Gives a scrolling view a controller that glides on mouse wheel steps
-/// instead of jumping.
+/// Smooth mouse-wheel scrolling.
 class SmoothScroll extends StatefulWidget {
   const SmoothScroll({super.key, required this.builder});
 

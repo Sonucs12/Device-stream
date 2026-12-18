@@ -66,8 +66,7 @@ if 'android.intent.action.SEND"' not in text:
     )
     manifest.write_text(text, encoding='utf-8')
 
-# A separate, non-exported provider for the APK installer. The native bridge
-# validates the exact update filename and grants read access to just that URI.
+# Private APK provider; grant access only to the validated update URI.
 text = manifest.read_text(encoding='utf-8')
 if 'DeviceStreamUpdateProvider' not in text:
     text = text.replace(

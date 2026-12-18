@@ -40,8 +40,7 @@ class ScreenCaptureService : Service() {
     private var lastFrame = 0L
     private var stopped = false
     private var handler: Handler? = null
-    // The newest picture waits here until it is time to send it, so the last
-    // change on screen is never lost when the screen then stays still.
+    // Keep the latest frame until its send interval.
     private var held: Image? = null
     private var scratch: Bitmap? = null
     private var scaled: Bitmap? = null
@@ -84,8 +83,7 @@ class ScreenCaptureService : Service() {
         val handler = Handler(worker.looper)
         this.handler = handler
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        // Android may return null if the capture authorization is unavailable.
-        // Fail through onStartCommand's cleanup path instead of starting a display.
+        // Clean up if projection authorization is unavailable.
         val mediaProjection = manager.getMediaProjection(code, data)
             ?: throw IllegalStateException("Screen capture authorization is unavailable")
         projection = mediaProjection
@@ -148,8 +146,7 @@ class ScreenCaptureService : Service() {
             val ratio = minOf(1f, maxSide.toFloat() / maxOf(image.width, image.height))
             val width = (image.width * ratio).toInt().coerceAtLeast(2) and 1.inv()
             val height = (image.height * ratio).toInt().coerceAtLeast(2) and 1.inv()
-            // Reuse the scaled/cropped bitmap; changing quality never recreates
-            // the virtual display or requests MediaProjection consent again.
+            // Reuse the bitmap; change quality without restarting projection.
             val frame = if (rowPadding == 0 && width == image.width && height == image.height) padded else {
                 val target = scaled?.takeIf { it.width == width && it.height == height }
                     ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
