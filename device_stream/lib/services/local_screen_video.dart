@@ -27,7 +27,9 @@ typedef ScreenVideoFactory = ScreenVideoSession Function({
 class LocalScreenVideo implements ScreenVideoSession {
   LocalScreenVideo({required this.id, required this.source,
     required this.send, required this.rendererChanged,
-    required this.failed, required this.ended, required this.native});
+    required this.failed, required this.ended, required this.native}) {
+    if (!source) _armTimeout();
+  }
 
   final String id;
   final bool source;
@@ -40,7 +42,7 @@ class LocalScreenVideo implements ScreenVideoSession {
   MediaStream? _local;
   RTCVideoRenderer? _renderer;
   bool _closed = false, _reported = false, _localSent = false;
-  bool _remoteSet = false, _offered = false;
+  bool _remoteSet = false, _offered = false, _rendered = false;
   final _localIce = <Map<String, dynamic>>[];
   final _remoteIce = <RTCIceCandidate>[];
   Future<void> _signals = Future<void>.value();
@@ -97,7 +99,7 @@ class LocalScreenVideo implements ScreenVideoSession {
       if (!_active) return;
       if (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
         _fail();
-      } else if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected && source) {
+      } else if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected && (source || _rendered)) {
         _timeout?.cancel();
       } else if (state == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {
         _armTimeout(const Duration(seconds: 8));
@@ -246,7 +248,7 @@ class LocalScreenVideo implements ScreenVideoSession {
       if (!_active) { await renderer.dispose(); return; }
       _renderer = renderer;
       renderer.onFirstFrameRendered = () {
-        if (_active) _timeout?.cancel();
+        if (_active) { _rendered = true; _timeout?.cancel(); }
       };
       pc.onTrack = (event) {
         if (!_active || event.track.kind != 'video' || event.streams.isEmpty) return;
