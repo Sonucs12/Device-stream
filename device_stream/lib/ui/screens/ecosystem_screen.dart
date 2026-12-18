@@ -280,38 +280,32 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
       context,
       icon: Icons.settings_outlined,
       title: 'Ecosystem settings',
-      listenable: controller,
       children: (context) => [
         if (Platform.isAndroid || Platform.isWindows)
-          SettingSwitch(
-            title: 'Auto-sync screenshots',
-            value: controller.screenshotSyncSelected,
-            onChanged: controller.enabled && !controller.busy && !controller.screenshotBusy
-                ? controller.setScreenshotSync : null,
-          ),
-        SettingSwitch(
-          title: 'Auto-sync copied text',
-          value: controller.clipboardSyncSelected,
-          onChanged: controller.enabled && !controller.busy ? controller.setClipboardSync : null,
-        ),
-        SettingSwitch(
-          title: 'Copy received items to clipboard',
+          ListenSelect<({bool value, bool enabled})>(listenable: controller,
+            select: () => (value: controller.screenshotSyncSelected,
+              enabled: controller.enabled && !controller.busy && !controller.screenshotBusy),
+            builder: (_, state) => SettingSwitch(title: 'Auto-sync screenshots',
+              value: state.value, onChanged: state.enabled ? controller.setScreenshotSync : null)),
+        ListenSelect<({bool value, bool enabled})>(listenable: controller,
+          select: () => (value: controller.clipboardSyncSelected, enabled: controller.enabled && !controller.busy),
+          builder: (_, state) => SettingSwitch(title: 'Auto-sync copied text',
+            value: state.value, onChanged: state.enabled ? controller.setClipboardSync : null)),
+        SettingSwitch.listen(title: 'Copy received items to clipboard',
           description: 'Paste text, links and images directly in other apps.',
-          value: controller.copyReceived,
-          onChanged: controller.setCopyReceived,
-        ),
-        SettingSwitch(
-          title: 'Automatically reconnect',
-          value: controller.autoReconnect,
-          onChanged: controller.setAutoReconnect,
-        ),
+          listenable: controller, select: () => controller.copyReceived,
+          onChanged: controller.setCopyReceived),
+        SettingSwitch.listen(title: 'Automatically reconnect',
+          listenable: controller, select: () => controller.autoReconnect,
+          onChanged: controller.setAutoReconnect),
         const Divider(height: 16),
-        ListTile(
-          leading: const Icon(Icons.delete_outline),
-          title: const Text('Clear history'),
-          enabled: controller.items.isNotEmpty || controller.sharedText != null,
-          onTap: () => _clearHistory(context),
-        ),
+        ListenSelect<bool>(listenable: controller,
+          select: () => controller.items.isNotEmpty || controller.sharedText != null,
+          builder: (context, available) => ListTile(
+            leading: const Icon(Icons.delete_outline),
+            title: const Text('Clear history'), enabled: available,
+            onTap: available ? () => _clearHistory(context) : null,
+          )),
       ],
     );
   }

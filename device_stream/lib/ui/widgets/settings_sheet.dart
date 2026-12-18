@@ -9,7 +9,7 @@ Future<void> showSettingsSheet(
   BuildContext context, {
   required IconData icon,
   required String title,
-  required Listenable listenable,
+  Listenable? listenable,
   required List<Widget> Function(BuildContext context) children,
 }) => showAppBottomSheet<void>(
   context: context,
@@ -18,9 +18,20 @@ Future<void> showSettingsSheet(
     child: SingleChildScrollView(
       primary: true,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      child: ListenableBuilder(
-        listenable: listenable,
-        builder: (context, _) => Column(
+      child: _SettingsSheetContent(icon: icon, title: title, listenable: listenable, children: children),
+    ),
+  ),
+);
+
+class _SettingsSheetContent extends StatelessWidget {
+  const _SettingsSheetContent({required this.icon, required this.title, this.listenable, required this.children});
+  final IconData icon;
+  final String title;
+  final Listenable? listenable;
+  final List<Widget> Function(BuildContext) children;
+  @override
+  Widget build(BuildContext context) {
+    Widget content(BuildContext context) => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 8,
@@ -28,8 +39,9 @@ Future<void> showSettingsSheet(
             DialogHeading(icon: icon, title: title),
             ...children(context),
           ],
-        ),
-      ),
-    ),
-  ),
-);
+        );
+    final source = listenable;
+    return source == null ? content(context) :
+      ListenableBuilder(listenable: source, builder: (context, _) => content(context));
+  }
+}

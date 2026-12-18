@@ -19,8 +19,11 @@ class UpdateCard extends StatelessWidget {
 
   Future<void> _runUpdate(BuildContext context, Future<void> Function() action) async {
     await action();
-    if (context.mounted && updates.status == UpdateStatus.failed) {
+    if (!context.mounted) return;
+    if (updates.status == UpdateStatus.failed) {
       showMessage(context, updates.message ?? 'Could not update. Try again.', error: true);
+    } else if (updates.message != null && updates.status == UpdateStatus.available) {
+      showMessage(context, updates.message!);
     }
   }
 
@@ -65,6 +68,11 @@ class UpdateCard extends StatelessWidget {
             if (downloading) _DownloadProgress(updates),
             if (updates.status == UpdateStatus.permissionRequired)
               const Text('Allow installation from this source.'),
+            if (updates.status == UpdateStatus.readyToInstall &&
+                (updates.message?.contains('blocked') == true ||
+                 updates.message?.contains('could not install') == true ||
+                 updates.message?.contains('cancelled') == true))
+              Text(updates.message!, style: theme.textTheme.bodySmall),
             if (next != null)
               BusyButton(
                 style: const ButtonStyle(animationDuration: Duration.zero),

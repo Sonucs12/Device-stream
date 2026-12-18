@@ -48,6 +48,19 @@ void main() {
     await temp.delete(recursive: true);
   });
 
+  test('manual download works with automatic updates disabled and waits for install', () async {
+    expect(settings.value.autoDownloadUpdates, isFalse);
+    await controller.download();
+    expect(downloads, 1);
+    expect(installs, 0);
+    expect(controller.status, UpdateStatus.readyToInstall);
+    expect(controller.hasDownloadedUpdate, isTrue);
+    allowed = true;
+    await controller.install();
+    expect(downloads, 1);
+    expect(installs, 1);
+  });
+
   test('permission retry does not download again', () async {
     await controller.install();
     expect(controller.status, UpdateStatus.permissionRequired);
