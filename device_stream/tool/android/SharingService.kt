@@ -27,7 +27,7 @@ class SharingService : Service() {
             return START_NOT_STICKY
         }
         val notification = buildNotification(
-            intent?.getStringExtra("title") ?: "DeviceStream",
+            intent?.getStringExtra("title") ?: "MyStream",
             intent?.getStringExtra("text") ?: "",
             intent?.getBooleanExtra("stoppable", false) ?: false,
         )
