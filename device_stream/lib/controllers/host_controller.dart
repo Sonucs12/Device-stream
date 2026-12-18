@@ -73,6 +73,7 @@ class HostController extends ChangeNotifier {
   final _active = <String, bool>{};
   bool _offline = false;
   bool _startingResponder = false;
+  bool _checkingAddresses = false;
 
   bool get isSharing => _server != null;
   bool get hasLiveViewers => _server?.registry.hasLiveViewers ?? false;
@@ -240,9 +241,13 @@ class HostController extends ChangeNotifier {
       _sharedItems = connectionOnly ? const [] : List.unmodifiable(picked.files.isEmpty ? [picked.folder] : picked.files.map(p.basename));
       _shareDisplayItems = connectionOnly || forTransfer ? const [] : server.shareDisplayItems;
       await AndroidBridge.requestNotifications();
-      _addressTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-        if (_reportViewers()) _notify();
-        _refreshAddresses();
+      _addressTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+        server.registry.expireInactive();
+        if (_reportViewers()) {
+          devices.value = server.registry.sessions;
+          _notify();
+        }
+        unawaited(_refreshAddresses());
       });
       await _ensureResponder();
     } catch (e) {
@@ -345,28 +350,37 @@ class HostController extends ChangeNotifier {
 
   /// The QR code must follow when Wi-Fi or hotspot gives a new address.
   Future<void> _refreshAddresses() async {
-    final found = await localAddresses(allowVpn: settings.value.allowVpn);
-    if (_server == null) return;
-    if (found.isEmpty != _offline) {
-      _offline = found.isEmpty;
-      if (_offline) {
-        onEvent?.call(
-          'Network is off. Other devices cannot reach this one.',
-          error: true,
-        );
-      } else {
-        onEvent?.call('Network is back.');
+    final server = _server;
+    if (server == null || _checkingAddresses || _disposed) return;
+    _checkingAddresses = true;
+    try {
+      final found = await localAddresses(allowVpn: settings.value.allowVpn);
+      if (_server != server || _disposed) return;
+      if (found.isEmpty != _offline) {
+        _offline = found.isEmpty;
+        if (_offline) {
+          server.registry.markNetworkLost();
+          _responder?.stop();
+          _responder = null;
+          _addresses = const [];
+          onEvent?.call('Network is off. Other devices cannot reach this one.', error: true);
+          _notify();
+        } else {
+          onEvent?.call('Network is back.');
+        }
       }
-    }
-    if (found.isEmpty) return;
-    if (!listEquals(found, _addresses)) {
-      _responder?.stop();
-      _responder = null;
-    }
-    await _ensureResponder();
-    if (listEquals(found, _addresses)) return;
-    _addresses = found;
-    _notify();
+      if (found.isEmpty) return;
+      if (!listEquals(found, _addresses)) {
+        _responder?.stop();
+        _responder = null;
+      }
+      await _ensureResponder();
+      if (_server != server || _disposed || listEquals(found, _addresses)) return;
+      _addresses = found;
+      _notify();
+    } catch (_) {
+      // A transient interface lookup failure is not a disconnect.
+    } finally { _checkingAddresses = false; }
   }
 
   Future<void> _shutDown() async {
