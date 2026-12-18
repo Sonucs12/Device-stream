@@ -1,8 +1,10 @@
 <p align="center">
-  <img src="device_stream/assets/logo.png" alt="DeviceStream logo" width="96" height="96">
+  <img src="device_stream/assets/logo.png" alt="MyStream logo" width="96" height="96">
 </p>
 
-<h1 align="center">DeviceStream</h1>
+<h1 align="center">MyStream</h1>
+
+Formerly DeviceStream. Existing installations can update without changing their application identity or saved files.
 
 <p align="center"><b>Stream, transfer and sync between your own devices. Local-first, no account.</b></p>
 
@@ -14,15 +16,15 @@
 
 **Watch files from your phone on your laptop — without copying the whole video first.**
 
-DeviceStream is a personal file-streaming and file-sharing application for Android and Windows. It connects devices directly over a local network, so you can browse, watch or download files without uploading them to a cloud service. Ecosystem also lets paired devices exchange copied text, links and images.
+MyStream is a personal file-streaming and file-sharing application for Android and Windows. It connects devices directly over a local network, so you can browse, watch or download files without uploading them to a cloud service. Ecosystem also lets paired devices exchange copied text, links and images.
 
 [Download the latest release](https://github.com/Sonucs12/Device-stream/releases/latest) · [Report a problem](https://github.com/Sonucs12/Device-stream/issues) · [License](LICENSE)
 
-## Why I created DeviceStream
+## Why I created MyStream
 
 I often had HD videos on my phone that I wanted to watch on my laptop. The usual process was to connect a USB cable, find the file, copy it and wait for the transfer to finish before watching. Large videos also occupied storage on both devices. I wanted to remove those extra steps.
 
-With DeviceStream, I can connect my phone and laptop to the same Wi-Fi or hotspot, pair them with a QR code or nearby connection, and start watching the video directly from my phone. There is no need to copy or cut the entire file or use a USB cable. I can still download it if I want to keep a local copy.
+With MyStream, I can connect my phone and laptop to the same Wi-Fi or hotspot, pair them with a QR code or nearby connection, and start watching the video directly from my phone. There is no need to copy or cut the entire file or use a USB cable. I can still download it if I want to keep a local copy.
 
 I built this project for my own everyday use and am sharing it for others who have the same problem.
 
@@ -47,14 +49,14 @@ Local file traffic uses the local network, not the internet. Streaming still tra
 
 ## Download and install
 
-Open [Releases](https://github.com/Sonucs12/Device-stream/releases/latest).
+Open [Releases](https://github.com/Sonucs12/Device-stream/releases/latest). Choose the MyStream-named downloads. Legacy DeviceStream filenames remain available for older in-app updaters.
 
 | Platform | Download |
 | --- | --- |
-| Android 64-bit ARM | `DeviceStream.apk` |
-| Android 32-bit ARM | `DeviceStream-armv7.apk` |
-| Windows x64 (recommended, small updates) | `DeviceStream-Setup.exe` |
-| Windows x64 (portable) | `DeviceStream-Windows.zip` |
+| Android 64-bit ARM | `MyStream.apk` |
+| Android 32-bit ARM | `MyStream-armv7.apk` |
+| Windows x64 (recommended, small updates) | `MyStream-Setup.exe` |
+| Windows x64 (portable) | `MyStream-Windows.zip` |
 
 ### Android
 
@@ -62,22 +64,22 @@ Open [Releases](https://github.com/Sonucs12/Device-stream/releases/latest).
 
 ### Windows (recommended)
 
-1. **Download** `DeviceStream-Setup.exe` from the official [latest release](https://github.com/Sonucs12/Device-stream/releases/latest).
+1. **Download** `MyStream-Setup.exe` from the official [latest release](https://github.com/Sonucs12/Device-stream/releases/latest).
 2. **Run** the installer and follow its prompts. It installs the app and includes the required Visual C++ runtime setup. If Windows shows a security warning, verify the download and publisher information before proceeding; do not disable security protections.
-3. **Open** DeviceStream from Start or its shortcut. If prompted, allow Windows Firewall access on **private networks**.
+3. **Open** MyStream from Start or its shortcut. If prompted, allow Windows Firewall access on **private networks**.
 4. For future updates, open **Settings > App update > Check for updates**, choose **Update now**, and then **Install and restart** when ready. Velopack uses a compatible delta package when available and a full package otherwise. You do not need to download Setup.exe for every release.
 
 If you previously used the ZIP version, close it before installing Setup.exe. Launch the installed version afterwards rather than the old extracted executable. Keep any personal files you stored inside the old application folder.
 
 ### Windows (portable ZIP)
 
-**Extract all** files in `DeviceStream-Windows.zip` to a writable folder, then **open** `device_stream.exe`. Do not run the executable inside the ZIP or separate it from its DLLs and data folder. Portable builds use the legacy ZIP/patch updater rather than Velopack. Use Setup.exe if you want the recommended managed installation and update experience.
+**Extract all** files in `MyStream-Windows.zip` to a writable folder, then **open** `device_stream.exe`. Do not run the executable inside the ZIP or separate it from its DLLs and data folder. Portable builds use the legacy ZIP/patch updater rather than Velopack. Use Setup.exe if you want the recommended managed installation and update experience.
 
 The `.nupkg` packages, release feed and manifests are update assets, not installers for manual use.
 
 ## Quick start: watch a video from your phone on your laptop
 
-1. Install DeviceStream on both devices and connect them to the same Wi-Fi network, or connect the laptop to the phone's hotspot. A local-only connection does not need internet service.
+1. Install MyStream on both devices and connect them to the same Wi-Fi network, or connect the laptop to the phone's hotspot. A local-only connection does not need internet service.
 2. On the phone, open **Share**, tap the box, choose **Select folder** and pick the folder containing the video. Grant requested storage access if needed.
 3. On the laptop, open **Watch > Nearby devices**, choose the phone, compare the six-digit verification code and tap **Allow** on the phone.
 4. Open the video from the shared file list. Playback starts as the data arrives. Use the download button only if you want to keep a copy.
@@ -126,7 +128,7 @@ Ecosystem is a separate one-to-one connection for small pieces of content, not a
 | Paste received items | Text, links and supported images are copied to the receiving device's system clipboard by default. Disable Copy received items to clipboard in Ecosystem settings to keep history only. | 
 | Reconnection | Automatically reconnect is on by default to retry an approved connection if the network drops. Disconnect or Pause sync when finished. |
 
-**Platform limitations:** Android 10 and later restrict reading the clipboard when an app is not focused. Clipboard writes for received items are attempted without opening DeviceStream; system restrictions and image-paste support vary by device/app. Return to DeviceStream to let it check the clipboard, or use Send clipboard / Android's Share menu. Automatic screenshot detection depends on photo permissions, device behavior and the app remaining active. On Windows, screenshot sync observes images placed on the clipboard, rather than recording the screen. Auto-sync sends supported content to the approved peer; enable it only with a trusted device. Common OTP/password patterns are filtered on automatic text sync, but the filter cannot identify every secret. Avoid copying sensitive information while it is enabled.
+**Platform limitations:** Android 10 and later restrict reading the clipboard when an app is not focused. Clipboard writes for received items are attempted without opening MyStream; system restrictions and image-paste support vary by device/app. Return to MyStream to let it check the clipboard, or use Send clipboard / Android's Share menu. Automatic screenshot detection depends on photo permissions, device behavior and the app remaining active. On Windows, screenshot sync observes images placed on the clipboard, rather than recording the screen. Auto-sync sends supported content to the approved peer; enable it only with a trusted device. Common OTP/password patterns are filtered on automatic text sync, but the filter cannot identify every secret. Avoid copying sensitive information while it is enabled.
 
 Ecosystem uses an encrypted local connection and a separate nearby discovery service. It does not grant access to folders. Both devices must enable Ecosystem and be on a reachable local network. Internet/VPN file-sharing settings do not enable remote Ecosystem pairing.
 
@@ -174,7 +176,7 @@ The same guidance is available offline in **Settings > About & guide > User guid
 
 ## Optional installation statistics
 
-DeviceStream can send a small, opt-in installation report to help the creator understand how many Android and Windows installations use the app. It is off by default; when configured, enable it in **Settings > Privacy**. No login, hardware identifier, shared file or clipboard content is collected. The app works offline and does not require analytics. Cloudflare handles the report over HTTPS. Turning it off stops future reports, not past counts. See the [analytics setup and privacy details](analytics/README.md).
+MyStream can send a small, opt-in installation report to help the creator understand how many Android and Windows installations use the app. It is off by default; when configured, enable it in **Settings > Privacy**. No login, hardware identifier, shared file or clipboard content is collected. The app works offline and does not require analytics. Cloudflare handles the report over HTTPS. Turning it off stops future reports, not past counts. See the [analytics setup and privacy details](analytics/README.md).
 
 ## Build from source
 
@@ -206,7 +208,7 @@ This is a personal project, but useful contributions are welcome. Star the repos
 
 ## License
 
-DeviceStream's original code and assets are available under the [DeviceStream Personal and Noncommercial Source License](LICENSE). Personal use, learning, noncommercial modification and contributions are allowed with attribution. Selling the app, monetizing copies or presenting it as your own original software is not allowed without written permission.
+MyStream's original code and assets are available under the [MyStream Personal and Noncommercial Source License](LICENSE). Personal use, learning, noncommercial modification and contributions are allowed with attribution. Selling the app, monetizing copies or presenting it as your own original software is not allowed without written permission.
 
 Third-party components retain their own licenses; those terms and distribution obligations remain applicable. This is a source-available project, not an OSI-approved open-source license.
 
