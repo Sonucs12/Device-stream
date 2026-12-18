@@ -1,4 +1,4 @@
-# DeviceStream Windows installation and updates
+# MyStream Windows installation and updates
 
 The managed Windows installer uses the official Velopack native library and CLI,
 both pinned to 1.2.161. The package version 0.1.<build> corresponds to the
@@ -7,7 +7,7 @@ repository through Velopack's GitHub source.
 
 ## Migration
 
-- Install DeviceStream-Setup.exe once. Close the old portable ZIP copy first.
+- Install MyStream-Setup.exe once. Close the old portable ZIP copy first.
 - Do not extract the setup or .nupkg over the old folder. Do not delete your
   existing settings, identity files or downloaded files.
 - The old ZIP stays available for compatibility. Only the installed copy uses
@@ -33,6 +33,6 @@ Non-main builds upload artifacts without publishing public releases.
 The smoke app tests installation, a second version's delta generation,
 downloading, re-opening with an empty feed, applying the cached package,
 restarting, and retaining data outside the replaced current directory.
-Also test the actual DeviceStream Flutter setup and two successive production
+Also test the actual MyStream Flutter setup and two successive production
 releases on Windows, including sharing, viewing, transfers and existing user
 settings. The smoke harness is not a substitute for that test.
