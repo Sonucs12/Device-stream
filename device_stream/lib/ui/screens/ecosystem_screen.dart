@@ -19,6 +19,7 @@ import '../widgets/page_body.dart';
 import '../../controllers/screen_share_controller.dart';
 import '../widgets/action_buttons.dart';
 import '../widgets/screen_share_graphic.dart';
+import '../widgets/screen_quality_button.dart';
 import '../widgets/screenshot_grid.dart';
 import '../widgets/section_card.dart';
 import '../widgets/setting_switch.dart';
@@ -365,6 +366,8 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
         return SectionCard(
           icon: Icons.screen_share_outlined,
           title: 'Screen sharing',
+          compactTrailing: true,
+          trailing: ScreenQualityButton(controller: screen),
           children: [
             ScreenShareGraphic(
               source: DeviceKind.local, viewer: v.peerKind,
