@@ -32,10 +32,10 @@ class UpdateInfo {
 
 /// Each processor type has its own APK, so nothing unneeded is downloaded.
 String get _assetName {
-  if (!Platform.isAndroid) return 'DeviceStream-Windows.zip';
+  if (!Platform.isAndroid) return 'MyStream-Windows.zip';
   return Abi.current() == Abi.androidArm
-      ? 'DeviceStream-armv7.apk'
-      : 'DeviceStream.apk';
+      ? 'MyStream-armv7.apk'
+      : 'MyStream.apk';
 }
 
 /// A small HTTPS probe of the update provider. A local hotspot or Wi-Fi
@@ -64,7 +64,7 @@ Future<UpdateInfo?> findUpdate({bool allowWindowsPatch = true}) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
   try {
     final request = await client.getUrl(Uri.parse(_latest));
-    request.headers.set(HttpHeaders.userAgentHeader, 'DeviceStream');
+    request.headers.set(HttpHeaders.userAgentHeader, 'MyStream');
     final response = await request.close().timeout(const Duration(minutes: 2));
     final body = await response.transform(utf8.decoder).join()
         .timeout(const Duration(minutes: 4));
@@ -88,7 +88,8 @@ Future<UpdateInfo?> findUpdate({bool allowWindowsPatch = true}) async {
       return UpdateInfo(build, url, item['size'] as int? ?? 0,
           item['digest'] as String?, isWindowsPatch: patch);
     }
-    final full = asset(_assetName);
+    // Older releases retain the original filenames. New releases publish both.
+    final full = asset(_assetName) ?? asset(_assetName.replaceFirst('MyStream', 'DeviceStream'));
     if (Platform.isWindows && allowWindowsPatch && full != null) {
       final manifest = asset('DeviceStream-Windows-manifest.json');
       final patch = asset('DeviceStream-Windows-from-$appBuild.zip', patch: true);
@@ -221,7 +222,7 @@ Future<File> _downloadDirectly(
   IOSink? sink;
   try {
     final request = await client.getUrl(update.url);
-    request.headers.set(HttpHeaders.userAgentHeader, 'DeviceStream');
+    request.headers.set(HttpHeaders.userAgentHeader, 'MyStream');
     final response = await request.close();
     if (response.statusCode != HttpStatus.ok) {
       throw HttpException('Download failed (${response.statusCode}).');
