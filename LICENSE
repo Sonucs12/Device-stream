@@ -1,11 +1,11 @@
-DeviceStream Personal and Noncommercial Source License, Version 1.0
+MyStream Personal and Noncommercial Source License, Version 1.0
 
 Copyright (c) 2026 Sonu Kumar (Sonucs12).
 All rights reserved except as expressly granted below.
 
 1. Permission
 You may inspect, download, install, run, copy, study and modify the original
-DeviceStream software and documentation for personal, educational and other
+MyStream software and documentation for personal, educational and other
 noncommercial purposes. You may make noncommercial forks, submit issues and
 pull requests, and redistribute original or modified copies free of charge
 for these purposes, subject to this license.
@@ -17,7 +17,7 @@ provide a link to the original project:
 https://github.com/Sonucs12/Device-stream
 Distribute modifications of the covered software under these same terms.
 Do not claim that you created the original software, imply endorsement,
-or present an unofficial fork as the official DeviceStream application.
+or present an unofficial fork as the official MyStream application.
 
 3. Commercial restrictions
 Without separate prior written permission from the copyright holder, you
@@ -35,7 +35,7 @@ that you have the right to do so. You retain copyright in your contribution.
 No copyright assignment is required.
 
 5. Third-party materials
-This license applies only to original DeviceStream code, assets and
+This license applies only to original MyStream code, assets and
 documentation that the copyright holder is entitled to license. Third-party
 libraries, native binaries, dependencies and other separately licensed
 materials remain under their own licenses. Nothing here restricts rights
