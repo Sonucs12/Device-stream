@@ -66,7 +66,7 @@ void main() {
     updates.notifyListeners();
     await tester.pump();
     expect(find.text('App update available'), findsOneWidget);
-    expect(find.text('Build 200'), findsOneWidget);
+    expect(find.text('Build 200 available · ${appBuild > 0 ? "Build $appBuild installed" : "Local build"}'), findsOneWidget);
     expect(tester.widget<CircleAvatar>(find.byType(CircleAvatar)).backgroundColor, const Color(0xFFE8B54B));
     updates.status = UpdateStatus.downloading;
     updates.progress = .2;

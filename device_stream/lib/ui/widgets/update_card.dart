@@ -61,7 +61,9 @@ class UpdateCard extends StatelessWidget {
                   next != null ? Icons.system_update_rounded : Icons.system_update_outlined, size: 23)),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 3, children: [
                 Text(status, style: settingsRowTitleStyle(context)),
-                Text(next != null ? 'Build ${next.build}' : appBuild > 0 ? 'Build $appBuild' : 'Local build',
+                Text(next != null
+                      ? 'Build ${next.build} available · ${appBuild > 0 ? "Build $appBuild installed" : "Local build"}'
+                      : appBuild > 0 ? 'Build $appBuild' : 'Local build',
                   style: theme.textTheme.bodySmall),
               ])),
             ]),
