@@ -138,7 +138,8 @@ Uint8List? _capturePrimary(int maxSide, int quality) {
     if (bitmap == nullptr || bits.value == nullptr) return null;
     previous = select(memory, bitmap);
     if (previous == nullptr || previous.address == -1 || previous.address == 0xFFFFFFFFFFFFFFFF) return null;
-    stretchMode(memory, 3); // COLORONCOLOR; bounded work on older PCs.
+    // HALFTONE improves text when reducing the desktop size.
+    stretchMode(memory, 4);
     if (stretch(memory, 0, 0, width, height, dc, 0, 0, sourceW, sourceH, 0x00CC0020) == 0) return null;
     final flush = gdi.lookupFunction<Int32 Function(), int Function()>('GdiFlush');
     flush();
@@ -157,7 +158,7 @@ Uint8List? _capturePrimary(int maxSide, int quality) {
 
 /// GDI supplies BGRX (the fourth byte is undefined). Strip it before JPEG.
 Uint8List? encodeWindowsScreenFrame(Uint8List bgra, int width, int height, {int quality = 55}) {
-  if (width <= 0 || height <= 0 || width > 1280 || height > 1280 ||
+  if (width <= 0 || height <= 0 || width > CaptureProfile.maxCaptureSide || height > CaptureProfile.maxCaptureSide ||
       bgra.length != width * height * 4) return null;
   final rgb = Uint8List(width * height * 3);
   for (int src = 0, dst = 0; src < bgra.length; src += 4) {
@@ -167,6 +168,10 @@ Uint8List? encodeWindowsScreenFrame(Uint8List bgra, int width, int height, {int 
   }
   final frame = image.Image.fromBytes(width: width, height: height, bytes: rgb.buffer,
     numChannels: 3, order: image.ChannelOrder.rgb);
-  final jpg = image.encodeJpg(frame, quality: quality, chroma: image.JpegChroma.yuv420);
-  return jpg.length <= 2 * 1024 * 1024 ? jpg : null;
+  final chroma = quality >= 80 ? image.JpegChroma.yuv444 : image.JpegChroma.yuv420;
+  final jpg = image.encodeJpg(frame, quality: quality, chroma: chroma);
+  if (jpg.length <= 2 * 1024 * 1024) return jpg;
+  // Keep the existing transport limit even for unusually detailed frames.
+  final smaller = image.encodeJpg(frame, quality: (quality - 15).clamp(40, 90), chroma: image.JpegChroma.yuv420);
+  return smaller.length <= 2 * 1024 * 1024 ? smaller : null;
 }
