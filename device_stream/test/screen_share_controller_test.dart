@@ -107,6 +107,46 @@ void main() {
     expect(starts, 1);
   });
 
+  test('a stop that never returns is released after the timeout', () async {
+    final sent = <String>[];
+    final c = ScreenShareController(canShare: true, connected: () => true,
+      peerName: () => 'PC', sendText: sent.add, sendBinary: (_) {},
+      startCapture: () async => true,
+      stopCapture: () => Completer<void>().future,
+      stopTimeout: const Duration(milliseconds: 30));
+    addTearDown(c.dispose);
+    c.offer();
+    c.handleText('{"kind":"screen-accept"}');
+    await Future<void>.delayed(Duration.zero);
+    c.handleText('{"kind":"screen-stop"}');
+    c.offer();
+    expect(c.state.value, ScreenShareState.idle);
+    expect(c.notice.value, 'Previous screen capture is stopping.');
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    c.offer();
+    expect(c.state.value, ScreenShareState.waiting);
+  });
+
+  test('a request is refused while the old capture stops, then prompts after release', () async {
+    final release = Completer<void>();
+    final sent = <String>[];
+    final c = ScreenShareController(canShare: true, connected: () => true,
+      peerName: () => 'PC', sendText: sent.add, sendBinary: (_) {},
+      startCapture: () async => true, stopCapture: () => release.future);
+    addTearDown(c.dispose);
+    c.offer();
+    c.handleText('{"kind":"screen-accept"}');
+    await Future<void>.delayed(Duration.zero);
+    c.handleText('{"kind":"screen-stop"}');
+    c.handleText('{"kind":"screen-request"}');
+    expect(c.prompt.value, isNull);
+    expect(sent.last, '{"kind":"screen-decline"}');
+    release.complete();
+    await Future<void>.delayed(Duration.zero);
+    c.handleText('{"kind":"screen-request"}');
+    expect(c.prompt.value?.kind, ScreenPromptKind.request);
+  });
+
   test('cancelled capture cannot leak frames or overlap a later capture', () async {
     final consent = Completer<bool>();
     final sent = <String>[];

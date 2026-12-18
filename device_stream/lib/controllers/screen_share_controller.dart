@@ -43,6 +43,7 @@ class ScreenShareController {
     required void Function(Uint8List) sendBinary,
     required Future<bool> Function() startCapture,
     required Future<void> Function() stopCapture,
+    this.stopTimeout = const Duration(seconds: 5),
   })  : _connected = connected,
         _peerName = peerName,
         _sendText = sendText,
@@ -52,6 +53,9 @@ class ScreenShareController {
 
   /// Android and Windows can capture; any paired device can view.
   final bool canShare;
+
+  /// A native stop that never returns must not block sharing forever.
+  final Duration stopTimeout;
   final bool Function() _connected;
   final String Function() _peerName;
   final void Function(String) _sendText;
@@ -85,7 +89,10 @@ class ScreenShareController {
     final existing = _captureStopping;
     if (existing != null) return existing;
     late final Future<void> work;
-    work = Future<void>.sync(_stopCapture).catchError((Object _) {}).whenComplete(() {
+    work = Future<void>.sync(_stopCapture)
+        .timeout(stopTimeout, onTimeout: () {})
+        .catchError((Object _) {})
+        .whenComplete(() {
       if (identical(_captureStopping, work)) _captureStopping = null;
     });
     _captureStopping = work;
@@ -135,7 +142,7 @@ class ScreenShareController {
     // Viewing does not open a capture resource. The old capture's frames
     // are already rejected by state, so native teardown can finish in parallel.
     // Still wait for an outstanding local OS permission prompt to settle.
-    if (_captureStarting) { notice.value = 'Previous screen capture is stopping.'; return; }
+    if (_captureStarting) { notice.value = 'Screen capture is still starting.'; return; }
     _session++;
     _offered = false;
     _expectView = true;
@@ -152,8 +159,10 @@ class ScreenShareController {
     if (current == null) return;
     prompt.value = null;
     if (!_connected() || state.value != ScreenShareState.idle) return;
-    if (!allow || _captureStarting ||
-        (current.kind == ScreenPromptKind.request && _captureStopping != null)) {
+    final busy = _captureStarting ||
+        (current.kind == ScreenPromptKind.request && _captureStopping != null);
+    if (!allow || busy) {
+      if (allow && busy) notice.value = 'Previous screen capture is still stopping. Try again.';
       _send('screen-decline');
       return;
     }
