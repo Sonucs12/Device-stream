@@ -18,7 +18,8 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: WindowsInstallGuideScreen()));
     expect(find.text('Install on Windows'), findsOneWidget);
     expect(find.text('Recommended installation'), findsOneWidget);
-    expect(find.textContaining('DeviceStream-Setup.exe', findRichText: true), findsWidgets);
+    expect(find.textContaining('MyStream-Setup.exe', findRichText: true), findsWidgets);
+    expect(find.textContaining('DeviceStream-Setup.exe', findRichText: true), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
