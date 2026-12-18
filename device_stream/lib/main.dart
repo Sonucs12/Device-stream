@@ -10,5 +10,5 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   LucideIcons.forceCompileTimeTreeShaking();
   MediaKit.ensureInitialized();
-  runApp(const DeviceStreamApp());
+  runApp(const MyStreamApp());
 }
