@@ -93,6 +93,7 @@ class EcosystemController extends ChangeNotifier {
       } else if (Platform.isAndroid) {
         unawaited(_native.invokeMethod<void>('tuneScreenCapture', {
           'quality': profile.quality,
+          'maxSide': profile.maxSide,
           'interval': profile.interval.inMilliseconds,
         }).catchError((Object _) {}));
       }
