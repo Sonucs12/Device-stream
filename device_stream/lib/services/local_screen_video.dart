@@ -328,17 +328,22 @@ class LocalScreenVideo implements ScreenVideoSession {
     if (source && token == id) _end();
   }
 
+  static Future<void> _cleanup(Future<void> Function() action) async {
+    try { await action().timeout(const Duration(seconds: 3)); } catch (_) {}
+  }
+
   static Future<void> _disposeStream(MediaStream stream) async {
     for (final track in stream.getTracks()) {
       track.onEnded = null;
-      try { await track.stop(); } catch (_) {}
+      try { track.enabled = false; } catch (_) {}
+      await _cleanup(track.stop);
     }
-    try { await stream.dispose(); } catch (_) {}
+    await _cleanup(stream.dispose);
   }
 
   Future<void> _stopForeground() async {
     if (source && Platform.isAndroid) {
-      try { await native.invokeMethod<void>('stopRtcScreenService', id); } catch (_) {}
+      await _cleanup(() => native.invokeMethod<void>('stopRtcScreenService', id));
     }
   }
 
@@ -357,16 +362,23 @@ class LocalScreenVideo implements ScreenVideoSession {
     }
     final stream = _local;
     _local = null;
-    if (stream != null) await _disposeStream(stream);
     final pc = _peer;
     _peer = null;
-    if (pc != null) {
-      try { await pc.close(); } catch (_) {}
-      try { await pc.dispose(); } catch (_) {}
+    // Disable the source and terminate network transmission before waiting
+    // for capture resources to release. No late frame may outlive the share.
+    if (stream != null) {
+      for (final track in stream.getTracks()) {
+        track.onEnded = null;
+        try { track.enabled = false; } catch (_) {}
+      }
     }
-    if (renderer != null) {
-      try { await renderer.dispose(); } catch (_) {}
+    try {
+      if (pc != null) await _cleanup(pc.close);
+      if (stream != null) await _disposeStream(stream);
+      if (pc != null) await _cleanup(pc.dispose);
+      if (renderer != null) await _cleanup(renderer.dispose);
+    } finally {
+      await _stopForeground();
     }
-    await _stopForeground();
   }
 }
