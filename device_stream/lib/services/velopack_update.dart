@@ -6,9 +6,7 @@ import 'dart:isolate';
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 
-import 'update_service.dart' show releaseRepo;
-
-const _repository = 'https://github.com/$releaseRepo';
+const _repository = 'https://github.com/Sonucs12/Device-stream';
 const _packageId = 'Sonucs12.DeviceStream';
 
 bool get isVelopackInstallation {
