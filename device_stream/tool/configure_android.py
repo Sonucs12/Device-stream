@@ -40,8 +40,12 @@ if 'MANAGE_EXTERNAL_STORAGE' not in text:
     )
     text = text.replace('<application', permissions + '    <application android:requestLegacyExternalStorage="true"', 1)
     text = text.replace('</application>', SERVICE + '    </application>', 1)
-    text = re.sub(r'android:label="[^"]*"', 'android:label="MyStream"', text, count=1)
     manifest.write_text(text, encoding='utf-8')
+
+# Also rename an already generated local Android project, not just fresh CI.
+text = manifest.read_text(encoding='utf-8')
+text = re.sub(r'android:label="[^"]*"', 'android:label="MyStream"', text, count=1)
+manifest.write_text(text, encoding='utf-8')
 
 # Explicit text, link and picture shares from the Android system share sheet.
 text = manifest.read_text(encoding='utf-8')
