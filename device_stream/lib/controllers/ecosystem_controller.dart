@@ -62,7 +62,9 @@ bool isSensitiveClipboard(String text) =>
 /// One explicitly approved peer, with a separate local-only discovery port.
 /// Pairing grants ecosystem messages only; never grants access to folders.
 class EcosystemController extends ChangeNotifier {
-  EcosystemController(this._name, {SettingsController? settings}) : _settings = settings {
+  EcosystemController(this._name, {SettingsController? settings,
+    Future<List<String>> Function()? linkAddresses})
+      : _settings = settings, _linkAddresses = linkAddresses ?? discoveryAddresses {
     _settings?.addListener(_changed);
     if (Platform.isAndroid) {
       _native.setMethodCallHandler(_nativeEvent);
@@ -103,6 +105,7 @@ class EcosystemController extends ChangeNotifier {
   static const _maxImage = 8 * 1024 * 1024;
   final String Function() _name;
   final SettingsController? _settings;
+  final Future<List<String>> Function() _linkAddresses;
   bool _clipboardPreference = true;
   bool _screenshotPreference = true;
   bool _reconnectPreference = true;
@@ -141,7 +144,7 @@ class EcosystemController extends ChangeNotifier {
     if (_checkingLink || _disposed || _socket != socket) return;
     _checkingLink = true;
     try {
-      final addresses = await discoveryAddresses();
+      final addresses = await _linkAddresses();
       if (!_disposed && _socket == socket && addresses.isEmpty) _lost(socket);
     } catch (_) {
       // Interface enumeration may fail transiently; the socket heartbeat
@@ -458,6 +461,12 @@ class EcosystemController extends ChangeNotifier {
     }
   }
 
+  @visibleForTesting
+  void attachTestSocket(WebSocket socket) {
+    assert(enabled && !_disposed);
+    _attach(socket);
+  }
+
   void _attach(WebSocket socket) {
     final old = _socket;
     _stopLinkWatch();
@@ -730,6 +739,8 @@ class EcosystemController extends ChangeNotifier {
     screen.reset();
     final socket = _socket;
     final http = _client;
+    // Send the explicit disconnect before cancelling the socket listener.
+    try { socket?.add(jsonEncode({'kind': 'disconnect'})); } catch (_) {}
     _socket = null;
     _client = null;
     _stopLinkWatch();
@@ -738,7 +749,6 @@ class EcosystemController extends ChangeNotifier {
     _changed(); // Update the button immediately, even if the network is gone.
     if (socket != null) {
       try {
-        socket.add(jsonEncode({'kind': 'disconnect'}));
         await socket.close(1000, 'Disconnected').timeout(const Duration(seconds: 3));
       } catch (_) {}
     }
