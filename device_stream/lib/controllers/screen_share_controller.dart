@@ -375,9 +375,12 @@ class ScreenShareController {
     if (_disposed || !active) return;
     final wasSharing = state.value == ScreenShareState.sharing ||
         state.value == ScreenShareState.starting;
+    final wasJpeg = _video == null;
     _send('screen-stop');
     _finish(null);
-    if (wasSharing) await _releaseCapture();
+    if (wasSharing && wasJpeg) await _releaseCapture();
+    final closing = _videoStopping;
+    if (closing != null) await closing;
   }
 
   /// Control messages from the other device. Returns true if it was one of ours.
@@ -409,7 +412,14 @@ class ScreenShareController {
           frame.value = null;
           final token = data['video'];
           if (token != null) {
-            if (_videoFactory == null || token is! String || !RegExp(r'^[0-9a-f]{32}
+            if (_videoFactory == null || token is! String || !RegExp(r'^[0-9a-f]{32}$').hasMatch(token)) {
+              _send('screen-stop');
+              _finish('Unsupported live video.');
+              return true;
+            }
+            _openVideo(token, source: false);
+          }
+          _set(ScreenShareState.viewing);
         }
       case 'screen-rtc':
         if (_connected() && (state.value == ScreenShareState.viewing || state.value == ScreenShareState.sharing) &&
@@ -422,14 +432,15 @@ class ScreenShareController {
       case 'screen-decline':
         if (state.value == ScreenShareState.waiting) _finish('The other device declined.');
       case 'screen-ack':
-        if (state.value == ScreenShareState.sharing) _onAck();
+        if (state.value == ScreenShareState.sharing && _video == null) _onAck();
       case 'screen-stop':
         final wasSharing = state.value == ScreenShareState.sharing ||
             state.value == ScreenShareState.starting;
         final wasViewing = state.value == ScreenShareState.viewing;
+        final wasJpeg = _video == null;
         if (prompt.value != null) prompt.value = null;
         if (active) _finish(wasViewing ? 'Screen sharing ended.' : null);
-        if (wasSharing) unawaited(_releaseCapture());
+        if (wasSharing && wasJpeg) unawaited(_releaseCapture());
     }
     return true;
   }
@@ -466,8 +477,7 @@ class ScreenShareController {
     final jpeg = data is Uint8List
         ? Uint8List.sublistView(data, offset)
         : Uint8List.fromList(data.sublist(offset));
-    // Confirm on arrival so the sender keeps a few frames in flight; the
-    // latest-frame pacing prevents bursts from creating a playback backlog.
+    // Confirm on arrival so the sender keeps a few frames in flight.
     ack();
     _playout.add(jpeg, sourceMs);
   }
@@ -494,121 +504,23 @@ class ScreenShareController {
     if (_disposed || (!active && prompt.value == null)) return;
     final wasSharing = state.value == ScreenShareState.sharing ||
         state.value == ScreenShareState.starting;
+    final wasJpeg = _video == null;
     _finish(state.value == ScreenShareState.viewing ? 'Screen sharing ended.' : null);
-    if (wasSharing) unawaited(_releaseCapture());
+    if (wasSharing && wasJpeg) unawaited(_releaseCapture());
   }
 
   void dispose() {
     if (_disposed) return;
     final wasSharing = state.value == ScreenShareState.sharing || state.value == ScreenShareState.starting;
+    final wasJpeg = _video == null;
     _closeVideo();
     _disposed = true;
     _answerTimer?.cancel();
-    if (wasSharing) unawaited(_releaseCapture());
+    if (wasSharing && wasJpeg) unawaited(_releaseCapture());
     _playout.dispose();
     state.dispose();
     frame.dispose();
     videoRenderer.dispose();
-    prompt.dispose();
-    notice.dispose();
-  }
-}
-).hasMatch(token)) {
-              _send('screen-stop');
-              _finish('Unsupported live video.');
-              return true;
-            }
-            _openVideo(token, source: false);
-          }
-          _set(ScreenShareState.viewing);
-        }
-      case 'screen-decline':
-        if (state.value == ScreenShareState.waiting) _finish('The other device declined.');
-      case 'screen-ack':
-        if (state.value == ScreenShareState.sharing) _onAck();
-      case 'screen-stop':
-        final wasSharing = state.value == ScreenShareState.sharing ||
-            state.value == ScreenShareState.starting;
-        final wasViewing = state.value == ScreenShareState.viewing;
-        if (prompt.value != null) prompt.value = null;
-        if (active) _finish(wasViewing ? 'Screen sharing ended.' : null);
-        if (wasSharing) unawaited(_releaseCapture());
-    }
-    return true;
-  }
-
-  void _incoming(ScreenPromptKind kind) {
-    // One request at a time; anything else is refused without showing UI.
-    if (_captureStarting || (kind == ScreenPromptKind.request && _captureStopping != null) ||
-        state.value != ScreenShareState.idle || prompt.value != null) {
-      _send('screen-decline');
-      return;
-    }
-    prompt.value = (kind: kind, peer: _peerName());
-    final session = _session;
-    _answerTimer?.cancel();
-    _answerTimer = Timer(_answerWindow, () {
-      if (session != _session || prompt.value == null) return;
-      prompt.value = null;
-      _send('screen-decline');
-    });
-  }
-
-  /// A JPEG frame from the paired source; ignored unless we agreed to view.
-  void handleBinary(List<int> data) {
-    if (_disposed || !_connected() || state.value != ScreenShareState.viewing) return;
-    if (data.length < 4 || data.length > maxFrame + _headerLength) return;
-    var offset = 0;
-    int? sourceMs;
-    if (data.length > _headerLength + 3 && data[0] == 0x44 && data[1] == 0x53) {
-      sourceMs = data[2] | data[3] << 8 | data[4] << 16 | data[5] << 24;
-      offset = _headerLength;
-    }
-    if (data.length - offset > maxFrame) return;
-    if (data[offset] != 0xFF || data[offset + 1] != 0xD8 || data[offset + 2] != 0xFF) return;
-    final jpeg = data is Uint8List
-        ? Uint8List.sublistView(data, offset)
-        : Uint8List.fromList(data.sublist(offset));
-    // Confirm on arrival so the sender keeps a few frames in flight; the
-    // latest-frame pacing prevents bursts from creating a playback backlog.
-    ack();
-    _playout.add(jpeg, sourceMs);
-  }
-
-  void _finish(String? message) {
-    _session++;
-    _answerTimer?.cancel();
-    _answerTimer = null;
-    _offered = false;
-    _expectView = false;
-    _outstanding = 0;
-    _sentAt.clear();
-    _playout.clear();
-    if (_disposed) return;
-    notice.value = message;
-    frame.value = null;
-    prompt.value = null;
-    _set(ScreenShareState.idle);
-  }
-
-  /// The connection ended or sync was paused: stop everything quietly.
-  void reset() {
-    if (_disposed || (!active && prompt.value == null)) return;
-    final wasSharing = state.value == ScreenShareState.sharing ||
-        state.value == ScreenShareState.starting;
-    _finish(state.value == ScreenShareState.viewing ? 'Screen sharing ended.' : null);
-    if (wasSharing) unawaited(_releaseCapture());
-  }
-
-  void dispose() {
-    if (_disposed) return;
-    final wasSharing = state.value == ScreenShareState.sharing || state.value == ScreenShareState.starting;
-    _disposed = true;
-    _answerTimer?.cancel();
-    if (wasSharing) unawaited(_releaseCapture());
-    _playout.dispose();
-    state.dispose();
-    frame.dispose();
     prompt.dispose();
     notice.dispose();
   }
