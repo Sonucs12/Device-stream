@@ -84,11 +84,12 @@ class ScreenShareController {
   Future<void> _releaseCapture() {
     final existing = _captureStopping;
     if (existing != null) return existing;
-    final work = Future<void>.sync(_stopCapture).catchError((Object _) {});
-    _captureStopping = work;
-    return work.whenComplete(() {
+    late final Future<void> work;
+    work = Future<void>.sync(_stopCapture).catchError((Object _) {}).whenComplete(() {
       if (identical(_captureStopping, work)) _captureStopping = null;
     });
+    _captureStopping = work;
+    return work;
   }
 
   bool get active => state.value != ScreenShareState.idle;
@@ -131,7 +132,10 @@ class ScreenShareController {
   /// Ask the other device to show its screen here. It must allow it.
   void requestView() {
     if (_disposed || !_connected() || active || prompt.value != null) return;
-    if (_captureBusy) { notice.value = 'Previous screen capture is stopping.'; return; }
+    // Viewing does not open a capture resource. The old capture's frames
+    // are already rejected by state, so native teardown can finish in parallel.
+    // Still wait for an outstanding local OS permission prompt to settle.
+    if (_captureStarting) { notice.value = 'Previous screen capture is stopping.'; return; }
     _session++;
     _offered = false;
     _expectView = true;
@@ -148,7 +152,8 @@ class ScreenShareController {
     if (current == null) return;
     prompt.value = null;
     if (!_connected() || state.value != ScreenShareState.idle) return;
-    if (!allow || _captureBusy) {
+    if (!allow || _captureStarting ||
+        (current.kind == ScreenPromptKind.request && _captureStopping != null)) {
       _send('screen-decline');
       return;
     }
@@ -270,7 +275,8 @@ class ScreenShareController {
 
   void _incoming(ScreenPromptKind kind) {
     // One request at a time; anything else is refused without showing UI.
-    if (_captureBusy || state.value != ScreenShareState.idle || prompt.value != null) {
+    if (_captureStarting || (kind == ScreenPromptKind.request && _captureStopping != null) ||
+        state.value != ScreenShareState.idle || prompt.value != null) {
       _send('screen-decline');
       return;
     }

@@ -64,6 +64,49 @@ void main() {
     a.controller.dispose(); b.controller.dispose();
   });
 
+  test('viewing can start while old capture stops, but a new capture must wait', () async {
+    final release = Completer<void>();
+    final sent = <String>[];
+    var starts = 0;
+    final c = ScreenShareController(canShare: true, connected: () => true,
+      peerName: () => 'PC', sendText: sent.add, sendBinary: (_) => fail('late frame'),
+      startCapture: () async { starts++; return true; },
+      stopCapture: () => release.future);
+    addTearDown(c.dispose);
+    c.offer();
+    c.handleText('{"kind":"screen-accept"}');
+    await Future<void>.delayed(Duration.zero);
+    expect(c.state.value, ScreenShareState.sharing);
+    c.handleText('{"kind":"screen-stop"}');
+    expect(c.state.value, ScreenShareState.idle);
+    c.offer();
+    expect(c.state.value, ScreenShareState.idle);
+    c.handleText('{"kind":"screen-request"}');
+    expect(c.prompt.value, isNull);
+    expect(sent.last, '{"kind":"screen-decline"}');
+    c.requestView();
+    expect(c.viewingRemote, isTrue);
+    expect(sent.last, '{"kind":"screen-request"}');
+    c.handleText('{"kind":"screen-start"}');
+    expect(c.state.value, ScreenShareState.viewing);
+    c.onCapturedFrame(_Rig.jpeg());
+    c.onCaptureStopped();
+    expect(c.state.value, ScreenShareState.viewing);
+    await c.stop();
+    // An offer to show the other screen is also safe during local teardown.
+    c.handleText('{"kind":"screen-offer"}');
+    expect(c.prompt.value?.kind, ScreenPromptKind.offer);
+    await c.answer(true);
+    c.handleText('{"kind":"screen-start"}');
+    expect(c.state.value, ScreenShareState.viewing);
+    await c.stop();
+    release.complete();
+    await Future<void>.delayed(Duration.zero);
+    c.offer();
+    expect(c.state.value, ScreenShareState.waiting);
+    expect(starts, 1);
+  });
+
   test('cancelled capture cannot leak frames or overlap a later capture', () async {
     final consent = Completer<bool>();
     final sent = <String>[];
