@@ -235,7 +235,7 @@ class SettingsScreen extends StatelessWidget {
               children: const [
                 _PageRow(
                   icon: Icons.info_outline,
-                  title: 'About DeviceStream',
+                  title: 'About MyStream',
                   subtitle: 'Purpose, developer and license',
                   page: AboutScreen(),
                 ),
