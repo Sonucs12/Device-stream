@@ -1,5 +1,5 @@
 name: device_stream
-description: Stream and transfer files between your devices on the same Wi-Fi.
+description: MyStream - local file sharing, streaming and device sync.
 publish_to: none
 version: 0.1.0+1
 

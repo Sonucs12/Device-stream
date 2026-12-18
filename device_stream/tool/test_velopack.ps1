@@ -11,7 +11,7 @@ dart compile exe tool/velopack_smoke.dart -o "$app/smoke.exe"
 if ($LASTEXITCODE -ne 0) { throw 'Could not compile smoke harness' }
 Copy-Item 'build/windows/x64/runner/Release/devicestream_velopack.dll' $app
 function Pack-Smoke($version) {
-  & $vpk pack --packId Sonucs12.DeviceStream --packTitle DeviceStream --packVersion "0.1.$version" --packDir $app --mainExe smoke.exe --runtime win-x64 --channel win --noPortable --outputDir $feed
+  & $vpk pack --packId Sonucs12.DeviceStream --packTitle MyStream --packVersion "0.1.$version" --packDir $app --mainExe smoke.exe --runtime win-x64 --channel win --noPortable --outputDir $feed
   if ($LASTEXITCODE -ne 0) { throw "Smoke packaging failed: $version" }
 }
 try {

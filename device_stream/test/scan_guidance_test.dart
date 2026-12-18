@@ -20,9 +20,9 @@ void main() {
   test('unrelated codes and other scanners keep the generic error', () {
     for (final purpose in ScanPurpose.values) {
       expect(rejectedQrMessage('https://example.com', purpose),
-        'This is not the right DeviceStream code.');
+        'This is not the right MyStream code.');
     }
     expect(rejectedQrMessage(receiver, ScanPurpose.general),
-      'This is not the right DeviceStream code.');
+      'This is not the right MyStream code.');
   });
 }

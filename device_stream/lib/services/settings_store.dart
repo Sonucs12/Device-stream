@@ -2,13 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+import 'app_support_directory.dart';
 
 import '../models/app_settings.dart';
 
 class SettingsStore {
   Future<File> _file() async {
-    final directory = await getApplicationSupportDirectory();
+    final directory = await appSupportDirectory();
     return File(p.join(directory.path, 'settings.json'));
   }
 

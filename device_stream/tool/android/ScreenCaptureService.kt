@@ -113,7 +113,7 @@ class ScreenCaptureService : Service() {
             scheduleSend()
         }, handler)
         display = mediaProjection.createVirtualDisplay(
-            "DeviceStream", width, height, metrics.densityDpi,
+            "MyStream", width, height, metrics.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, imageReader.surface, null, handler)
         running = true
     }

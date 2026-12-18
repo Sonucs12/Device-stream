@@ -71,7 +71,7 @@ Future<void> ensureWindowsDesktopShortcut() async {
 \$ErrorActionPreference = 'Stop'
 \$desktop = [Environment]::GetFolderPath('DesktopDirectory')
 if (\$desktop -and (Test-Path -LiteralPath \$desktop)) {
-  \$link = Join-Path \$desktop 'DeviceStream.lnk'
+  \$link = Join-Path \$desktop 'MyStream.lnk'
   \$shell = New-Object -ComObject WScript.Shell
   \$shortcut = \$shell.CreateShortcut(\$link)
   \$shortcut.TargetPath = ${_quote(Platform.resolvedExecutable)}
@@ -384,8 +384,8 @@ try {
     }
     Add-Type -AssemblyName System.Windows.Forms
     [void][System.Windows.Forms.MessageBox]::Show(
-      "DeviceStream could not install the update. Details: $log",
-      'DeviceStream update failed')
+      "MyStream could not install the update. Details: $log",
+      'MyStream update failed')
   }
   exit 1
 }
@@ -395,7 +395,7 @@ try {
   $desktop = [Environment]::GetFolderPath('DesktopDirectory')
   if ($desktop -and (Test-Path -LiteralPath $desktop)) {
     $shell = New-Object -ComObject WScript.Shell
-    $shortcut = $shell.CreateShortcut((Join-Path $desktop 'DeviceStream.lnk'))
+    $shortcut = $shell.CreateShortcut((Join-Path $desktop 'MyStream.lnk'))
     $shortcut.TargetPath = $plan.executable
     $shortcut.WorkingDirectory = $plan.target
     $shortcut.IconLocation = "$($plan.executable),0"

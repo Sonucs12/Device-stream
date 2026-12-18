@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+import 'app_support_directory.dart';
 
 import '../core/tls_identity.dart';
 
@@ -25,7 +25,7 @@ class IdentityStore {
   });
 
   Future<TlsIdentity> _loadOrCreate() async {
-    final directory = await getApplicationSupportDirectory();
+    final directory = await appSupportDirectory();
     final file = File(p.join(directory.path, 'identity.json'));
     try {
       final data = jsonDecode(await file.readAsString());

@@ -65,7 +65,7 @@ object Notifications {
             .setStyle(Notification.BigTextStyle().bigText("$description\n$text"))
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(builder(context, "pairing", "Connection requests", NotificationManager.IMPORTANCE_HIGH)
-                .setContentTitle("DeviceStream connection request")
+                .setContentTitle("MyStream connection request")
                 .setContentText("Unlock to verify the device and code.")
                 .build())
             .setAutoCancel(false)

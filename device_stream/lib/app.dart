@@ -73,8 +73,8 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> with WidgetsBindingOb
     } else {
       AndroidBridge.startService(
         title: folder != null
-            ? 'DeviceStream is sharing'
-            : next == 'ecosystem' ? 'DeviceStream Ecosystem' : 'DeviceStream is downloading',
+            ? 'MyStream is sharing'
+            : next == 'ecosystem' ? 'MyStream Ecosystem' : 'MyStream is downloading',
         text: folder != null
             ? p.basename(folder)
             : next == 'ecosystem' ? 'Trusted device sync is enabled' : 'Downloads continue in the background',
@@ -139,7 +139,7 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> with WidgetsBindingOb
       listenable: _settings,
       select: () => _settings.value.theme,
       builder: (context, selectedTheme) => MaterialApp(
-        title: 'DeviceStream',
+        title: 'MyStream',
         restorationScopeId: 'device_stream',
         debugShowCheckedModeBanner: false,
         scrollBehavior: const AppScrollBehavior(),

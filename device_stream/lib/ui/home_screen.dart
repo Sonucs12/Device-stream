@@ -144,7 +144,7 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
   /// remain in-app messages.
   void _onPermissionChanged(String message, {bool error = false}) {
     _toast(message, error: error);
-    AndroidBridge.notify(10 + _noticeId++ % 10, 'DeviceStream', message);
+    AndroidBridge.notify(10 + _noticeId++ % 10, 'MyStream', message);
   }
 
   String? _hostError;

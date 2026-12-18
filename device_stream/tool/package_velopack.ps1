@@ -13,7 +13,7 @@ if ($assets -contains 'releases.win.json') {
   & $vpk download github --repoUrl $repo --outputDir $out --channel win --token $env:GH_TOKEN
   if ($LASTEXITCODE -ne 0) { throw 'Could not retrieve previous Velopack release' }
 }
-& $vpk pack --packId Sonucs12.DeviceStream --packTitle DeviceStream --packAuthors Sonucs12 --packVersion $version --packDir $release --mainExe device_stream.exe --runtime win-x64 --channel win --noPortable --icon tool/assets/app_icon.ico --framework vcredist143-x64 --outputDir $out
+& $vpk pack --packId Sonucs12.DeviceStream --packTitle MyStream --packAuthors Sonucs12 --packVersion $version --packDir $release --mainExe device_stream.exe --runtime win-x64 --channel win --noPortable --icon tool/assets/app_icon.ico --framework vcredist143-x64 --outputDir $out
 if ($LASTEXITCODE -ne 0) { throw 'Velopack packaging failed' }
 $setup = @(Get-ChildItem $out -File -Filter '*Setup.exe')
 if ($setup.Count -ne 1) { throw 'Expected one Windows Setup executable' }

@@ -1,4 +1,4 @@
-# DeviceStream installation analytics
+# MyStream installation analytics
 
 Optional Cloudflare Workers + D1 analytics. No Firebase, login, or new mobile SDK.
 It measures **opted-in installations**, not people or verified downloads. Each
@@ -30,7 +30,7 @@ Disabling statistics stops future reports, not historical aggregate counts.
    Under **Variables**, add:
    - `CLOUDFLARE_ACCOUNT_ID`
    - `CLOUDFLARE_D1_DATABASE_ID`
-4. Open **Actions > DeviceStream analytics > Run workflow**, check deploy and run.
+4. Open **Actions > MyStream analytics > Run workflow**, check deploy and run.
    It tests the Worker, applies D1 migrations, deploys it and sets the private
    dashboard token. Copy the HTTPS Worker URL printed by Wrangler.
 5. Add one more repository **Variable**, `ANALYTICS_URL`, with the origin only

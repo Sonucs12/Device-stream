@@ -1,4 +1,4 @@
-name: DeviceStream analytics
+name: MyStream analytics
 on:
   workflow_dispatch:
     inputs:
