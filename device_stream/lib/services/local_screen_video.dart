@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+import '../core/network_rules.dart';
+
 /// One consented, encrypted, direct LAN video session. Signaling is provided
 /// by the existing authenticated Ecosystem connection; no ICE servers, relays,
 /// camera, microphone, recording, or external signaling service are used.
@@ -51,9 +53,18 @@ class LocalScreenVideo implements ScreenVideoSession {
 
   bool get _active => !_closed && !_reported;
 
-  static bool hostCandidate(String candidate) =>
-      candidate.split(RegExp(r'\s+')).length >= 8 &&
-      RegExp(r'\btyp host(?:\s|$)').hasMatch(candidate);
+  static bool hostCandidate(String candidate) {
+    final parts = candidate.trim().split(RegExp(r'\s+'));
+    if (parts.length < 8 || !parts.first.startsWith('candidate:') ||
+        parts[6] != 'typ' || parts[7] != 'host') return false;
+    final address = InternetAddress.tryParse(parts[4]);
+    final port = int.tryParse(parts[5]);
+    // Match Ecosystem's existing IPv4 local-network policy. Do not allow
+    // public addresses, relays, loopback, VPNs or unverified DNS endpoints.
+    return address != null && address.type == InternetAddressType.IPv4 &&
+        !address.isLoopback && isAllowedAddress(address.address, allowVpn: false) &&
+        port != null && port > 0 && port <= 65535;
+  }
 
   void _fail() {
     if (!_active) return;
@@ -130,7 +141,10 @@ class LocalScreenVideo implements ScreenVideoSession {
     if (Platform.isWindows) {
       final screens = await desktopCapturer.getSources(types: [SourceType.Screen]);
       if (!_active) return false;
-      if (screens.isEmpty) throw StateError('No screen available');
+      // The existing consent promises the primary display. Do not guess
+      // which monitor is primary on a multi-monitor desktop; use the
+      // existing primary-display JPEG path on an explicit retry instead.
+      if (screens.length != 1) throw StateError('A single display is required for native video');
       video['deviceId'] = {'exact': screens.first.id};
     }
     final stream = await navigator.mediaDevices.getDisplayMedia({
@@ -153,6 +167,10 @@ class LocalScreenVideo implements ScreenVideoSession {
     if (pc == null || !_active) return false;
     await pc.addTrack(track, stream);
     if (!_active) return false;
+    for (final transceiver in await pc.getTransceivers()) {
+      if (!_active) return false;
+      await transceiver.setDirection(TransceiverDirection.SendOnly);
+    }
     // Prefer H.264 where available, while retaining other supported codecs.
     // Native WebRTC selects the actual hardware/software implementation.
     try {
@@ -223,6 +241,10 @@ class LocalScreenVideo implements ScreenVideoSession {
 
   Future<void> _receive(Map<String, dynamic> signal) async {
     final type = signal['type'];
+    if (type == 'ready' && source && _remoteSet) {
+      _timeout?.cancel();
+      return;
+    }
     if (type == 'ice') {
       final text = signal['candidate'];
       final mid = signal['mid'], line = signal['line'];
@@ -248,7 +270,11 @@ class LocalScreenVideo implements ScreenVideoSession {
       if (!_active) { await renderer.dispose(); return; }
       _renderer = renderer;
       renderer.onFirstFrameRendered = () {
-        if (_active) { _rendered = true; _timeout?.cancel(); }
+        if (_active && !_rendered) {
+          _rendered = true;
+          _timeout?.cancel();
+          send({'type': 'ready'});
+        }
       };
       pc.onTrack = (event) {
         if (!_active || event.track.kind != 'video' || event.streams.isEmpty) return;
@@ -266,7 +292,26 @@ class LocalScreenVideo implements ScreenVideoSession {
       if (pc == null) return;
       await pc.setRemoteDescription(RTCSessionDescription(sdp, 'answer'));
       if (_active) await _flushRemoteIce(pc);
+      if (_active) await _limitSender(pc);
     }
+  }
+
+  // Let native congestion control choose a lower bitrate/resolution as
+  // needed. Only cap the maximum, rather than forcing a fixed bitrate.
+  Future<void> _limitSender(RTCPeerConnection pc) async {
+    try {
+      for (final sender in await pc.getSenders()) {
+        if (!_active || sender.track?.kind != 'video') continue;
+        final parameters = sender.parameters;
+        final encodings = parameters.encodings;
+        if (encodings == null || encodings.isEmpty) continue;
+        for (final encoding in encodings) {
+          encoding.maxFramerate = 30;
+          encoding.maxBitrate = 4500000;
+        }
+        await sender.setParameters(parameters);
+      }
+    } catch (_) { /* Optional on older native drivers. */ }
   }
 
   Future<void> _flushRemoteIce(RTCPeerConnection pc) async {
