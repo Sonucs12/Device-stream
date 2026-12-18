@@ -64,8 +64,7 @@ class SectionCard extends StatelessWidget {
           ? Stack(
               children: [
                 content,
-                // The action uses the card padding for its touch target.
-                // Its 23px icon lines up with the normal header icon.
+                // Align the header icon while preserving its touch target.
                 PositionedDirectional(
                   end: 4,
                   top: 4,

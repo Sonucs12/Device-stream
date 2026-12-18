@@ -11,9 +11,7 @@ import '../../services/identity_store.dart';
 import '../../services/network_service.dart';
 import 'dialog_details.dart';
 
-/// Advertise a viewer only while its Watch page is visible. Reuse the existing
-/// encrypted offer receiver and verification dialog, with a distinct UDP port
-/// so a Share invitation never appears in Transfers.
+/// Advertise on visible Watch using a separate discovery port.
 class WatchInvitationListener extends StatefulWidget {
   const WatchInvitationListener({super.key, required this.settings,
     required this.enabled, required this.onInvite, required this.child, this.activeTab});

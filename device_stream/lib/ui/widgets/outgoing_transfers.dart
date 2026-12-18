@@ -9,8 +9,7 @@ import 'dialogs.dart';
 import 'file_name_text.dart';
 import 'progress_line.dart';
 
-/// Only actual outgoing file requests are included. Media previews are never
-/// reported as transfers. Poll byte counters without rebuilding the host UI.
+/// Exclude previews; poll transfer progress independently.
 class OutgoingTransfers extends StatefulWidget {
   const OutgoingTransfers({super.key, required this.host, this.embedded = false, this.activeTab, this.direct = true});
   final bool direct;
@@ -61,8 +60,7 @@ class _OutgoingTransfersState extends State<OutgoingTransfers> {
             for (final transfer in device.outgoing)
               if (transfer.directTransfer == widget.direct) (device, transfer),
       ];
-      // Direct sends are acknowledged by the success card; keep history
-      // only for normal Share downloads. The protocol retains bounded receipts.
+      // Keep visible history only for normal Share downloads.
       final recent = widget.direct ? <(ClientSession, OutgoingTransfer)>[] : [
         for (final device in devices)
           if (!device.revoked)
@@ -133,8 +131,7 @@ class _OutgoingTransfersState extends State<OutgoingTransfers> {
   );
 }
 
-/// Only this progress subtree refreshes as bytes change. The rest of the
-/// card, completed history and other pages do not rebuild on each tick.
+/// Refresh only the progress subtree.
 class _OutgoingProgress extends StatefulWidget {
   const _OutgoingProgress({required this.transfer, this.activeTab});
   final ValueNotifier<bool>? activeTab;

@@ -32,8 +32,7 @@ import 'transfer_device_list.dart';
 import 'send_success_card.dart';
 import 'edge_scroll_area.dart';
 
-/// Select files locally before choosing a receiver. Selection never replaces
-/// the current share merely because a file was picked or removed.
+/// Draft selection does not change the active share.
 class SendFilesCard extends StatefulWidget {
   const SendFilesCard({super.key, required this.host, required this.onShowCode});
   final HostController host;
@@ -85,8 +84,7 @@ class _SendFilesCardState extends State<SendFilesCard> {
       }
     });
     _publicSelection = const [];
-    // The answered invitation is already consumed on the server. Do not
-    // withdraw unrelated pending requests when a different batch completes.
+    // Do not withdraw other pending requests when a batch completes.
   }
 
   Future<void> _pick() async {
@@ -355,8 +353,7 @@ class _SendFilesCardState extends State<SendFilesCard> {
   );
 }
 
-/// Compact file-only selection, with the same one-line filename treatment as
-/// incoming files. Removing a draft file never deletes it from storage.
+/// Removing a draft file does not delete it from storage.
 class SelectedSendFiles extends StatefulWidget {
   const SelectedSendFiles({super.key, required this.paths, required this.enabled, required this.onAdd, required this.onRemove, this.onDrop, this.externalDragging = false});
   final List<String> paths;

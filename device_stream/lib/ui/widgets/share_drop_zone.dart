@@ -8,8 +8,7 @@ import 'options_sheet.dart';
 
 enum _Pick { files, folder, all }
 
-/// The place to start sharing. Windows accepts dropped files and folders; on
-/// a phone, tapping it opens a sheet with the same choices.
+/// Drop files on Windows or tap to choose on mobile.
 class ShareDropZone extends StatefulWidget {
   const ShareDropZone({
     super.key,
@@ -122,8 +121,7 @@ class _ShareDropZoneState extends State<ShareDropZone> {
       child: Column(mainAxisSize: MainAxisSize.min, spacing: 14, children: [
         SizedBox(width: 144, height: 94, child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 120),
-          // AnimatedSwitcher lays out its children loosely. Give the vector
-          // artwork an explicit size so it cannot collapse to zero.
+          // Size the artwork explicitly inside AnimatedSwitcher.
           child: _dragActive && _canDrop
               ? Center(key: const ValueKey('drop-pointer'),
                   child: Icon(Icons.file_download_outlined, size: 58, color: c.primary))

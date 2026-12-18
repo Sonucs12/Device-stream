@@ -33,8 +33,7 @@ class _SavedTileState extends State<SavedTile> {
   final _menu = MenuController();
   ScrollPosition? _scrollPosition;
 
-  // Observe only the open menu's enclosing scrollable. Native MenuAnchor
-  // already handles outside taps and selection.
+  // Watch the enclosing scrollable only while the menu is open.
   void _watchScroll() {
     _stopWatchingScroll();
     _scrollPosition = Scrollable.maybeOf(context)?.position;
