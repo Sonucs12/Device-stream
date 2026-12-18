@@ -1,4 +1,4 @@
-name: Build apps
+name: Build MyStream apps
 
 on:
   push:
@@ -80,7 +80,7 @@ jobs:
           echo "signed=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: DeviceStream-Android
+          name: MyStream-Android
           path: device_stream/build/app/outputs/flutter-apk/app-*-release.apk
 
   windows:
@@ -121,12 +121,12 @@ jobs:
         run: ./tool/package_velopack.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: DeviceStream-Windows-Setup
+          name: MyStream-Windows-Setup
           path: device_stream/velopack-publish
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: DeviceStream-Windows
+          name: MyStream-Windows
           path: device_stream/build/windows/x64/runner/Release
 
   # Publishes the builds where the apps look for updates.
@@ -145,15 +145,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: DeviceStream-Android
+          name: MyStream-Android
           path: android
       - uses: actions/download-artifact@v4
         with:
-          name: DeviceStream-Windows
+          name: MyStream-Windows
           path: windows
       - uses: actions/download-artifact@v4
         with:
-          name: DeviceStream-Windows-Setup
+          name: MyStream-Windows-Setup
           path: velopack
       - name: Publish release
         env:
@@ -187,7 +187,18 @@ jobs:
             cp android/app-armeabi-v7a-release.apk DeviceStream-armv7.apk
             files+=(DeviceStream.apk DeviceStream-armv7.apk)
           fi
+          # Keep legacy filenames for already installed versions, and publish
+          # the same verified bytes under the new public MyStream brand.
+          for asset in "${files[@]}"; do
+            base=$(basename "$asset")
+            if [[ "$base" == DeviceStream-* || "$base" == DeviceStream.apk ]]; then
+              renamed="MyStream${base#DeviceStream}"
+              cp -- "$asset" "$renamed"
+              cmp -s "$asset" "$renamed" || exit 1
+              files+=("$renamed")
+            fi
+          done
           gh release create "build-${{ github.run_number }}" "${files[@]}" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "DeviceStream build ${{ github.run_number }}" \
-            --notes "Automatic build."
+            --title "MyStream build ${{ github.run_number }}" \
+            --notes "MyStream (formerly DeviceStream). Choose MyStream-named downloads; legacy filenames remain for existing in-app updates."
