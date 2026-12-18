@@ -84,7 +84,7 @@ class _ScreenFrameViewState extends State<ScreenFrameView> {
     }
     return RepaintBoundary(
       child: SizedBox.expand(
-        child: RawImage(image: image, fit: BoxFit.contain, filterQuality: FilterQuality.low),
+        child: RawImage(image: image, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
       ),
     );
   }
