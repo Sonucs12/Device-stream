@@ -10,9 +10,13 @@ Future<void> showSettingsSheet(
   required IconData icon,
   required String title,
   Listenable? listenable,
+  Listenable? dismissListenable,
+  bool Function()? shouldDismiss,
   required List<Widget> Function(BuildContext context) children,
 }) => showAppBottomSheet<void>(
   context: context,
+  dismissListenable: dismissListenable,
+  shouldDismiss: shouldDismiss,
   builder: (context) => SafeArea(
     top: false,
     child: SingleChildScrollView(
