@@ -204,8 +204,8 @@ void main() {
     expect(registry.hasLiveViewers, isTrue);
     registry.leave(session);
     expect(registry.hasLiveViewers, isFalse);
-    session.streams = 1;
-    expect(registry.hasLiveViewers, isTrue);
+    session.streams = 1; // A stale socket is not evidence of a live peer.
+    expect(registry.hasLiveViewers, isFalse);
     session.streams = 0;
     expect(registry.hasLiveViewers, isFalse);
   });

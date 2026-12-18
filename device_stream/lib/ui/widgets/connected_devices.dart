@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 
@@ -27,23 +25,6 @@ class ConnectedDevices extends StatefulWidget {
 }
 
 class _ConnectedDevicesState extends State<ConnectedDevices> {
-  late final Timer _refresh;
-
-  @override
-  void initState() {
-    super.initState();
-    // Active and idle change with time, not with an event.
-    _refresh = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (widget.host.devices.value.isNotEmpty) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _refresh.cancel();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder(

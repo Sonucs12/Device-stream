@@ -19,12 +19,17 @@ class ScreenViewerScreen extends StatefulWidget {
 }
 
 class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
-  // Only the buttons listen to this, so toggling never touches the frame view.
   final _full = ValueNotifier<bool>(false);
+  final _controls = ValueNotifier<bool>(true);
   final _phone = Platform.isAndroid;
-  late final Widget _frame = InteractiveViewer(
-    minScale: 1, maxScale: 4,
-    child: ScreenFrameView(controller: widget.controller),
+  late final Widget _frame = GestureDetector(
+    key: const ValueKey('screen-viewer-tap-area'),
+    behavior: HitTestBehavior.opaque,
+    onTap: () => _controls.value = !_controls.value,
+    child: InteractiveViewer(
+      minScale: 1, maxScale: 4,
+      child: ScreenFrameView(controller: widget.controller),
+    ),
   );
 
   void _setFull(bool value) {
@@ -40,7 +45,6 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
   }
 
   void _restore() {
-    // An empty list gives the orientation choice back to the system.
     SystemChrome.setPreferredOrientations(const []);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
@@ -49,13 +53,50 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
   void dispose() {
     if (_full.value) _restore();
     _full.dispose();
+    _controls.dispose();
     super.dispose();
+  }
+
+  Widget _toolbar(bool full) {
+    if (full) {
+      return Align(alignment: Alignment.topRight,
+        child: Padding(padding: const EdgeInsets.all(8),
+          child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+            ScreenQualityButton(controller: widget.controller, tonal: true, dismissOnStop: true),
+            IconButton.filledTonal(
+              tooltip: 'Exit fullscreen', icon: const Icon(Icons.fullscreen_exit),
+              onPressed: () => _setFull(false),
+            ),
+          ]),
+        ),
+      );
+    }
+    return Material(
+      color: Colors.black.withValues(alpha: .78),
+      child: Row(children: [
+        BackButton(color: Colors.white, onPressed: () => Navigator.of(context).maybePop()),
+        Expanded(child: Text(widget.peer, maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.white))),
+        IconTheme(
+          data: const IconThemeData(color: Colors.white),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            ScreenQualityButton(controller: widget.controller, dismissOnStop: true),
+            if (_phone) IconButton(tooltip: 'Fullscreen',
+              icon: const Icon(Icons.fullscreen), onPressed: () => _setFull(true)),
+            IconButton(tooltip: 'Stop viewing',
+              icon: const Icon(Icons.stop_screen_share_outlined),
+              onPressed: () => Navigator.of(context).maybePop()),
+          ]),
+        ),
+      ]),
+    );
   }
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
     valueListenable: _full,
-    builder: (context, full, _) => PopScope(
+    child: _frame,
+    builder: (context, full, frame) => PopScope(
       // Back first leaves fullscreen, then ends the session.
       canPop: !full,
       onPopInvokedWithResult: (didPop, _) {
@@ -67,39 +108,27 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
       },
       child: Scaffold(
         backgroundColor: Colors.black,
-        appBar: full ? null : AppBar(
-          backgroundColor: Colors.black,
-          foregroundColor: Colors.white,
-          title: Text(widget.peer, maxLines: 1, overflow: TextOverflow.ellipsis),
-          actions: [
-            ScreenQualityButton(controller: widget.controller),
-            if (_phone) IconButton(
-              tooltip: 'Fullscreen',
-              icon: const Icon(Icons.fullscreen),
-              onPressed: () => _setFull(true),
-            ),
-            IconButton(
-              tooltip: 'Stop viewing',
-              icon: const Icon(Icons.stop_screen_share_outlined),
-              onPressed: () => Navigator.of(context).maybePop(),
-            ),
-          ],
-        ),
         body: Stack(children: [
           Positioned.fill(child: SafeArea(
             top: !full, bottom: !full, left: !full, right: !full,
-            child: _frame,
+            child: frame!,
           )),
-          if (full) Positioned(
-            top: 8, right: 8,
-            child: SafeArea(child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-              ScreenQualityButton(controller: widget.controller, tonal: true),
-              IconButton.filledTonal(
-                tooltip: 'Exit fullscreen',
-                icon: const Icon(Icons.fullscreen_exit),
-                onPressed: () => _setFull(false),
+          Positioned(top: 0, left: 0, right: 0,
+            child: SafeArea(bottom: false, child: ValueListenableBuilder<bool>(
+              valueListenable: _controls,
+              child: RepaintBoundary(child: _toolbar(full)),
+              builder: (context, visible, toolbar) => IgnorePointer(
+                ignoring: !visible,
+                child: ExcludeSemantics(excluding: !visible,
+                  child: AnimatedOpacity(
+                    opacity: visible ? 1 : 0,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero : const Duration(milliseconds: 150),
+                    child: toolbar,
+                  ),
+                ),
               ),
-            ])),
+            )),
           ),
         ]),
       ),

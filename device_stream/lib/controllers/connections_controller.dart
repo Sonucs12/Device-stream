@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../client/remote_client.dart';
 import '../core/events.dart';
 import '../models/device_kind.dart';
+import '../services/network_service.dart';
 
 /// A device whose files this one is viewing.
 class Connection {
@@ -23,12 +24,18 @@ class Connection {
 /// Keeps connections open while the app runs, so going back to a device does
 /// not need pairing again.
 class ConnectionsController extends ChangeNotifier {
-  ConnectionsController() {
-    _timer = Timer.periodic(const Duration(seconds: 10), (_) => _ping());
+  ConnectionsController({Future<List<String>> Function()? addresses})
+      : _addresses = addresses ?? (() => localAddresses(allowVpn: true)) {
+    _timer = Timer.periodic(const Duration(seconds: 4), (_) => _ping());
   }
+
+  final Future<List<String>> Function() _addresses;
 
   final _items = <Connection>[];
   final _connecting = <String, Future<RemoteClient>>{};
+  final _retrying = <Connection>{};
+  int _networkEpoch = 0;
+  bool _networkAvailable = true;
   late final Timer _timer;
   bool _pinging = false;
   bool _disposed = false;
@@ -137,16 +144,32 @@ class ConnectionsController extends ChangeNotifier {
   }
 
   Future<void> _ping() async {
-    if (_pinging) return;
+    if (_pinging || _disposed || _items.isEmpty) return;
     _pinging = true;
-    await Future.wait([for (final item in items) _check(item)]);
-    _pinging = false;
+    try {
+      // An interface check is local; no requests or discovery when offline.
+      try {
+        final available = (await _addresses()).isNotEmpty;
+        if (available != _networkAvailable) {
+          _networkAvailable = available;
+          _networkEpoch++;
+        }
+        if (!available) {
+          for (final item in items) {
+            if (_still(item)) _setOnline(item, false);
+          }
+          return;
+        }
+      } catch (_) { /* Fall back to the authenticated peer ping. */ }
+      if (!_disposed) await Future.wait([for (final item in items) _check(item)]);
+    } finally { _pinging = false; }
   }
 
   Future<void> _check(Connection item) async {
+    if (_retrying.contains(item)) return;
     final name = item.client.deviceName;
     try {
-      await item.client.ping().timeout(const Duration(seconds: 4));
+      await item.client.ping().timeout(const Duration(seconds: 3));
     } on RemoteException catch (e) {
       if (!_still(item)) return;
       if (e.accessRemoved) {
@@ -161,18 +184,26 @@ class ConnectionsController extends ChangeNotifier {
       if (!_still(item)) return;
       // Say so at once, then look for the device again.
       _setOnline(item, false);
-      // Check known addresses only; background health checks do not broadcast.
-      final found = await item.client.reconnect(discover: false);
-      if (found && _still(item)) {
-        _setOnline(item, true);
-        _checkDownloadPermission(item);
-      }
+      // Retain the existing known-address reconnect, independently of the
+      // health checks for other peers. Never broadcast from this retry.
+      _retryKnown(item);
       return;
     }
     if (_still(item)) {
       _setOnline(item, true);
       _checkDownloadPermission(item);
     }
+  }
+
+  void _retryKnown(Connection item) {
+    if (!_networkAvailable || !_still(item) || !_retrying.add(item)) return;
+    final epoch = _networkEpoch;
+    unawaited(item.client.reconnect(discover: false).then<void>((found) {
+      if (found && _still(item) && _networkAvailable && epoch == _networkEpoch) {
+        _setOnline(item, true);
+        _checkDownloadPermission(item);
+      }
+    }, onError: (Object _) {}).whenComplete(() => _retrying.remove(item)));
   }
 
   /// Update the connected-device row immediately after an offer decision.

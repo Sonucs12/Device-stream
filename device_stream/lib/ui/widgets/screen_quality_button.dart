@@ -8,13 +8,15 @@ import 'settings_sheet.dart';
 /// The card, viewer and fullscreen viewer all use the same quality sheet.
 /// The sheet listens to quality only, never to incoming video frames.
 class ScreenQualityButton extends StatelessWidget {
-  const ScreenQualityButton({super.key, required this.controller, this.tonal = false});
+  const ScreenQualityButton({super.key, required this.controller, this.tonal = false, this.dismissOnStop = false});
   final ScreenShareController controller;
-  final bool tonal;
+  final bool tonal, dismissOnStop;
 
   Future<void> _open(BuildContext context) => showSettingsSheet(context,
     icon: Icons.tune, title: 'Streaming quality',
     listenable: controller.quality,
+    dismissListenable: dismissOnStop ? controller.state : null,
+    shouldDismiss: dismissOnStop ? () => controller.state.value != ScreenShareState.viewing : null,
     children: (context) => [
       _choice(context, ScreenQuality.high, 'High quality', 'Up to Full HD • sharper text', Icons.hd_outlined),
       _choice(context, ScreenQuality.low, 'Low quality', 'Smaller frames • less network and CPU usage', Icons.sd_outlined),

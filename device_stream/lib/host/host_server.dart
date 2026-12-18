@@ -561,6 +561,7 @@ class HostServer {
     bool offer = false,
   }) async {
     final response = request.response;
+    final linkGeneration = session.linkGeneration;
     final preview = !download && request.headers.value(mediaPreviewHeader) == '1';
     if (!registry.canDownload(session) && !preview) {
       response.statusCode = HttpStatus.forbidden;
@@ -587,7 +588,8 @@ class HostServer {
     final file = File(real);
     final canPreview = preview &&
         (mediaKindFor(real) != MediaKind.other || isSubtitle(real));
-    bool permitted() => !session.revoked && (offer || session.shareAccepted) &&
+    bool permitted() => !session.revoked && session.linkGeneration == linkGeneration &&
+        (offer || session.shareAccepted) &&
         (accepted != null ? identical(session.acceptedSends[path], accepted)
             : (offer ? session.transferRevision : session.shareRevision) == revision) &&
         (registry.canDownload(session) || canPreview);
@@ -677,17 +679,16 @@ class HostServer {
             throw const HttpException('Transfer stopped');
           }
           if (!permitted()) throw const HttpException('Permission changed');
-          session.lastSeen = DateTime.now();
           if (outgoing != null) outgoing.sent += chunk.length;
           return chunk;
         }),
       );
       supplied = true;
     } finally {
-      session.streams--;
+      if (session.linkGeneration == linkGeneration) session.streams--;
       if (outgoing == null) {
-        session.previews--;
-      } else if (outgoing.generation == generation) {
+        if (session.linkGeneration == linkGeneration) session.previews--;
+      } else if (outgoing.generation == generation && session.linkGeneration == linkGeneration) {
         outgoing.streaming = false;
         if (outgoing.id == null) {
           registry.finishOutgoing(session, outgoing, sentFully: supplied && outgoing.sent >= outgoing.total);

@@ -74,6 +74,9 @@ class ClientSession {
   final String? deviceId;
   final String token;
   DateTime lastSeen = DateTime.now();
+  // Invalidate responses that began before this transport was disconnected.
+  int linkGeneration = 0;
+  bool get disconnected => lastSeen.millisecondsSinceEpoch == 0;
   int streams = 0;
   int previews = 0;
   final outgoing = <OutgoingTransfer>[];
@@ -106,11 +109,11 @@ class ClientSession {
     transferItems = const [];
   }
 
-  /// Viewers ping every 10 seconds while they are connected.
-  bool get isActive {
-    final quiet = DateTime.now().difference(lastSeen).inSeconds;
-    return quiet < 25 || (streams > 0 && quiet < 60);
-  }
+  /// A live authenticated request renews the lease. Local socket writes
+  /// alone do not prove the receiving device is still reachable.
+  /// 16 seconds also accommodates older clients that ping every 10 seconds.
+  bool get isActive => !revoked && !disconnected &&
+      DateTime.now().difference(lastSeen) < const Duration(seconds: 16);
 }
 
 /// The devices allowed to read the current share.
@@ -155,7 +158,7 @@ class SessionRegistry {
   int get activeCount => _sessions.where((s) => s.isActive).length;
 
   /// A running listener alone does not mean anyone is using the share.
-  bool get hasLiveViewers => _sessions.any((s) => !s.revoked && (s.isActive || s.streams > 0));
+  bool get hasLiveViewers => _sessions.any((s) => s.isActive);
 
   /// Whether [session] may use the share now. A connected device always may;
   /// a new or returning one needs a free place.
@@ -212,10 +215,49 @@ class SessionRegistry {
 
   bool isInvite(String code) => _sameText(inviteCode, code);
 
-  /// The viewer disconnected. Its token stays valid until removed.
+  /// Release active transport state without discarding permission or partial
+  /// file data. A later authenticated request may establish a fresh link.
   void leave(ClientSession session) {
-    session.lastSeen = DateTime.fromMillisecondsSinceEpoch(0);
+    if (!_sessions.contains(session) || session.disconnected) return;
+    _disconnect(session);
     onChanged();
+  }
+
+  void _disconnect(ClientSession session) {
+    session.lastSeen = DateTime.fromMillisecondsSinceEpoch(0);
+    session.linkGeneration++;
+    session.streams = 0;
+    session.previews = 0;
+    for (final transfer in session.outgoing.toList()) {
+      if (transfer.id == null) {
+        finishOutgoing(session, transfer, sentFully: false);
+      } else {
+        transfer.generation++;
+        transfer.streaming = false;
+        transfer.ready = false;
+        transfer.awaitingReceipt = false;
+      }
+    }
+  }
+
+  void markNetworkLost() {
+    var changed = false;
+    for (final session in _sessions.toList()) {
+      if (session.disconnected) continue;
+      _disconnect(session);
+      changed = true;
+    }
+    if (changed) onChanged();
+  }
+
+  void expireInactive() {
+    var changed = false;
+    for (final session in _sessions.toList()) {
+      if (session.disconnected || session.isActive) continue;
+      _disconnect(session);
+      changed = true;
+    }
+    if (changed) onChanged();
   }
 
   void revoke(ClientSession session) {

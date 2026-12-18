@@ -19,6 +19,17 @@ class _ScreenFrameViewState extends State<ScreenFrameView> {
   ui.Image? _image;
   Uint8List? _pending;
   bool _decoding = false;
+  int _generation = 0;
+
+  void _clearFrame() {
+    _generation++;
+    _pending = null;
+    final old = _image;
+    if (old != null) {
+      setState(() => _image = null);
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
+  }
 
   @override
   void initState() {
@@ -33,12 +44,17 @@ class _ScreenFrameViewState extends State<ScreenFrameView> {
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.frame.removeListener(_onFrame);
       widget.controller.frame.addListener(_onFrame);
+      _clearFrame();
+      _onFrame();
     }
   }
 
   void _onFrame() {
     final bytes = widget.controller.frame.value;
-    if (bytes == null) return;
+    if (bytes == null) {
+      _clearFrame();
+      return;
+    }
     _pending = bytes;
     if (!_decoding) _decodeNext();
   }
@@ -48,10 +64,16 @@ class _ScreenFrameViewState extends State<ScreenFrameView> {
     if (bytes == null) return;
     _pending = null;
     _decoding = true;
+    final generation = _generation;
     ui.decodeImageFromList(bytes, (image) {
       _decoding = false;
       if (!mounted) {
         image.dispose();
+        return;
+      }
+      if (generation != _generation) {
+        image.dispose();
+        if (_pending != null) _decodeNext();
         return;
       }
       final old = _image;
