@@ -21,7 +21,7 @@ class UpdateDownloadReceiver : BroadcastReceiver() {
         }
         Notifications.show(
             context, UPDATE_READY, "Update downloaded",
-            "Open DeviceStream, then tap Install update.", null,
+            "Open MyStream, then tap Install update.", null,
         )
     }
 
