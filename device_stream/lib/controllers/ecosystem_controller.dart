@@ -125,6 +125,34 @@ class EcosystemController extends ChangeNotifier {
   DiscoveryResponder? _responder;
   TlsIdentity? _identity;
   WebSocket? _socket;
+  Timer? _linkTimer;
+  StreamSubscription<dynamic>? _socketSubscription;
+  bool _checkingLink = false;
+
+  void _stopLinkWatch() {
+    _linkTimer?.cancel();
+    _linkTimer = null;
+    final subscription = _socketSubscription;
+    _socketSubscription = null;
+    if (subscription != null) unawaited(subscription.cancel().catchError((Object _) {}));
+  }
+
+  Future<void> _checkLocalLink(WebSocket socket) async {
+    if (_checkingLink || _disposed || _socket != socket) return;
+    _checkingLink = true;
+    try {
+      final addresses = await discoveryAddresses();
+      if (!_disposed && _socket == socket && addresses.isEmpty) _lost(socket);
+    } catch (_) {
+      // Interface enumeration may fail transiently; the socket heartbeat
+      // independently detects a dead peer.
+    } finally { _checkingLink = false; }
+  }
+
+  void _closeSocket(WebSocket socket, [int? code, String? reason]) {
+    unawaited(socket.close(code, reason).timeout(const Duration(seconds: 3))
+        .then<void>((_) {}, onError: (Object _) {}));
+  }
   HttpClient? _client;
   HttpClient? _pairClient;
   HttpClient? _openingClient;
@@ -432,9 +460,19 @@ class EcosystemController extends ChangeNotifier {
 
   void _attach(WebSocket socket) {
     final old = _socket;
+    _stopLinkWatch();
+    if (old != null && old != socket) {
+      screen.reset();
+      _syncEpoch++;
+      _closeSocket(old);
+    }
     _socket = socket;
-    if (old != null && old != socket) unawaited(old.close());
-    socket.pingInterval = const Duration(seconds: 8);
+    // WebSocket ping/pong is automatic, including when sync is paused.
+    socket.pingInterval = const Duration(seconds: 3);
+    _linkTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      unawaited(_checkLocalLink(socket));
+    });
+    unawaited(_checkLocalLink(socket));
     status = null;
     if (syncPaused) _sendSyncState();
     try { socket.add(jsonEncode({'kind': 'device-kind', 'type': DeviceKind.local.name, 'screenCapture': screen.canShare})); }
@@ -449,12 +487,16 @@ class EcosystemController extends ChangeNotifier {
       unawaited(_native.invokeMethod<void>('refreshScreenshots').catchError((Object _) {}));
     }
     _cancelReconnectWork();
-    socket.listen((message) {
+    _socketSubscription = socket.listen((message) {
       if (_socket != socket) return;
       // Tiny control frames bypass the bounded image/data queue. Applying
       // them before the next payload arrives also preserves resume ordering.
       if (message is! String) {
         if (message is List<int>) screen.handleBinary(message);
+        return;
+      }
+      if (message.length <= 64 && _isDisconnect(message)) {
+        _endSocket(socket, explicit: true);
         return;
       }
       if (_handleSyncState(message) || _handleDeviceKind(message) || _handleScreenshotControl(message) ||
@@ -554,14 +596,27 @@ class EcosystemController extends ChangeNotifier {
     _changed();
   }
 
-  void _lost(WebSocket socket) {
-    if (_socket != socket) return;
-    _socket = null;
+  static bool _isDisconnect(String message) {
+    try {
+      final data = jsonDecode(message);
+      return data is Map && data['kind'] == 'disconnect';
+    } catch (_) { return false; }
+  }
+
+  void _lost(WebSocket socket) => _endSocket(socket,
+      explicit: socket.closeCode == 1000 && socket.closeReason == 'Disconnected');
+
+  void _endSocket(WebSocket socket, {required bool explicit}) {
+    if (_socket != socket || _disposed) return;
+    _socket = null; // Invalidate all old callbacks before changing UI.
+    _stopLinkWatch();
+    _syncEpoch++;
     screen.reset();
-    if (!_disposed) _peerCanShare.value = false;
+    _peerKind.value = DeviceKind.unknown;
+    _peerCanShare.value = false;
+    _closeSocket(socket, explicit ? 1000 : 1001, explicit ? 'Disconnected' : 'Connection lost');
     _client?.close(force: true);
     _client = null;
-    final explicit = socket.closeCode == 1000 && socket.closeReason == 'Disconnected';
     if (explicit || !autoReconnect) {
       _forgetPairing(message: explicit ? 'Device disconnected' : 'Connection lost');
     } else {
@@ -601,6 +656,17 @@ class EcosystemController extends ChangeNotifier {
       _retry = null;
       final target = _target;
       if (epoch != _epoch || !enabled || !autoReconnect || target == null || connected) return;
+      // Avoid discovery while the local network is unavailable.
+      try {
+        if ((await discoveryAddresses()).isEmpty) {
+          if (epoch == _epoch && !connected) _scheduleRetry();
+          return;
+        }
+      } catch (_) {
+        if (epoch == _epoch && !connected) _scheduleRetry();
+        return;
+      }
+      if (epoch != _epoch || !enabled || !autoReconnect || connected) return;
       // Discover only the previously approved certificate after an address change.
       NearbyDevice? found;
       final finder = DeviceFinder((devices) {
@@ -666,6 +732,8 @@ class EcosystemController extends ChangeNotifier {
     final http = _client;
     _socket = null;
     _client = null;
+    _stopLinkWatch();
+    _syncEpoch++;
     _forgetPairing();
     _changed(); // Update the button immediately, even if the network is gone.
     if (socket != null) {
@@ -1007,14 +1075,7 @@ class EcosystemController extends ChangeNotifier {
       if (_socket != socket || !enabled || data is! Map) return;
       final kind = data['kind'];
       if (kind == 'disconnect') {
-        _socket = null;
-        final http = _client;
-        _client = null;
-        _forgetPairing(message: 'Device disconnected');
-        _changed();
-        try { await socket.close(1000, 'Disconnected').timeout(const Duration(seconds: 3)); }
-        catch (_) {}
-        http?.close(force: true);
+        _endSocket(socket, explicit: true);
         return;
       }
       if (kind == 'sync-state' || kind == 'remove-screenshot' || kind == 'screenshot-removed') return;
@@ -1116,6 +1177,7 @@ class EcosystemController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _stopLinkWatch();
     screen.dispose();
     _syncPaused.dispose();
     _peerKind.dispose();
