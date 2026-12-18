@@ -20,8 +20,7 @@ class LoadingSpinner extends StatelessWidget {
 
 typedef BusyAction = FutureOr<void> Function();
 
-/// Remembers that an action is still running, so that its button can show a
-/// spinner and cannot be pressed twice.
+/// Prevent duplicate taps while an action runs.
 mixin _RunsAction<T extends StatefulWidget> on State<T> {
   bool running = false;
 
@@ -39,8 +38,7 @@ mixin _RunsAction<T extends StatefulWidget> on State<T> {
 
 enum ButtonKind { filled, tonal, outlined }
 
-/// The app's button. It shows a spinner in place of its icon while the future
-/// returned by [onPressed] is running, or while [busy] is true.
+/// Show a spinner during [onPressed] or [busy].
 class BusyButton extends StatefulWidget {
   const BusyButton({
     super.key,

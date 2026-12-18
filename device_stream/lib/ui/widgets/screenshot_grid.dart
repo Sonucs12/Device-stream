@@ -16,8 +16,7 @@ enum _ImageAction { view, open, copy, save, remove }
 bool get _mobile => defaultTargetPlatform == TargetPlatform.android ||
     defaultTargetPlatform == TargetPlatform.iOS;
 
-/// Decode a bounded thumbnail in memory, preserving the original aspect ratio.
-/// The original file is unchanged and used directly by the full image viewer.
+/// Bound thumbnail memory; keep original for full view.
 ImageProvider _thumbnail(File file, int pixels) => ResizeImage(
   FileImage(file), width: pixels, height: pixels, policy: ResizeImagePolicy.fit,
 );
@@ -64,8 +63,7 @@ Future<void> showScreenshotMenu(BuildContext context, EcosystemItem item, {
   }
 }
 
-/// Only the pictures. Windows shows the actions on hover; on a phone a tap
-/// opens a sheet with them.
+/// Hover actions on Windows; tap for mobile sheet.
 class ScreenshotGrid extends StatelessWidget {
   const ScreenshotGrid({
     super.key,

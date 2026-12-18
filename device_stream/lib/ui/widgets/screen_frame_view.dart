@@ -5,8 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/screen_share_controller.dart';
 
-/// Draws the newest received frame. Only this widget rebuilds per frame, and
-/// frames that arrive while one is still decoding are replaced by the newest.
+/// Decode only the newest pending frame; isolate video updates.
 class ScreenFrameView extends StatefulWidget {
   const ScreenFrameView({super.key, required this.controller});
   final ScreenShareController controller;

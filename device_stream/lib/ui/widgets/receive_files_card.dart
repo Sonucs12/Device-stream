@@ -118,8 +118,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  // Only foreground Transfers may open an offer. Existing health checks
-  // already publish revisions, so this adds no network polling or timers.
+  // Open offers only on foreground Transfers; reuse health checks.
   void _schedulePrompt() {
     if (_promptScheduled || !_canListen || _handlingOffer) return;
     final items = widget.connections.items;
@@ -348,8 +347,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
           downloadOnly: !watch,
         );
       } else {
-        // Never queue an accepted snapshot if the sender edited or withdrew it
-        // while the dialog was open. Old transfer URLs are revoked server-side.
+        // Reject a changed or withdrawn offer before queuing.
         if (hasOffer) {
           await client.ping();
           widget.connections.refreshOfferState(client);
@@ -413,8 +411,7 @@ class _ReceiveFilesCardState extends State<ReceiveFilesCard> with RestorationMix
                 ValueListenableBuilder<bool>(
                   valueListenable: _ready,
                   builder: (context, ready, _) {
-                    // Reviewing a request suspends broadcast discovery, but
-                    // already authenticated online devices can still offer files.
+                    // Pause discovery during review, not authenticated offers.
                     final available = ready || online.isNotEmpty;
                     return OnlineDot(
                       online: available,

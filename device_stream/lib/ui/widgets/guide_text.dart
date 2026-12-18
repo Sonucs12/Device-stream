@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Small shared renderer for offline guide prose. Only paired **markers**
-/// are interpreted; surrounding text retains the inherited Material style.
+/// Render paired bold markers using the inherited text style.
 class GuideText extends StatelessWidget {
   const GuideText(this.text, {super.key});
   final String text;

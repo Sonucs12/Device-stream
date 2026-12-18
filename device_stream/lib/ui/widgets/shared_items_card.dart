@@ -5,8 +5,7 @@ import '../../models/shared_item.dart';
 import 'file_icon.dart';
 import 'file_name_text.dart';
 
-/// Shared visual treatment for the default selection and each device's
-/// customized selection. Uses the same surface tokens in both themes.
+/// Shared layout for default and per-device selections.
 class SharedItemsCard extends StatelessWidget {
   const SharedItemsCard({super.key, required this.label, required this.items});
 

@@ -12,8 +12,7 @@ class Option<T> {
   final Color? iconColor;
 }
 
-/// A list of choices in a bottom sheet, used by every menu. It can be swiped
-/// closed; a long list scrolls first and then pulls the sheet down.
+/// Shared scrollable and dismissible options sheet.
 Future<T?> showOptions<T>(
   BuildContext context, {
   required String title,

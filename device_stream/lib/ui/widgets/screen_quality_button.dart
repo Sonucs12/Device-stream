@@ -5,8 +5,7 @@ import '../../core/capture_profile.dart';
 import 'settings_row_style.dart';
 import 'settings_sheet.dart';
 
-/// The card, viewer and fullscreen viewer all use the same quality sheet.
-/// The sheet listens to quality only, never to incoming video frames.
+/// Shared quality sheet; independent of incoming frames.
 class ScreenQualityButton extends StatelessWidget {
   const ScreenQualityButton({super.key, required this.controller, this.tonal = false, this.dismissOnStop = false});
   final ScreenShareController controller;

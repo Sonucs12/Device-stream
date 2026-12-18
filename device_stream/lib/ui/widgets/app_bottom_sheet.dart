@@ -1,9 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
-/// Content-sized modal, capped at the available screen height. Dragging at
-/// the top of the content moves the whole route, not a second sheet extent.
-/// No half-height, expansion or intermediate snap points.
+/// Content-sized modal; drag the route without intermediate snap points.
 Future<T?> showAppBottomSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -52,16 +50,14 @@ Future<T?> showAppBottomSheet<T>({
   } finally {
     finished = true;
     dismissListenable?.removeListener(checkDismiss);
-    // The result future completes when popped, before the exit animation.
-    // Keep the externally-owned controller alive until the route is removed.
+    // Keep the controller until the exit animation ends.
     final completed = route?.completed;
     if (completed != null) await completed;
     controller.dispose();
   }
 }
 
-/// A deliberate downward touch drag can move the route once the scrollable
-/// reaches its top. Ballistic scrolling and mouse-wheel events never dismiss it.
+/// Only a downward touch drag at scroll top can dismiss.
 class _SheetScrollDrag extends StatefulWidget {
   const _SheetScrollDrag({required this.controller, required this.child});
   final AnimationController controller;
@@ -109,22 +105,19 @@ class _SheetScrollDragState extends State<_SheetScrollDrag> {
     final route = ModalRoute.of(context);
     if (route?.isCurrent != true) return;
     final controller = widget.controller;
-    // Preserve the existing dismissal rules: a downward fling or a pull
-    // past half the sheet. An upward fling or a cancelled touch restores it.
+    // Dismiss on downward fling or half-height pull; otherwise restore.
     final shouldClose = !cancelled && (velocity > 700 ||
         (velocity >= -700 && controller.value < 0.5));
     final details = DragEndDetails(
       velocity: Velocity(pixelsPerSecond: Offset(0, cancelled ? 0 : velocity)),
       primaryVelocity: cancelled ? 0 : velocity,
     );
-    // Let the actual modal's native callback suspend its easing curve at the
-    // current position. This avoids a jump when switching from drag to settle.
+    // Suspend easing during drag to avoid a jump.
     sheet?.onDragEnd?.call(details, isClosing: shouldClose);
     if (shouldClose) {
       _closing = true;
       if (velocity <= 700) {
-        // Retain a smooth exit after a deliberate, slow pull. Flutter scales
-        // the reverse duration by the remaining fraction; avoid a tiny tail.
+        // Keep slow-pull exit animation smooth.
         final nativeExit = controller.reverseDuration ??
             controller.duration ?? const Duration(milliseconds: 200);
         final remaining = controller.value.clamp(.25, 1.0).toDouble();
@@ -170,8 +163,7 @@ class _SheetScrollDragState extends State<_SheetScrollDrag> {
             .clamp(1.0, double.infinity).toDouble();
         _distance = 0;
         _dragging = true;
-        // Flutter's modal normally applies an easing curve to its controller.
-        // Its public drag-start callback switches to linear finger tracking.
+        // Use native drag start for linear finger tracking.
         final details = notification.dragDetails!;
         _nativeSheet?.onDragStart?.call(DragStartDetails(
           globalPosition: details.globalPosition,
@@ -205,8 +197,7 @@ class _SheetScrollDragState extends State<_SheetScrollDrag> {
       child: NotificationListener<ScrollNotification>(
         onNotification: _onScroll,
         child: ScrollConfiguration(
-          // Clamp only inside sheets so even short lists can hand a downward
-          // touch pull to the route rather than bounce and auto-dismiss.
+          // Clamp sheet scrolling so short lists can hand off drags.
           behavior: ScrollConfiguration.of(context).copyWith(
             physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
             overscroll: false,

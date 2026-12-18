@@ -6,8 +6,7 @@ import '../models/nearby_device.dart';
 import 'identity_store.dart';
 import 'network_service.dart';
 
-/// Finds sharing devices with UDP broadcast. It works on any local network or
-/// hotspot and needs neither internet nor location.
+/// Find local peers via UDP broadcast.
 const discoveryPort = 45454;
 // Separate from sharing and Ecosystem discovery; only waiting receivers reply.
 const receiverDiscoveryPort = 45456;
@@ -64,8 +63,7 @@ class DiscoveryResponder {
 
 enum DiscoveryState { checking, searching, noNetwork, complete, failed }
 
-/// Runs a finite sequence of probes, checking the local interface before each.
-/// The wait after the final probe lets its replies arrive before closing.
+/// Limit probes and allow time for the final replies.
 Future<DiscoveryState> runDiscoveryRounds({
   required Future<List<String>> Function() addresses,
   required Future<void> Function(List<String>) probe,
@@ -151,8 +149,7 @@ class DeviceFinder {
       onState?.call(DiscoveryState.searching);
     }
     if (_stopped) return;
-    // Bind a probe to each actual interface as well as the default route.
-    // This matters when Windows or Android has Wi-Fi and tethering together.
+    // Probe each interface to cover Wi-Fi and tethering.
     for (final address in own.toSet()) {
       if (_stopped) return;
       try {

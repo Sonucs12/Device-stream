@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// The app's text box. Its border glows in smoothly when focused, and tapping
-/// anywhere else takes the cursor away.
+/// Shared input with animated focus border.
 class AppTextField extends StatefulWidget {
   const AppTextField({
     super.key,

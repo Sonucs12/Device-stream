@@ -39,8 +39,7 @@ String get _assetName {
       : 'MyStream.apk';
 }
 
-/// A small HTTPS probe of the update provider. A local hotspot or Wi-Fi
-/// connection alone does not prove internet access. No release data is fetched.
+/// Probe internet reachability without fetching release data.
 Future<bool> canReachUpdateServer() async {
   const deadline = Duration(seconds: 8);
   final client = HttpClient()..connectionTimeout = deadline;
@@ -181,8 +180,7 @@ Future<File> downloadUpdate(
 Future<bool> _matches(File file, String digest) async =>
     digest == 'sha256:${await sha256.bind(file.openRead()).first}';
 
-/// Android's own download manager: as fast as a browser, it survives network
-/// drops and shows its progress in the notifications.
+/// Use Android DownloadManager for resumable downloads.
 Future<File> _downloadBySystem(
   UpdateInfo update,
   void Function(double progress) onProgress,

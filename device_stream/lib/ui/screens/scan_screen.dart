@@ -17,8 +17,7 @@ String rejectedQrMessage(String value, ScanPurpose purpose) {
   return 'This is not the right MyStream code.';
 }
 
-/// A small scanning window, as in payment apps. Returns the first code that
-/// [accepts] approves.
+/// Returns the first code approved by [accepts].
 class ScanScreen extends StatefulWidget {
   const ScanScreen({super.key, required this.accepts, this.purpose = ScanPurpose.general});
 

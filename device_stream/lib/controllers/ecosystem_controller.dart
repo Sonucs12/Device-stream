@@ -59,8 +59,7 @@ bool isSensitiveClipboard(String text) =>
     RegExp(r'^\s*\d{4,8}\s*$').hasMatch(text) ||
     RegExp(r'(password|passcode|otp|verification code|secret key)\s*[:=]', caseSensitive: false).hasMatch(text);
 
-/// One explicitly approved peer, with a separate local-only discovery port.
-/// Pairing grants ecosystem messages only; never grants access to folders.
+/// One approved local peer; no folder access.
 class EcosystemController extends ChangeNotifier {
   EcosystemController(this._name, {SettingsController? settings,
     Future<List<String>> Function()? linkAddresses})
@@ -75,8 +74,7 @@ class EcosystemController extends ChangeNotifier {
 
   static const _native = MethodChannel('devicestream/ecosystem');
 
-  /// Screen sharing over this same verified connection. Frames and prompts
-  /// have their own notifiers, so they never rebuild the history cards.
+  /// Screen state and frames update independently.
   late final WindowsScreenCapture _windowsCapture = WindowsScreenCapture(onFrame: (bytes) => screen.onCapturedFrame(bytes),
     onStopped: () => screen.onCaptureStopped(), canSend: () => screen.canSendFrame);
   late final ScreenShareController screen = ScreenShareController(
@@ -147,8 +145,7 @@ class EcosystemController extends ChangeNotifier {
       final addresses = await _linkAddresses();
       if (!_disposed && _socket == socket && addresses.isEmpty) _lost(socket);
     } catch (_) {
-      // Interface enumeration may fail transiently; the socket heartbeat
-      // independently detects a dead peer.
+      // Let heartbeat detect loss if interface checks fail.
     } finally { _checkingLink = false; }
   }
 
@@ -205,8 +202,7 @@ class EcosystemController extends ChangeNotifier {
   List<EcosystemItem> get items => List.unmodifiable(_items);
   bool get connected => _socket != null;
 
-  // Sync state has its own listenable: changing it does not rebuild history,
-  // image thumbnails, the device graphic or the rest of the page.
+  // Keep sync updates separate from history.
   final _syncPaused = ValueNotifier<bool>(false);
   ValueListenable<bool> get syncPausedListenable => _syncPaused;
   bool get syncPaused => _syncPaused.value;
@@ -305,8 +301,7 @@ class EcosystemController extends ChangeNotifier {
           response.statusCode = HttpStatus.conflict;
           return;
         }
-        // Replace only a disconnected session, never a live peer. Cancel
-        // outstanding retries before accepting a new verification request.
+        // Replace disconnected sessions and cancel old retries.
         _forgetPairing();
         // User verifies the displayed certificate code before granting a token.
         final raw = request.uri.queryParameters['name'] ?? 'Nearby device';
@@ -498,8 +493,7 @@ class EcosystemController extends ChangeNotifier {
     _cancelReconnectWork();
     _socketSubscription = socket.listen((message) {
       if (_socket != socket) return;
-      // Tiny control frames bypass the bounded image/data queue. Applying
-      // them before the next payload arrives also preserves resume ordering.
+      // Handle control frames before queued payloads.
       if (message is! String) {
         if (message is List<int>) screen.handleBinary(message);
         return;
@@ -566,8 +560,7 @@ class EcosystemController extends ChangeNotifier {
         _pendingScreenshotRemovals.remove(id);
         return true;
       }
-      // Control frames bypass the bounded image queue, even while sync is
-      // paused. A tombstone prevents an already queued image reappearing.
+      // Bypass the queue; tombstones prevent stale images returning.
       final item = _items.where((x) => x.id == id).firstOrNull;
       if (item != null && (item.sent || item.kind != EcosystemKind.screenshot ||
           item.sessionEpoch != _epoch)) return true;
@@ -579,8 +572,7 @@ class EcosystemController extends ChangeNotifier {
     } catch (_) { return false; }
   }
 
-  /// Remove a sent image from history, not the source photo or saved copies.
-  /// Return whether removal was requested from the original paired peer.
+  /// Retract history from the original peer, not saved files.
   bool removeSentScreenshot(EcosystemItem item) {
     if (_disposed || !item.sent || item.kind != EcosystemKind.screenshot ||
         !_items.contains(item)) return false;
@@ -645,8 +637,7 @@ class EcosystemController extends ChangeNotifier {
     _retryFinder = null;
   }
 
-  // The responder may wait for a previously approved peer for a short time,
-  // but stale credentials never keep the UI stuck indefinitely.
+  // Expire unused pairing credentials.
   void _startReconnectWindow() {
     _reconnectExpiry?.cancel();
     final epoch = _epoch;
@@ -692,8 +683,7 @@ class EcosystemController extends ChangeNotifier {
     });
   }
 
-  // Invalidate asynchronous operations before releasing the old credentials.
-  // An old HTTP or WebSocket completion cannot change a new pairing's state.
+  // Invalidate callbacks before releasing credentials.
   void _forgetPairing({String? message}) {
     screen.reset();
     _epoch++;
@@ -794,8 +784,7 @@ class EcosystemController extends ChangeNotifier {
       if (value) {
         var granted = await _native.invokeMethod<bool>('startScreenshots') ?? false;
         if (!granted) {
-          // Newer Android uses Photos, older Android uses Storage.
-          // Recheck native permission after either request.
+          // Recheck permission after either Android permission request.
           await Permission.photos.request();
           granted = await _native.invokeMethod<bool>('startScreenshots') ?? false;
           if (!granted) {
@@ -857,8 +846,7 @@ class EcosystemController extends ChangeNotifier {
     _clipboardTimer = Timer.periodic(const Duration(milliseconds: 750), (_) => unawaited(_pollClipboard()));
   }
 
-  /// Copying an item locally must not send it straight back to its source.
-  /// Puts the picture itself on this device's clipboard.
+  /// Copy without echoing the received item.
   Future<void> copyImage(EcosystemItem item, {bool Function()? allowed}) =>
       _writeClipboard(() async {
         final file = item.file;
@@ -867,8 +855,7 @@ class EcosystemController extends ChangeNotifier {
         if (Platform.isWindows) {
           await copyImageToWindowsClipboard(file, allowed: allowed);
         } else if (Platform.isAndroid) {
-          // Keep the clipboard's URI separate from the ten-item history.
-          // Otherwise clearing history or receiving more images breaks paste.
+          // Keep clipboard images independent of history eviction.
           final root = await getTemporaryDirectory();
           final folder = Directory(p.join(root.path, 'ecosystem-clipboard'));
           await folder.create(recursive: true);
@@ -897,8 +884,7 @@ class EcosystemController extends ChangeNotifier {
         }
       });
 
-  // Serialize manual and automatic clipboard writes. Windows polling must
-  // not observe our own writes before the sequence number is acknowledged.
+  // Serialize clipboard writes to prevent sync echoes.
   Future<void> _writeClipboard(Future<void> Function() write) {
     final next = _clipboardWrites.then((_) async {
       if (_disposed) return;
@@ -949,8 +935,7 @@ class EcosystemController extends ChangeNotifier {
         if (allowed?.call() == false) return;
         _lastClipboard = text;
         if (Platform.isAndroid) {
-          // Mark the value in the native observer BEFORE writing, so a later
-          // focus change cannot re-send this received text to its source.
+          // Suppress clipboard echoes before writing.
           if (await _native.invokeMethod<bool>('copyText', text) != true) {
             throw StateError('Could not copy text');
           }
@@ -967,8 +952,7 @@ class EcosystemController extends ChangeNotifier {
       if (item.kind == EcosystemKind.screenshot) {
         await copyImage(item, allowed: allowed);
       } else {
-        // Never automatically propagate likely passwords or OTPs, even
-        // when an older peer sends one explicitly.
+        // Do not auto-copy likely passwords or OTPs.
         if (isSensitiveClipboard(item.value)) return;
         await copyText(item.value, allowed: allowed);
       }

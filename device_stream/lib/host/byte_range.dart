@@ -10,8 +10,7 @@ class ByteRange {
   /// False when the range lies outside the file (HTTP 416).
   bool get isSatisfiable => start <= end;
 
-  /// Returns null when the header is absent or unsupported, which means the
-  /// whole file should be sent.
+  /// Null means no supported range; send the whole file.
   static ByteRange? parse(String? header, int fileLength) {
     if (header == null) return null;
     final match = RegExp(r'^bytes=(\d*)-(\d*)$').firstMatch(header.trim());

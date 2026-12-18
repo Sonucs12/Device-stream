@@ -13,8 +13,7 @@ import 'busy_button.dart';
 import 'online_dot.dart';
 import 'edge_scroll_area.dart';
 
-/// The same Nearby dialog for both file transfers and Ecosystem. The discovery
-/// port determines which service is visible; file sessions are optional.
+/// Shared discovery dialog; port selects the service.
 Future<NearbyDevice?> showNearbyDialog(
   BuildContext context, {
   ConnectionsController? connections,
@@ -33,8 +32,7 @@ Future<NearbyDevice?> showNearbyDialog(
   ),
 );
 
-/// One shared discovery list for Watch, Receive files and Ecosystem. Hidden routes,
-/// inactive tabs and backgrounded apps never continue broadcasting.
+/// Stop discovery on hidden routes, inactive tabs or backgrounding.
 class NearbyList extends StatefulWidget {
   const NearbyList({
     super.key,
@@ -160,8 +158,7 @@ class _NearbyListState extends State<NearbyList> with WidgetsBindingObserver {
         }
         return;
       }
-      // Start immediately after a network change; otherwise use quiet
-      // refresh rounds so a host that starts sharing later appears itself.
+      // Scan on network changes and quiet refresh rounds.
       if (key != _networkKey || _state == DiscoveryState.noNetwork) {
         _scan();
       } else if (++_idleChecks >= 2) {

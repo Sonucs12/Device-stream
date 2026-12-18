@@ -6,8 +6,7 @@ import '../options_sheet.dart';
 import 'player_menus.dart';
 import 'seek_bar.dart';
 
-/// The overlay drawn above the video. Wide windows show every tool; phones show
-/// the main ones and put the rest behind the three dots.
+/// Video controls; overflow tools on narrow screens.
 class PlayerControls extends StatelessWidget {
   const PlayerControls({
     super.key,

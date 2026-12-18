@@ -50,8 +50,7 @@ String verificationCode(String fingerprint) {
   return value.toString().padLeft(6, '0');
 }
 
-/// An HTTPS client that trusts exactly one certificate and always connects
-/// directly to the other device.
+/// Direct HTTPS client pinned to one certificate.
 HttpClient newPinnedClient(String fingerprint) =>
     HttpClient(context: SecurityContext(withTrustedRoots: false))
       ..connectionTimeout = const Duration(seconds: 4)

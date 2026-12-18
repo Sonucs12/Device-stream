@@ -134,8 +134,7 @@ class PairingVerificationDialog extends StatelessWidget {
   );
 }
 
-/// Keep the PIN visible only during a real new pairing request. Existing
-/// sessions do not need a code. Remove this exact route, not another dialog.
+/// Show PIN only for new pairing; dismiss its own route.
 Future<T> withPairingVerification<T>(
   BuildContext context, {
   required String deviceName,
@@ -163,8 +162,7 @@ Future<T> withPairingVerification<T>(
 }
 
  
-/// Reuse the existing verification panel and expire the exact approval route
-/// before the sender's network request times out.
+/// Expire the approval dialog before the sender times out.
 Future<bool> approveFileOffer(BuildContext context, {
   required String deviceName,
   required String code,

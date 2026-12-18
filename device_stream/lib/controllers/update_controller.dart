@@ -88,8 +88,7 @@ class UpdateController extends ChangeNotifier {
       status == UpdateStatus.downloading ||
       status == UpdateStatus.installing;
 
-  // Only lookup data here. A late result after a timeout cannot modify UI
-  // state or discard a previously verified package.
+  // Late update checks must not change UI or verified files.
   Future<({UpdateInfo? next, File? cached, bool velopackReady})> _lookupUpdate() async {
     if (_managedWindows && _updateLookup == null) {
       final next = await checkVelopackUpdate();
@@ -106,8 +105,7 @@ class UpdateController extends ChangeNotifier {
     return (next: next, cached: cached, velopackReady: false);
   }
 
-  // A native Velopack check may still be running after the UI deadline.
-  // Reuse it instead of starting a second concurrent native operation.
+  // Reuse a pending native check after UI timeout.
   Future<({UpdateInfo? next, File? cached, bool velopackReady})> _pendingCheck() =>
       _checkWork ??= _lookupUpdate().whenComplete(() { _checkWork = null; });
 
@@ -160,9 +158,7 @@ class UpdateController extends ChangeNotifier {
       return;
     }
     try {
-      // Reuse an already downloaded package rather than downloading again.
-      // When GitHub provides a checksum,
-      // reverify it; otherwise only reuse this session's completed file.
+      // Reuse verified packages; without a hash, trust only this session's download.
       File? file;
       if (hasDownloadedUpdate && next.digest == null) {
         final saved = _downloadedFile!;

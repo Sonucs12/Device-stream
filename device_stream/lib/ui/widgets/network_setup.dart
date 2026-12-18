@@ -7,8 +7,7 @@ import '../../services/network_service.dart';
 import 'dialog_details.dart';
 import 'messages.dart';
 
-/// Open Android's own Wi-Fi panel directly. The native bridge falls back to
-/// system settings when a compact panel is not available.
+/// Open Wi-Fi panel; fall back to system settings.
 Future<bool> openPairingSettings(BuildContext context) async {
   final opened = await AndroidBridge.openConnectionSettings('wifi');
   if (!opened && context.mounted) {

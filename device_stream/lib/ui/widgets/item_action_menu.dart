@@ -10,8 +10,7 @@ class ItemMenuAction<T> {
   final String? description;
 }
 
-/// One theme-aware, cursor-anchored desktop menu and touch bottom sheet.
-/// Callers supply only metadata, allowed actions and their own callbacks.
+/// Shared cursor menu on desktop and action sheet on touch.
 Future<T?> showItemActionMenu<T>(
   BuildContext context, {
   required String title,

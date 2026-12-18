@@ -69,8 +69,7 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin, Wi
     registerForRestoration(_receiveRoute, 'receive_qr');
   }
   final _link = TextEditingController();
-  /// What is being connected: "scan", "link", "receive" or a nearby device's
-  /// fingerprint. Its button shows the spinner.
+  /// Active connection target; its button shows progress.
   String? _connecting;
   bool get _busy => _connecting != null;
   final _sharePrompts = OfferPromptGate();
@@ -129,8 +128,7 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin, Wi
 
   String get _myName => widget.settings.value.deviceName;
 
-  /// One scanner for both kinds of code: watch another device, or send this
-  /// phone's files to a computer that is showing a code.
+  /// Scan Watch or Send pairing codes.
   Future<void> _scan() async {
     final value = await scanCode(
       context,
@@ -312,8 +310,7 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin, Wi
                 ),
               ],
             ),
-            // The link and its button form a second group, set apart from the
-            // QR code buttons.
+            // Group the link separately from QR actions.
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Column(

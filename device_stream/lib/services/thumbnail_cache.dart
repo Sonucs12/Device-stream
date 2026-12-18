@@ -11,8 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import '../client/remote_client.dart';
 import '../models/remote_entry.dart';
 
-/// Small copies of remote pictures kept on disk, so going back to a folder
-/// does not load them again.
+/// Disk cache for remote thumbnails.
 class ThumbnailCache {
   ThumbnailCache._();
 

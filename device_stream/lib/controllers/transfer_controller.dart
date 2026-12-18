@@ -20,8 +20,7 @@ import 'settings_controller.dart';
 
 enum TransferStatus { running, paused, done, failed }
 
-/// State of one download. Each row listens to its own [Transfer], so progress
-/// updates rebuild only that row.
+/// Per-transfer state isolates progress updates.
 class Transfer extends ChangeNotifier {
   Transfer(this._download, this._id, this._blocked);
 
@@ -162,8 +161,7 @@ class Transfer extends ChangeNotifier {
     }
   }
 
-  /// Stop a queued, paused or running transfer and discard its incomplete data.
-  /// A file already successfully renamed into the library is never deleted.
+  /// Discard partial data only; never delete a saved file.
   Future<bool> discard() async {
     if (cancelling || status == TransferStatus.done) return false;
     cancelling = true;
@@ -205,8 +203,7 @@ class Transfer extends ChangeNotifier {
   void _onProgress(int bytes) {
     received = bytes;
     if (_sinceNotice.elapsedMilliseconds >= 1000) _notice();
-    // At most four visual progress notifications per second. I/O and
-    // transfer control continue independently at full speed.
+    // Limit visual updates to 4 Hz, not transfer speed.
     if (_sinceUpdate.elapsedMilliseconds < 250) return;
     _sinceUpdate.reset();
     notifyListeners();
@@ -223,8 +220,7 @@ class Transfer extends ChangeNotifier {
   }
 }
 
-/// Downloads in progress, and the files already saved on this device. It
-/// notifies when either list changes, not on progress.
+/// Notifies on list changes, not byte progress.
 class TransferController extends ChangeNotifier {
   TransferController(this._settings) {
     refresh();
@@ -304,8 +300,7 @@ class TransferController extends ChangeNotifier {
   static String _versionKey(String key, RemoteEntry entry) =>
       '$key|${entry.size}|${entry.modified}';
 
-  /// Open only the correct remote file, via the permission-checked download
-  /// pipeline. An unrelated local file with the same name is not equivalent.
+  /// Verify remote file identity and download permission.
   Future<String?> openRemote(RemoteClient client, RemoteEntry entry) async {
     if (entry.isDirectory || isRunnable(entry.name)) return 'This file cannot be opened from DeviceStream.';
     if (!client.downloadsAllowed.value) return downloadDeniedMessage;
@@ -393,8 +388,7 @@ class TransferController extends ChangeNotifier {
       (t) => t.key == key && (t.status == TransferStatus.running || t.cancelling || t.status == TransferStatus.done),
     );
     if (busy) return null;
-    // A stopped attempt may hold an old token, so it is replaced. The new one
-    // continues from the same partial file.
+    // Replace stale tokens while retaining partial data.
     final previous = _items.where((t) => t.key == key).firstOrNull;
     if (previous != null) {
       previous.stopMonitoring();

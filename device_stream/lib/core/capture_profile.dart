@@ -1,7 +1,6 @@
 enum ScreenQuality { high, low }
 
-/// Keep text sharp in High mode, reducing frame rate and JPEG quality before
-/// resolution. Low mode explicitly trades resolution for smoother capture.
+/// High prioritizes text clarity; Low trades resolution for speed.
 class CaptureProfile {
   const CaptureProfile(this.quality, this.maxSide, this.interval);
 

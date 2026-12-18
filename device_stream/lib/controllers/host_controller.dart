@@ -84,8 +84,7 @@ class HostController extends ChangeNotifier {
   bool get hasBrowsableShare => isSharing && ((!_sending && _sharedItems.isNotEmpty) ||
       devices.value.any((device) => !device.revoked && (device.sharedItems?.isNotEmpty ?? false)));
 
-  // An open invitation is not an ongoing send. Paused and interrupted
-  // transfers remain stoppable until they finish or are cancelled.
+  // Paused and interrupted sends remain cancellable.
   bool _isSendTransfer(OutgoingTransfer transfer) =>
       transfer.directTransfer;
   bool get hasActiveSends => _server?.registry.sessions.any((session) =>
@@ -171,8 +170,7 @@ class HostController extends ChangeNotifier {
 
   Directory? _emptyShare;
 
-  /// Pair before selecting any files. The only initial share is a new,
-  /// private, empty directory, not the user's storage.
+  /// Pair with a private empty folder first.
   Future<void> connectFirst() async {
     if (busy || isSharing) return;
     Directory? created;

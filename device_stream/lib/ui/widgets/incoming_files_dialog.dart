@@ -106,8 +106,7 @@ class _IncomingFilesDialogState extends State<IncomingFilesDialog> {
                       ),
                     for (final file in files)
                       ListTile(
-                        // The checkbox alone indicates selection; don't add
-                        // a second visual highlight when the mouse moves over.
+                        // Use only the checkbox to show selection.
                         hoverColor: Colors.transparent,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                         leading: Icon(file.isDirectory ? LucideIcons.folder : fileIcon(file.name), color: theme.colorScheme.primary),

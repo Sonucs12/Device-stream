@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/device_kind.dart';
 
-/// Shared device silhouettes for Ecosystem and Receive files.
-/// [center] is the center of the screen, not the stand.
+/// Shared device art; [center] refers to the screen.
 void paintDevice(Canvas canvas, Offset center, DeviceKind kind, {
   required Color edge, required Color shell, required Color screen,
 }) {

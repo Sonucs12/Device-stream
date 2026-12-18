@@ -3,8 +3,7 @@ import 'package:media_kit/media_kit.dart';
 
 import '../../../core/formatters.dart';
 
-/// Position, buffered amount and duration. Only this widget rebuilds as the
-/// video plays.
+/// Isolate playback position and buffer updates.
 class SeekBar extends StatefulWidget {
   const SeekBar({super.key, required this.player});
 

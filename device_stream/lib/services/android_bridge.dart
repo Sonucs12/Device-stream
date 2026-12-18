@@ -85,8 +85,7 @@ class AndroidBridge {
   static Future<void> cancelNotification(int id) =>
       _invoke('cancelNotification', id);
 
-  /// Opens a file from the download folder in the phone's default app.
-  /// Returns false when no app can open it.
+  /// Open a saved file; return false if no app can handle it.
   static Future<bool> openFile(String path) async =>
       await _query<bool>('openFile', path) ?? false;
 
@@ -157,8 +156,7 @@ class AndroidBridge {
   static Future<void> openSettings(String page) =>
       _invoke('openSettings', page);
 
-  /// False opens installation settings; the native bridge resumes the handoff
-  /// on return if the user grants permission.
+  /// Resume installation after permission is granted in settings.
   static Future<bool> installApk(String path) async =>
       await _channel.invokeMethod<bool>('installApk', path) ?? false;
 

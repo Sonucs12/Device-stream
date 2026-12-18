@@ -17,8 +17,7 @@ class SavedFile {
   String get name => p.basename(file.path);
 }
 
-/// The files in the app's download folder, newest first. They stay listed
-/// after disconnecting or closing the app.
+/// Lists saved files, newest first.
 Future<List<SavedFile>> listDownloads() async {
   final result = <SavedFile>[];
   try {
@@ -38,8 +37,7 @@ Future<List<SavedFile>> listDownloads() async {
   return result;
 }
 
-/// Opens a downloaded file in the default app. Returns a message if it could
-/// not be opened.
+/// Opens a saved file or returns an error message.
 Future<String?> openDownload(String path) async {
   final runnable = isRunnable(path);
   if (Platform.isAndroid) {
@@ -48,8 +46,7 @@ Future<String?> openDownload(String path) async {
         ? null
         : 'No app on this phone can open this file.';
   }
-  // Explorer is started directly, never through a command line shell.
-  // Programs are only shown in their folder, not started.
+  // Open Explorer directly; never execute the selected file.
   try {
     await Process.start(
       'explorer.exe',
@@ -66,8 +63,7 @@ Future<String?> openDownload(String path) async {
 Future<String?> shareDownload(String path) async =>
     await AndroidBridge.shareFile(path) ? null : 'Could not share this file.';
 
-/// Windows selects the file in Explorer. Android opens its containing folder
-/// when the installed file manager supports directory document URIs.
+/// Reveal the file on Windows or its folder on Android.
 Future<String?> showDownloadInFolder(String path) async {
   if (Platform.isAndroid) {
     return await AndroidBridge.showInFolder(path)

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Compact filename for list rows and selection dialogs. The tooltip retains
-/// the original name for mouse hover or a long press on a touch device.
+/// Truncate filenames; show the full name in a tooltip.
 class FileNameText extends StatelessWidget {
   const FileNameText(this.name, {super.key, this.style});
 

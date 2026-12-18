@@ -93,18 +93,14 @@ class WindowsPatchMismatch implements Exception {
   String toString() => message;
 }
 
-/// Start the installer through a short, observable PowerShell launcher.
-/// Windows Start-Process creates an independent process with its own output
-/// files. The launcher exits only after the child has loaded the plan.
+/// Launch an independent installer and wait for plan readiness.
 Future<void> launchWindowsInstaller(Directory work, {bool handshakeOnly = false}) async {
   final launcher = File(p.join(work.path, 'launch.ps1'));
   final entry = File(p.join(work.path, 'installer-entry.ps1'));
   final ready = File(p.join(work.path, 'ready'));
   await launcher.writeAsString(windowsLauncherScript);
   await entry.writeAsString(windowsInstallerEntryScript);
-  // Process.run waits for the output streams to reach EOF. A Windows child
-  // can inherit a pipe handle, causing a circular wait: the installer waits
-  // for proceed, while the parent waits for a pipe that stays open.
+  // Inherited pipes can deadlock the installer waiting for proceed.
   final process = await Process.start(_windowsPowerShell, [
     '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
     '-File', launcher.path,
@@ -154,9 +150,7 @@ Future<void> launchWindowsInstaller(Directory work, {bool handshakeOnly = false}
   }
 }
 
-/// The independent child reports script failures, even before the apply
-/// script has initialized its own logger. All paths are resolved locally
-/// from the script directory rather than interpolated into executable code.
+/// Report early installer failures; resolve paths locally, not in code.
 const windowsInstallerEntryScript = r'''
 param([switch]$HandshakeOnly)
 $ErrorActionPreference = 'Stop'
@@ -171,8 +165,7 @@ try {
 }
 ''';
 
-/// Run synchronously from Dart, but start the actual installer independently.
-/// Redirect its output to files rather than inheriting Dart's output pipes.
+/// Start the installer independently with output redirected to files.
 const windowsLauncherScript = r'''
 param([switch]$HandshakeOnly)
 $ErrorActionPreference = 'Stop'
@@ -204,8 +197,7 @@ try {
 }
 ''';
 
-/// Prepare while the existing app is running. Only the replacement step
-/// needs the executable and DLLs to be unlocked.
+/// Prepare before exit; replacement requires unlocked binaries.
 Future<void> installWindowsUpdate(File zip, {required int build, required bool patch}) async {
   if (!Platform.isWindows) throw UnsupportedError('Windows update only');
   final executable = Platform.resolvedExecutable;
@@ -266,8 +258,7 @@ Future<void> installWindowsUpdate(File zip, {required int build, required bool p
     await launchWindowsInstaller(work);
     exit(0);
   } catch (_) {
-    // Retain the workspace on a startup failure for diagnosis. A timed-out
-    // installer has no proceed marker and cannot modify the installed app.
+    // Keep failed workspace for diagnosis; no proceed means no replacement.
     if (!launching) {
       try { await work.delete(recursive: true); } catch (_) {}
     }

@@ -11,8 +11,7 @@ import '../models/remote_entry.dart';
 import '../services/android_bridge.dart';
 import '../services/resume_store.dart';
 
-/// Playback of the media files in one folder. It continues from where a file
-/// was stopped, and reconnects by itself when the network drops.
+/// Folder playback with resume and reconnect.
 class PlayerController {
   PlayerController({
     required this.client,

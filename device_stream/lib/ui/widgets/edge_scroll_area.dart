@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'smooth_scroll.dart';
 
-/// Shared edge-aligned scrollbar for a bounded list. The list supplies its
-/// own inner padding; the scrollbar spans the full viewport, not that padding.
+/// Align the scrollbar to the viewport, outside list padding.
 class EdgeScrollArea extends StatelessWidget {
   const EdgeScrollArea({super.key, required this.builder});
   final Widget Function(BuildContext, ScrollController) builder;
@@ -12,8 +11,7 @@ class EdgeScrollArea extends StatelessWidget {
   Widget build(BuildContext context) => SmoothScroll(
     builder: (context, controller) => ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-      // The dialog/card already owns the safe area. Do not let the
-      // scrollbar painter inherit a second screen-edge inset.
+      // Avoid a second safe-area inset for the scrollbar.
       child: MediaQuery.removePadding(
         context: context,
         removeLeft: true,

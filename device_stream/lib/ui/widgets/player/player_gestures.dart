@@ -11,11 +11,8 @@ enum _Kind { brightness, volume }
 
 typedef _Level = ({_Kind kind, double value});
 
-/// Touch and mouse control over the picture: click to pause, double click for
-/// full screen, and drag up or down for brightness (left) or volume (right).
-///
-/// Phones change the real screen brightness and media volume. Computers dim
-/// the picture and change the player's volume.
+/// Click to pause, double-click for fullscreen; drag left/right for brightness/volume.
+/// Phones use system controls; PCs use player controls.
 class PlayerGestures extends StatefulWidget {
   const PlayerGestures({
     super.key,

@@ -21,8 +21,7 @@ class Connection {
   bool shareAccepted;
 }
 
-/// Keeps connections open while the app runs, so going back to a device does
-/// not need pairing again.
+/// Retains clients to avoid pairing again.
 class ConnectionsController extends ChangeNotifier {
   ConnectionsController({Future<List<String>> Function()? addresses})
       : _addresses = addresses ?? (() => localAddresses(allowVpn: true)) {
@@ -56,8 +55,7 @@ class ConnectionsController extends ChangeNotifier {
 
   bool contains(RemoteClient client) => _items.any((c) => c.client == client);
 
-  /// Watch and Transfers share one client per certificate. Coalesce concurrent
-  /// connection attempts and never replace a live client on a transient error.
+  /// Share one client per certificate and coalesce connection attempts.
   Future<RemoteClient> connect(String fingerprint, Future<RemoteClient> Function() pair, {int? port}) {
     return _connecting.putIfAbsent(fingerprint, () =>
         _connect(fingerprint, pair, port).whenComplete(() {
@@ -89,9 +87,7 @@ class ConnectionsController extends ChangeNotifier {
           return existing.client;
         }
         if (!_still(existing)) throw const RemoteException('Connection closed.');
-        // A freshly discovered server on a different port may have restarted.
-        // Only then attempt a new pairing; ordinary network loss does not
-        // replace a client that could still be used by Watch.
+        // Only a changed server port permits a fresh pairing.
         if (port == null || port == existing.client.port) {
           throw const RemoteException('Device is not reachable. Try again when it is online.');
         }
@@ -184,8 +180,7 @@ class ConnectionsController extends ChangeNotifier {
       if (!_still(item)) return;
       // Say so at once, then look for the device again.
       _setOnline(item, false);
-      // Retain the existing known-address reconnect, independently of the
-      // health checks for other peers. Never broadcast from this retry.
+      // Retry known addresses independently, without discovery.
       _retryKnown(item);
       return;
     }

@@ -364,8 +364,7 @@ class MainActivity : FlutterActivity() {
     private fun downloads() = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
 
     private fun startUpdateDownload(url: String, name: String): Long {
-        // Keep this update's download if the system is still working on it or
-        // has finished it, so closing the app never restarts it. Drop the rest.
+        // Reuse the current update download; remove stale ones.
         var existing = -1L
         downloads().query(DownloadManager.Query()).use { cursor ->
             fun text(column: String) = cursor.getString(cursor.getColumnIndexOrThrow(column))
@@ -510,8 +509,7 @@ class MainActivity : FlutterActivity() {
         return file
     }
 
-    // Use the same system APK installer as NotesNav. Android owns the
-    // confirmation, Play Protect scan and post-install Open/Done behavior.
+    // Use Android's system installer and security checks.
     private fun openUpdateInstaller(file: File) {
         val uri = FileProvider.getUriForFile(this, "$packageName.updates", file)
         val intent = Intent(Intent.ACTION_VIEW)
@@ -543,8 +541,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    // Without this, Android sends local traffic over mobile data when the
-    // Wi-Fi network has no internet.
+    // Route local traffic over Wi-Fi even without internet.
     private fun preferWifi(enabled: Boolean) {
         val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         wifiCallback?.let { manager.unregisterNetworkCallback(it) }

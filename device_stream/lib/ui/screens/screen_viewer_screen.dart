@@ -7,8 +7,8 @@ import '../../controllers/screen_share_controller.dart';
 import '../widgets/screen_frame_view.dart';
 import '../widgets/screen_quality_button.dart';
 
-/// The other device's live screen. Leaving this page stops the session.
-/// On a phone, the fullscreen button turns to landscape and hides the bars.
+/// Live remote screen; leaving stops the session.
+/// Phone fullscreen uses landscape and hides system bars.
 class ScreenViewerScreen extends StatefulWidget {
   const ScreenViewerScreen({super.key, required this.controller, required this.peer});
   final ScreenShareController controller;

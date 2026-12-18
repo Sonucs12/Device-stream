@@ -1,9 +1,7 @@
 /// The demuxer caches compressed packets, not decoded video frames.
 const int mib = 1024 * 1024;
 
-/// Choose a bounded forward cache from the actual file and available memory.
-/// A high bitrate can need more cache even if the picture is only 720p.
-/// Unknown metadata starts at the normal 32 MiB limit.
+/// Size the forward cache by bitrate and memory; default to 32 MiB.
 int playbackCacheMiB({
   required bool audio,
   required int memoryCapMiB,
