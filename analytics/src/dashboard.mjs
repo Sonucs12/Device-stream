@@ -1,9 +1,9 @@
 export const dashboard = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DeviceStream Analytics</title><style>
+<title>MyStream Analytics</title><style>
 *{box-sizing:border-box}body{font:15px system-ui,sans-serif;background:#101817;color:#e1eeeb;margin:0}main{max-width:900px;margin:40px auto;padding:20px}h1{font-size:26px;margin:0 0 8px}p{color:#a8bab5;line-height:1.6}form{display:flex;gap:10px;flex-wrap:wrap;margin:24px 0}input,button{font:inherit;border-radius:8px;padding:12px;border:1px solid #506560}input{flex:1;min-width:210px;background:#182421;color:inherit}button{background:#8ed9cb;color:#102b25;font-weight:700;cursor:pointer}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.card{background:#1a2925;border:1px solid #30463f;border-radius:12px;padding:18px}.card span{display:block;color:#a8bab5;font-size:13px}.card strong{display:block;font-size:30px;margin-top:7px}table{width:100%;border-collapse:collapse;margin-bottom:20px}th,td{text-align:left;border-bottom:1px solid #30463f;padding:10px 5px}th{color:#a8bab5;font-size:12px}h2{font-size:18px;margin-top:28px}.scroll{overflow:auto}#message{min-height:22px}
 </style></head><body><main>
-<h1>DeviceStream Analytics</h1><p>Opt-in installations, not unique people. UTC activity windows. No file or clipboard contents are collected.</p>
+<h1>MyStream Analytics</h1><p>Opt-in installations, not unique people. UTC activity windows. No file or clipboard contents are collected.</p>
 <form id="form"><input id="token" type="password" autocomplete="off" placeholder="Admin token" aria-label="Admin token" required><button>Load statistics</button></form>
 <p id="message" role="status"></p><section id="results" hidden><div class="cards" id="cards"></div>
 <h2>Platforms</h2><div class="scroll"><table><thead><tr><th>Platform</th><th>All time</th><th>Today</th><th>7 days</th><th>30 days</th></tr></thead><tbody id="platforms"></tbody></table></div>
