@@ -33,6 +33,9 @@ class ConnectionsController extends ChangeNotifier {
 
   final _items = <Connection>[];
   final _connecting = <String, Future<RemoteClient>>{};
+  final _retrying = <Connection>{};
+  int _networkEpoch = 0;
+  bool _networkAvailable = true;
   late final Timer _timer;
   bool _pinging = false;
   bool _disposed = false;
@@ -146,7 +149,12 @@ class ConnectionsController extends ChangeNotifier {
     try {
       // An interface check is local; no requests or discovery when offline.
       try {
-        if ((await _addresses()).isEmpty) {
+        final available = (await _addresses()).isNotEmpty;
+        if (available != _networkAvailable) {
+          _networkAvailable = available;
+          _networkEpoch++;
+        }
+        if (!available) {
           for (final item in items) {
             if (_still(item)) _setOnline(item, false);
           }
@@ -158,6 +166,7 @@ class ConnectionsController extends ChangeNotifier {
   }
 
   Future<void> _check(Connection item) async {
+    if (_retrying.contains(item)) return;
     final name = item.client.deviceName;
     try {
       await item.client.ping().timeout(const Duration(seconds: 3));
@@ -175,14 +184,26 @@ class ConnectionsController extends ChangeNotifier {
       if (!_still(item)) return;
       // Say so at once, then look for the device again.
       _setOnline(item, false);
-      // Retry the known peer on the next health tick instead of blocking
-      // every other device's status behind a multi-address reconnect.
+      // Retain the existing known-address reconnect, independently of the
+      // health checks for other peers. Never broadcast from this retry.
+      _retryKnown(item);
       return;
     }
     if (_still(item)) {
       _setOnline(item, true);
       _checkDownloadPermission(item);
     }
+  }
+
+  void _retryKnown(Connection item) {
+    if (!_networkAvailable || !_still(item) || !_retrying.add(item)) return;
+    final epoch = _networkEpoch;
+    unawaited(item.client.reconnect(discover: false).then<void>((found) {
+      if (found && _still(item) && _networkAvailable && epoch == _networkEpoch) {
+        _setOnline(item, true);
+        _checkDownloadPermission(item);
+      }
+    }, onError: (Object _) {}).whenComplete(() => _retrying.remove(item)));
   }
 
   /// Update the connected-device row immediately after an offer decision.
