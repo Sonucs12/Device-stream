@@ -140,8 +140,7 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
     if (mounted) showMessage(context, message, error: error);
   }
 
-  /// Only permission changes need a system alert; ordinary connection events
-  /// remain in-app messages.
+  /// Use system alerts only for permission changes.
   void _onPermissionChanged(String message, {bool error = false}) {
     _toast(message, error: error);
     AndroidBridge.notify(10 + _noticeId++ % 10, 'MyStream', message);
@@ -311,8 +310,7 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
   }
 }
 
-/// Each request owns its notification and dialog. A stale action cannot
-/// approve another request, even from a device with the same name and code.
+/// Bind notifications and dialogs to their original request.
 class _PairNotice {
   _PairNotice(this.id);
   final int id;

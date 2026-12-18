@@ -45,8 +45,7 @@ typedef UpdatePackage = ({String name, int size});
 typedef UpdateDownloadBytes = ({int received, int total, bool preparing});
 typedef _DownloadPlan = ({UpdatePackage full, List<UpdatePackage> deltas});
 
-/// Read only the package files selected by Velopack. In particular, a full
-/// package reconstructed from delta files is not counted as network data.
+/// Count downloaded packages, not reconstructed files.
 class UpdatePackageMeter {
   UpdatePackageMeter(this.directory, this.full, this.deltas);
   final Directory directory;
@@ -73,8 +72,7 @@ class UpdatePackageMeter {
     }
     final total = deltas.fold<int>(0, (sum, item) => sum + item.size);
     final received = deltas.fold<int>(0, (sum, item) => sum + _length(item));
-    // Velopack can switch to the full package if patching fails. Its progress
-    // restarts, while normal reconstruction advances from 70 to 100.
+    // Full-package fallback restarts progress; reconstruction does not.
     if (fullBytes > 0 &&
         ((received < total && _deltaBytes < total) ||
          (_highestProgress >= .7 && progress < _highestProgress))) {
@@ -246,8 +244,7 @@ class _Api {
   }
 }
 
-/// Native network work must not block the UI isolate. Check the pending
-/// package first, allowing an already downloaded update to install offline.
+/// Check pending updates first; run native work off the UI isolate.
 Future<VelopackUpdate?> checkVelopackUpdate({String? localFeed}) => Isolate.run(() {
   final api = _Api(localFeed);
   return api.withManager<VelopackUpdate?>((manager) {

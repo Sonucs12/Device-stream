@@ -59,8 +59,7 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> with WidgetsBindingOb
 
   String? _service;
 
-  /// The background service and its notification exist only while this device
-  /// is sharing or downloading.
+  /// Keep the background service active only during sharing or downloads.
   void _applyService() {
     final folder = _host.isSharing ? _host.folder : null;
     final next = folder != null

@@ -6,8 +6,7 @@ import 'app_support_directory.dart';
 
 import '../core/random_token.dart';
 
-/// Opt-in, foreground-only heartbeat. No device name, network identifiers,
-/// clipboard data, file paths, or account information enter the payload.
+/// Opt-in foreground heartbeat; no personal or shared content.
 class InstallationAnalytics {
   InstallationAnalytics({
     Uri? endpoint,

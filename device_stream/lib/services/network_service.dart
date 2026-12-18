@@ -2,8 +2,7 @@ import 'dart:io';
 
 import '../core/network_rules.dart';
 
-/// Includes every local interface, even ones not advertised for discovery.
-/// Used only when pairing, to reject a connection back to this machine.
+/// Check all interfaces to prevent self-pairing.
 Future<bool> isOwnNetworkAddress(String value) async {
   final address = InternetAddress.tryParse(value);
   if (address == null) return false;
@@ -39,9 +38,7 @@ Future<List<String>> localAddresses({bool allowVpn = false}) async {
   ];
 }
 
-/// Nearby discovery needs an actual local IPv4 interface, not just a radio
-/// being enabled. Android mobile-data and VPN interfaces are not scanned.
-/// Tethering interfaces may exist even without internet connectivity.
+/// Scan local IPv4 interfaces, not cellular or VPN.
 Future<List<String>> discoveryAddresses() async {
   final interfaces = await NetworkInterface.list(type: InternetAddressType.IPv4);
   return [
@@ -56,16 +53,14 @@ Future<List<String>> discoveryAddresses() async {
 
 bool isAndroidLocalInterface(String name) {
   final value = name.toLowerCase();
-  // Vendor hotspot interfaces do not all use wlan/ap names. Match the
-  // original local-address discovery, excluding cellular and VPN interfaces.
+  // Include vendor-specific hotspot names; exclude cellular and VPN.
   return !const ['rmnet', 'ccmni', 'pdp', 'wwan', 'cell', 'ccemni',
     'v4-rmnet', 'v6-rmnet', 'clat', 'tun', 'tap', 'wg', 'ipsec',
     'ppp', 'dummy', 'lo', 'sit', 'gre'].any(value.startsWith);
 }
 
 
-/// Bounded local interface checks after returning from system settings.
-/// Wi-Fi may need a moment to obtain an IP address. No discovery is sent.
+/// Wait briefly for an IP address without sending discovery.
 Future<List<String>> waitForPairingAddresses(
   Future<List<String>> Function() lookup, {
   bool Function()? active,

@@ -2,10 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-/// Live playback, not a video buffer. The first frame is displayed at once.
-/// When frames arrive in a burst, retain only the newest and pace presentation
-/// by the sender's cadence (at most one 40 ms interval). A slow connection
-/// never builds a backlog of old screenshots.
+/// Display the first frame immediately.
+/// Keep only the newest pending frame; pace for at most 40 ms.
 class FramePlayout {
   FramePlayout({
     required this.onFrame,
