@@ -9,8 +9,7 @@ import '../models/nearby_device.dart';
 import '../models/pairing_info.dart';
 import 'identity_store.dart';
 
-/// A private id of this installation, different for every host. It lets a host
-/// recognise a device that was renamed.
+/// Per-host installation ID survives device renames.
 Future<String?> _deviceIdFor(String hostFingerprint) async {
   try {
     final identity = await IdentityStore.instance.load();

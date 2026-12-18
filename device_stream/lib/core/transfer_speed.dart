@@ -5,8 +5,7 @@ class TransferSpeed {
   int _lastMillis = 0;
   double _perSecond = 0;
 
-  /// Bytes per second. Call with the bytes done so far whenever the screen
-  /// is drawn; it only measures again after about a second.
+  /// Sample cumulative bytes about once per second.
   double read(int bytes) {
     final now = _clock.elapsedMilliseconds;
     final elapsed = now - _lastMillis;

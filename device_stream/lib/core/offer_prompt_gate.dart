@@ -1,5 +1,4 @@
-/// A new offer revision may open one acceptance dialog. Repeated connection
-/// notifications cannot open it again; explicit manual review is independent.
+/// Show one automatic dialog per revision; allow manual review.
 class OfferPromptGate {
   final _shown = <String, String>{};
 

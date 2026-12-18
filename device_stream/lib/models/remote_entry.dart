@@ -1,7 +1,6 @@
 import '../core/media_types.dart';
 
-/// A file or folder shared by a host. [path] is relative to the shared root
-/// and always uses forward slashes.
+/// Remote entry with a root-relative, forward-slash [path].
 class RemoteEntry {
   const RemoteEntry({
     required this.name,
