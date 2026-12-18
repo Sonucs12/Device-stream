@@ -8,6 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -41,6 +44,8 @@ class ScreenCaptureService : Service() {
     // change on screen is never lost when the screen then stays still.
     private var held: Image? = null
     private var scratch: Bitmap? = null
+    private var scaled: Bitmap? = null
+    private val scalePaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val out = ByteArrayOutputStream(128 * 1024)
     private val flush = Runnable { sendHeld() }
 
@@ -140,12 +145,29 @@ class ScreenCaptureService : Service() {
                     scratch = it
                 }
             padded.copyPixelsFromBuffer(plane.buffer)
-            val frame = if (rowPadding == 0) padded else
-                Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
+            val ratio = minOf(1f, maxSide.toFloat() / maxOf(image.width, image.height))
+            val width = (image.width * ratio).toInt().coerceAtLeast(2) and 1.inv()
+            val height = (image.height * ratio).toInt().coerceAtLeast(2) and 1.inv()
+            // Reuse the scaled/cropped bitmap; changing quality never recreates
+            // the virtual display or requests MediaProjection consent again.
+            val frame = if (rowPadding == 0 && width == image.width && height == image.height) padded else {
+                val target = scaled?.takeIf { it.width == width && it.height == height }
+                    ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+                        scaled?.recycle()
+                        scaled = it
+                    }
+                Canvas(target).drawBitmap(padded, Rect(0, 0, image.width, image.height),
+                    Rect(0, 0, width, height), scalePaint)
+                target
+            }
             out.reset()
-            frame.compress(Bitmap.CompressFormat.JPEG, quality, out)
-            if (frame !== padded) frame.recycle()
-            ScreenFrames.deliver(out.toByteArray())
+            val q = quality
+            frame.compress(Bitmap.CompressFormat.JPEG, q, out)
+            if (out.size() > MAX_FRAME_BYTES) {
+                out.reset()
+                frame.compress(Bitmap.CompressFormat.JPEG, (q - 15).coerceAtLeast(40), out)
+            }
+            if (out.size() <= MAX_FRAME_BYTES) ScreenFrames.deliver(out.toByteArray())
         } catch (_: Exception) {
             // One bad frame is skipped; the stream continues.
         } finally {
@@ -186,6 +208,8 @@ class ScreenCaptureService : Service() {
         handler = null
         scratch?.recycle()
         scratch = null
+        scaled?.recycle()
+        scaled = null
         ScreenFrames.stopped()
         @Suppress("DEPRECATION")
         stopForeground(true)
@@ -201,14 +225,17 @@ class ScreenCaptureService : Service() {
 
     companion object {
         private const val ACTION_STOP = "devicestream.STOP_SCREEN"
-        private const val MAX_SIDE = 1280
+        private const val MAX_SIDE = 1920
+        private const val MAX_FRAME_BYTES = 2 * 1024 * 1024
         private const val RETRY_MS = 15L
 
         // Set from Dart as the viewer keeps up or falls behind.
         @Volatile private var frameMs = 50L
-        @Volatile private var quality = 55
+        @Volatile private var quality = 85
+        @Volatile private var maxSide = MAX_SIDE
 
-        fun tune(newQuality: Int, intervalMs: Int) {
+        fun tune(newQuality: Int, intervalMs: Int, side: Int) {
+            maxSide = side.coerceIn(960, MAX_SIDE)
             quality = newQuality.coerceIn(30, 90)
             frameMs = intervalMs.toLong().coerceIn(33L, 500L)
         }

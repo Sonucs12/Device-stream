@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:device_stream/controllers/screen_share_controller.dart';
+import 'package:device_stream/core/capture_profile.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Rig {
@@ -43,6 +44,58 @@ class _Rig {
 }
 
 void main() {
+  test('high quality preserves Full HD across adaptive tiers', () {
+    for (var tier = 0; tier < CaptureProfile.tiers; tier++) {
+      final profile = CaptureProfile.of(CaptureProfile.index(ScreenQuality.high, tier));
+      expect(profile.maxSide, 1920);
+      expect(profile.quality, greaterThanOrEqualTo(80));
+      expect(CaptureProfile.of(CaptureProfile.index(ScreenQuality.low, tier)).maxSide, lessThan(1920));
+    }
+  });
+
+  test('receiver changes the source quality live without restarting capture', () async {
+    final tuned = <int>[];
+    final source = _Rig(tuned: tuned), viewer = _Rig();
+    addTearDown(source.controller.dispose);
+    addTearDown(viewer.controller.dispose);
+    source.controller.offer();
+    viewer.controller.handleText(source.texts.last);
+    await viewer.controller.answer(true);
+    source.controller.handleText(viewer.texts.last);
+    await Future<void>.delayed(Duration.zero);
+    viewer.controller.handleText(source.texts.last);
+    expect(viewer.controller.state.value, ScreenShareState.viewing);
+    expect(tuned, [CaptureProfile.start]);
+    viewer.controller.setQuality(ScreenQuality.low);
+    source.controller.handleText(viewer.texts.last);
+    expect(source.controller.quality.value, ScreenQuality.low);
+    expect(tuned.last, CaptureProfile.index(ScreenQuality.low, CaptureProfile.start));
+    viewer.controller.handleText(source.texts.last);
+    expect(viewer.controller.quality.value, ScreenQuality.low);
+    viewer.controller.setQuality(ScreenQuality.high);
+    source.controller.handleText(viewer.texts.last);
+    viewer.controller.handleText(source.texts.last);
+    expect(viewer.controller.quality.value, ScreenQuality.high);
+    expect(tuned.last, CaptureProfile.start);
+    expect(source.starts, 1);
+    expect(source.stops, 0);
+    await source.controller.stop();
+  });
+
+  test('quality request before consent is ignored and local selection survives stopping', () async {
+    final tuned = <int>[];
+    final rig = _Rig(tuned: tuned);
+    addTearDown(rig.controller.dispose);
+    rig.controller.handleText('{"kind":"screen-quality","quality":"low"}');
+    expect(rig.controller.quality.value, ScreenQuality.high);
+    expect(tuned, isEmpty);
+    rig.controller.setQuality(ScreenQuality.low);
+    await rig.startSharing();
+    expect(tuned.single, CaptureProfile.index(ScreenQuality.low, CaptureProfile.start));
+    await rig.controller.stop();
+    expect(rig.controller.quality.value, ScreenQuality.low);
+  });
+
   test('both capture-capable peers can reverse source after stopping', () async {
     final a = _Rig(), b = _Rig();
     a.controller.offer();

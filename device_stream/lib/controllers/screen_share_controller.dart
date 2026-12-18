@@ -84,6 +84,44 @@ class ScreenShareController {
   static const _headerLength = 6;
 
   final state = ValueNotifier(ScreenShareState.idle);
+  final quality = ValueNotifier(ScreenQuality.high);
+  ScreenQuality _preferredQuality = ScreenQuality.high;
+  bool _explicitQuality = false;
+  bool _peerQualitySupported = false;
+
+  /// A selection is local before sharing, and a live request when viewing.
+  /// The source applies it without reopening its capture permission.
+  void setQuality(ScreenQuality value) {
+    if (_disposed) return;
+    _preferredQuality = value;
+    _explicitQuality = true;
+    if (state.value == ScreenShareState.viewing) {
+      if (!_peerQualitySupported) {
+        notice.value = 'Update the sharing device to change stream quality.';
+        return;
+      }
+      // Always send the latest choice, even if an earlier request is still in flight.
+      _send('screen-quality', {'quality': value.name});
+    } else if (state.value == ScreenShareState.sharing) {
+      _applyQuality(value);
+      _send('screen-quality-state', {'quality': quality.value.name});
+    } else {
+      quality.value = value;
+    }
+  }
+
+  void _applyQuality(ScreenQuality value) {
+    if (quality.value == value) return;
+    quality.value = value;
+    _rtt = null;
+    _setLevel(CaptureProfile.start, _sendClock.elapsedMilliseconds);
+  }
+
+  static ScreenQuality? _parseQuality(Object? raw) => switch (raw) {
+    'high' => ScreenQuality.high,
+    'low' => ScreenQuality.low,
+    _ => null,
+  };
   final frame = ValueNotifier<Uint8List?>(null);
   final prompt = ValueNotifier<ScreenPrompt?>(null);
 
@@ -131,8 +169,8 @@ class ScreenShareController {
     if (!_disposed && state.value != next) state.value = next;
   }
 
-  void _send(String kind) {
-    try { _sendText(jsonEncode({'kind': kind})); } catch (_) {}
+  void _send(String kind, [Map<String, dynamic> fields = const {}]) {
+    try { _sendText(jsonEncode({'kind': kind, ...fields})); } catch (_) {}
   }
 
   void _waitForAnswer() {
@@ -226,10 +264,12 @@ class ScreenShareController {
     _sentAt.clear();
     _rtt = null;
     _goodAcks = 0;
+    quality.value = _preferredQuality;
     _level = CaptureProfile.start;
-    _tune?.call(_level);
+    _lastTuned = -100000;
+    _tune?.call(CaptureProfile.index(quality.value, _level));
     _set(ScreenShareState.sharing);
-    _send('screen-start');
+    _send('screen-start', {'quality': quality.value.name});
   }
 
   /// A frame from Android's capture. Dropped when the viewer is behind.
@@ -262,7 +302,7 @@ class ScreenShareController {
     final sample = (now - _sentAt.removeFirst()).toDouble();
     final rtt = _rtt = _rtt == null ? sample : _rtt! * 0.7 + sample * 0.3;
     if (_tune == null || now - _lastTuned < 1500) return;
-    if (rtt > 220 && _level < CaptureProfile.levels.length - 1) {
+    if (rtt > 220 && _level < CaptureProfile.tiers - 1) {
       _setLevel(_level + 1, now);
     } else if (rtt < 80) {
       if (++_goodAcks >= 25 && _level > 0) _setLevel(_level - 1, now);
@@ -275,7 +315,7 @@ class ScreenShareController {
     _level = level;
     _goodAcks = 0;
     _lastTuned = now;
-    _tune?.call(level);
+    _tune?.call(CaptureProfile.index(quality.value, level));
   }
 
   /// The capture ended on this phone, for example from its notification.
@@ -324,7 +364,25 @@ class ScreenShareController {
         if (_connected() && state.value == ScreenShareState.waiting && _expectView) {
           _answerTimer?.cancel();
           frame.value = null;
+          final mode = _parseQuality(data['quality']);
+          _peerQualitySupported = mode != null;
+          if (mode != null) quality.value = mode;
           _set(ScreenShareState.viewing);
+          if (_peerQualitySupported && _explicitQuality && mode != _preferredQuality) {
+            _send('screen-quality', {'quality': _preferredQuality.name});
+          }
+        }
+      case 'screen-quality':
+        final mode = _parseQuality(data['quality']);
+        if (_connected() && state.value == ScreenShareState.sharing && mode != null) {
+          _applyQuality(mode);
+          _send('screen-quality-state', {'quality': quality.value.name});
+        }
+      case 'screen-quality-state':
+        final confirmed = _parseQuality(data['quality']);
+        if (_connected() && state.value == ScreenShareState.viewing && confirmed != null) {
+          _peerQualitySupported = true;
+          quality.value = confirmed;
         }
       case 'screen-decline':
         if (state.value == ScreenShareState.waiting) _finish('The other device declined.');
@@ -389,6 +447,8 @@ class ScreenShareController {
     _sentAt.clear();
     _playout.clear();
     if (_disposed) return;
+    _peerQualitySupported = false;
+    quality.value = _preferredQuality;
     notice.value = message;
     frame.value = null;
     prompt.value = null;
@@ -413,6 +473,7 @@ class ScreenShareController {
     _playout.dispose();
     state.dispose();
     frame.dispose();
+    quality.dispose();
     prompt.dispose();
     notice.dispose();
   }
