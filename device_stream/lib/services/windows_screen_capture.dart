@@ -10,8 +10,7 @@ import 'package:image/image.dart' as image;
 
 import '../core/capture_profile.dart';
 
-/// Capture the primary Windows display only, after explicit local consent.
-/// Each capture/encode runs off the UI isolate. No files, shell, or cloud API.
+/// Capture the primary display with consent, off the UI isolate.
 class WindowsScreenCapture {
   WindowsScreenCapture({required this.onFrame, required this.onStopped,
     required this.canSend, Future<Uint8List?> Function()? capture})
@@ -59,8 +58,7 @@ class WindowsScreenCapture {
     return true;
   }
 
-  // [spent] is how long the last capture took, so the rate stays steady
-  // instead of waiting a full interval on top of the work.
+  // Subtract capture time from the next interval.
   void _schedule(int epoch, [Duration spent = Duration.zero]) {
     if (!_running || epoch != _epoch) return;
     final wait = _profile.interval - spent;
@@ -91,8 +89,7 @@ class WindowsScreenCapture {
     _running = false;
     _timer?.cancel();
     _timer = null;
-    // A late frame is discarded by its epoch; allow the native call to finish
-    // and release its GDI objects before another session can capture.
+    // Discard stale frames and finish GDI cleanup before restart.
     try { await _work; } catch (_) {}
   }
 }

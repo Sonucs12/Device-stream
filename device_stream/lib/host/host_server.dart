@@ -21,11 +21,8 @@ import 'session_registry.dart';
 
 typedef Approve = Future<bool> Function(String name, String address);
 
-/// Read-only HTTP server for one shared folder. It has no operation that
-/// creates, changes or deletes files.
-///
-/// Only local (and optionally VPN) addresses are answered, and every device
-/// has its own token that can be removed. All traffic is encrypted.
+/// Read-only encrypted file server with per-device tokens.
+/// Accepts local and optional VPN addresses only.
 class HostServer {
   HostServer._(
     this._server,
@@ -135,8 +132,7 @@ class HostServer {
     return true;
   }
 
-  /// Offer files only to this already authenticated receiver. Its existing
-  /// share and media URLs remain valid.
+  /// Targeted offers leave existing share URLs valid.
   Future<void> offerFiles(ClientSession session, List<String> files, String label) async {
     final guard = await PathGuard.files(files);
     if (!registry.sessions.contains(session) || !registry.canDownload(session)) {
@@ -186,8 +182,7 @@ class HostServer {
       await _route(request);
       await response.close();
     } catch (_) {
-      // The viewer closed the connection (normal when seeking), was removed,
-      // or a file became unreadable. Drop this response and keep serving.
+      // Drop failed responses without stopping the server.
       try {
         await response.close();
       } catch (_) {}
@@ -348,8 +343,8 @@ class HostServer {
         if (_guard.displayItems.isNotEmpty) _stageShare(session);
         registry.onChanged();
       }
-      // Send-file QR/nearby invitations create an explicit transfer offer,
-      // not a permanent Watch share. Rejoining never restores a revoked offer.
+      // Send invitations grant transfers, not permanent Watch access.
+      // Do not recreate answered or revoked offers.
       final public = _publicOffer;
       if (public != null && session.lastPublicRevision != _publicRevision) {
         // A repeat join must not recreate an accepted or declined invitation.
@@ -448,8 +443,7 @@ class HostServer {
     request.response.write(jsonEncode([for (final e in entries) e.toJson()]));
   }
 
-  /// Consume precisely the revision the receiver reviewed. Empty paths mean
-  /// decline; nonempty paths become private grants, separate from invitations.
+  /// Consume the reviewed revision; grant only selected paths.
   Future<void> _decideOffer(HttpRequest request, ClientSession session) async {
     final response = request.response;
     final revision = request.uri.queryParameters['revision'];
@@ -507,8 +501,7 @@ class HostServer {
         batch: batch, localPath: guard.selectedPaths[path.substring(prefix.length)]);
     }
     session.clearPendingOffer();
-    // An answered public invitation is no longer a pending send. Existing
-    // grants and other already-created targeted requests remain intact.
+    // Clear the answered invitation without revoking existing grants.
     if (revision == _publicRevision) {
       _publicOffer = null;
       _publicItems = const [];

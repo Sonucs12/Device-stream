@@ -2,9 +2,7 @@ import 'dart:io';
 
 import '../core/random_token.dart';
 
-/// The video player cannot check our certificate itself. It reads from this
-/// proxy, which listens only inside this device and forwards each request over
-/// the verified, encrypted connection.
+/// Loopback proxy for media requests over verified TLS.
 class LocalProxy {
   LocalProxy._(this._server, this._upstream, this._headers, this._newClient) {
     _server.listen(_handle);

@@ -9,8 +9,7 @@ import '../core/download_permission.dart';
 import '../models/remote_entry.dart';
 import 'remote_client.dart';
 
-/// Downloads one file into [directory]. Calling [run] again after a failure or
-/// [cancel] continues from the partial file.
+/// Resumes a partial download on retry.
 class FileDownload {
   FileDownload({
     required this.uri,
@@ -23,8 +22,7 @@ class FileDownload {
 
   final String transferId;
 
-  /// A separate authenticated request works even when the data stream is paused.
-  /// Null means the host has no record yet (or predates this protocol).
+  /// Fetches transfer state even when paused. Null means unknown.
   Future<String?> control([String? action]) async {
     final client = newClient();
     const limit = Duration(seconds: 3);
@@ -78,8 +76,7 @@ class FileDownload {
     _cancelled = false;
     await directory.create(recursive: true);
 
-    // Size, date and path are in the name so that a changed or different
-    // remote file is never appended to an old partial one.
+    // Include file identity to avoid resuming a changed file.
     final part = partialFile;
     var received = await part.exists() ? await part.length() : 0;
     if (received > entry.size) {

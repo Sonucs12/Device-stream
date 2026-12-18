@@ -68,8 +68,7 @@ class OfferReceiver {
       var share = PairingInfo.tryParse(await utf8.decoder.bind(request).join().timeout(const Duration(seconds: 5)));
       if (share?.fingerprint == _fingerprint) share = null;
       if (share != null && nearby) {
-        // No QR credential is broadcast. A person at the receiver must
-        // explicitly approve this offer before its invitation is consumed.
+        // Never broadcast QR credentials; require receiver approval.
         if (!await _approveNearby!(share)) share = null;
       }
       if (share == null) request.response.statusCode = HttpStatus.forbidden;

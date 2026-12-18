@@ -35,10 +35,8 @@ enum ScreenPromptKind {
 
 typedef ScreenPrompt = ({ScreenPromptKind kind, String peer});
 
-/// Screen sharing over the already paired and verified Ecosystem connection.
-/// Nothing is shown or captured without an explicit answer on the device whose
-/// screen is shared, plus Android's own capture prompt. Each part of the UI
-/// listens to one of the notifiers below, so a frame never rebuilds a page.
+/// Consented screen sharing over the verified link.
+/// Android also requires system consent; frames update independently.
 class ScreenShareController {
   ScreenShareController({
     required this.canShare,
@@ -89,8 +87,7 @@ class ScreenShareController {
   bool _explicitQuality = false;
   bool _peerQualitySupported = false;
 
-  /// A selection is local before sharing, and a live request when viewing.
-  /// The source applies it without reopening its capture permission.
+  /// Apply quality locally or request it from the source without recapture.
   void setQuality(ScreenQuality value) {
     if (_disposed) return;
     _preferredQuality = value;
@@ -199,9 +196,7 @@ class ScreenShareController {
   /// Ask the other device to show its screen here. It must allow it.
   void requestView() {
     if (_disposed || !_connected() || active || prompt.value != null) return;
-    // Viewing does not open a capture resource. The old capture's frames
-    // are already rejected by state, so native teardown can finish in parallel.
-    // Still wait for an outstanding local OS permission prompt to settle.
+    // Viewing can overlap teardown, but not a pending consent prompt.
     if (_captureStarting) { notice.value = 'Screen capture is still starting.'; return; }
     _session++;
     _offered = false;
@@ -431,8 +426,7 @@ class ScreenShareController {
     final jpeg = data is Uint8List
         ? Uint8List.sublistView(data, offset)
         : Uint8List.fromList(data.sublist(offset));
-    // Confirm on arrival so the sender keeps a few frames in flight; the
-    // latest-frame pacing prevents bursts from creating a playback backlog.
+    // ACK on arrival; pace only the newest frames.
     ack();
     _playout.add(jpeg, sourceMs);
   }

@@ -31,8 +31,7 @@ class OutgoingTransfer {
   double get progress => total == 0 ? 1.0 : (sent / total).clamp(0.0, 1.0).toDouble();
 }
 
-/// A consumed offer grants only selected files, to the same authenticated
-/// session. Bind each accepted file to its first download ID for resume.
+/// Bind accepted files to their session and first transfer ID.
 class AcceptedSendFile {
   AcceptedSendFile(this.guard, this.revision, {this.batch, this.localPath});
   final AcceptedSendBatch? batch;
@@ -42,8 +41,7 @@ class AcceptedSendFile {
   String? transferId;
 }
 
-/// Only receiver-confirmed saves enter this receipt; no progress or history
-/// scan is needed to decide when an accepted batch is finished.
+/// Receipts count only receiver-confirmed saves.
 class SendReceipt {
   SendReceipt(Iterable<String> paths, {required this.allOffered})
       : paths = Set.unmodifiable(paths);
@@ -109,9 +107,8 @@ class ClientSession {
     transferItems = const [];
   }
 
-  /// A live authenticated request renews the lease. Local socket writes
-  /// alone do not prove the receiving device is still reachable.
-  /// 16 seconds also accommodates older clients that ping every 10 seconds.
+  /// Only authenticated requests renew the lease.
+  /// Allow 16s for older 10s heartbeats.
   bool get isActive => !revoked && !disconnected &&
       DateTime.now().difference(lastSeen) < const Duration(seconds: 16);
 }
@@ -127,8 +124,7 @@ class SessionRegistry {
   final void Function() onChanged;
   final void Function(SendReceipt)? onSendReceipt;
 
-  /// How many devices may be connected at once. Read on every use, so a new
-  /// setting applies without restarting.
+  /// Read the current connection limit on demand.
   final int Function() _limit;
   final _sessions = <ClientSession>[];
   bool _allowDownloads = true;
@@ -149,8 +145,7 @@ class SessionRegistry {
     onChanged();
   }
 
-  /// Shown in the QR code and link. Replaced whenever a device is removed,
-  /// so the removed device cannot use it again.
+  /// Rotate invitations when access is removed.
   String inviteCode = randomToken();
 
   List<ClientSession> get sessions => List.unmodifiable(_sessions);
@@ -160,8 +155,7 @@ class SessionRegistry {
   /// A running listener alone does not mean anyone is using the share.
   bool get hasLiveViewers => _sessions.any((s) => s.isActive);
 
-  /// Whether [session] may use the share now. A connected device always may;
-  /// a new or returning one needs a free place.
+  /// Returning inactive devices need a free slot.
   bool admits(ClientSession? session) =>
       (session?.isActive ?? false) || activeCount < _limit().clamp(1, AppSettings.maxLimit);
 
@@ -169,8 +163,7 @@ class SessionRegistry {
   bool hasRoom(String name, String address, [String? deviceId]) =>
       admits(_known(name, address, deviceId));
 
-  /// A known device keeps its session, and with it any restrictions. Older
-  /// viewers send no id and are matched by name and address.
+  /// Retain known sessions; legacy peers match by name and address.
   ClientSession? _known(String name, String address, String? deviceId) {
     for (final session in _sessions) {
       final same = deviceId != null
@@ -215,8 +208,7 @@ class SessionRegistry {
 
   bool isInvite(String code) => _sameText(inviteCode, code);
 
-  /// Release active transport state without discarding permission or partial
-  /// file data. A later authenticated request may establish a fresh link.
+  /// Clear active streams but retain permissions and partial files.
   void leave(ClientSession session) {
     if (!_sessions.contains(session) || session.disconnected) return;
     _disconnect(session);
@@ -290,8 +282,7 @@ class SessionRegistry {
     onChanged();
   }
 
-  /// Keep a bounded record of sent, cancelled and interrupted responses.
-  /// "Sent" means the host finished supplying bytes, not a remote disk receipt.
+  /// Bound response history; sent bytes are not a save receipt.
   void finishOutgoing(ClientSession session, OutgoingTransfer transfer, {required bool sentFully}) {
     if (!session.outgoing.remove(transfer)) return;
     transfer.finished = true;
