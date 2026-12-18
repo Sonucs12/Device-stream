@@ -138,7 +138,7 @@ class AndroidBridge {
   static Future<void> cancelUpdateDownload(int id) =>
       _invoke('cancelUpdateDownload', id);
 
-  /// Opens a fixed DeviceStream project link in the system browser.
+  /// Opens a fixed MyStream project link in the system browser.
   static Future<bool> openProjectLink(String page) async =>
       await _query<bool>('openProjectLink', page) ?? false;
 
