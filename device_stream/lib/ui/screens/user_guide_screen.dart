@@ -92,7 +92,7 @@ const _topics = <_GuideTopic>[
       '**Stop sending** stops active sending. The button disappears when there are no active sends.',
     ]),
     ('Saved files', [
-      'Completed downloads appear in **Received files**. Android saves in Download/DeviceStream; Windows normally saves in Downloads/DeviceStream.',
+      'Completed downloads appear in **Received files**. Android saves in Download/DeviceStream; Windows normally saves in Downloads/DeviceStream. The original download folder names are retained so earlier files stay accessible.',
       '**Tap a saved file** to open it. Use the **three-dot menu** for **Locate file**, **Share** (Android) or **Delete**. Delete removes the local copy after confirmation.',
     ]),
   ]),
