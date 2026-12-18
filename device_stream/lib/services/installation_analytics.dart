@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+import 'app_support_directory.dart';
 
 import '../core/random_token.dart';
 
@@ -43,7 +43,7 @@ class InstallationAnalytics {
   DateTime? _lastAttempt;
 
   static Future<File> _defaultStateFile() async =>
-      File(p.join((await getApplicationSupportDirectory()).path,
+      File(p.join((await appSupportDirectory()).path,
           'installation_analytics.json'));
 
   Future<void> report({required bool Function() allowed}) async {
