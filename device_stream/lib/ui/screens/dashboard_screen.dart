@@ -31,7 +31,7 @@ class DashboardScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([host, connections]),
       builder: (_, _) => PageBody(
-      title: 'DeviceStream',
+      title: 'MyStream',
       maxWidth: 760,
       children: [
         LayoutBuilder(
