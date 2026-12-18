@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+import 'app_support_directory.dart';
 
 /// Remembers where each video or song was stopped.
 class ResumeStore {
@@ -15,7 +15,7 @@ class ResumeStore {
   bool _loaded = false;
 
   Future<File> _file() async {
-    final directory = await getApplicationSupportDirectory();
+    final directory = await appSupportDirectory();
     return File(p.join(directory.path, 'positions.json'));
   }
 
