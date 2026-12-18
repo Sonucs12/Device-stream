@@ -77,6 +77,19 @@ class ScreenShareController {
   Timer? _answerTimer;
   int _session = 0;
   bool _disposed = false;
+  bool _captureStarting = false;
+  Future<void>? _captureStopping;
+  bool get _captureBusy => _captureStarting || _captureStopping != null;
+
+  Future<void> _releaseCapture() {
+    final existing = _captureStopping;
+    if (existing != null) return existing;
+    final work = Future<void>.sync(_stopCapture).catchError((Object _) {});
+    _captureStopping = work;
+    return work.whenComplete(() {
+      if (identical(_captureStopping, work)) _captureStopping = null;
+    });
+  }
 
   bool get active => state.value != ScreenShareState.idle;
   bool get viewingRemote => _expectView || state.value == ScreenShareState.viewing;
@@ -102,9 +115,10 @@ class ScreenShareController {
     });
   }
 
-  /// This phone offers its screen; the other device must allow it first.
+  /// This device offers its screen; the other device must allow it first.
   void offer() {
     if (_disposed || !canShare || !_connected() || active || prompt.value != null) return;
+    if (_captureBusy) { notice.value = 'Previous screen capture is stopping.'; return; }
     _session++;
     _offered = true;
     _expectView = false;
@@ -117,6 +131,7 @@ class ScreenShareController {
   /// Ask the other device to show its screen here. It must allow it.
   void requestView() {
     if (_disposed || !_connected() || active || prompt.value != null) return;
+    if (_captureBusy) { notice.value = 'Previous screen capture is stopping.'; return; }
     _session++;
     _offered = false;
     _expectView = true;
@@ -128,11 +143,12 @@ class ScreenShareController {
 
   /// The user's answer to [prompt].
   Future<void> answer(bool allow) async {
+    if (_disposed) return;
     final current = prompt.value;
     if (current == null) return;
     prompt.value = null;
     if (!_connected() || state.value != ScreenShareState.idle) return;
-    if (!allow) {
+    if (!allow || _captureBusy) {
       _send('screen-decline');
       return;
     }
@@ -151,15 +167,19 @@ class ScreenShareController {
   Future<void> _begin() async {
     final session = ++_session;
     _answerTimer?.cancel();
+    _captureStarting = true;
     _set(ScreenShareState.starting);
     var granted = false;
     try { granted = await _startCapture(); } catch (_) {}
     if (session != _session || _disposed) {
-      if (granted) unawaited(_stopCapture());
+      // Wait for late OS consent to settle before allowing another capture.
+      if (granted) await _releaseCapture();
+      _captureStarting = false;
       return;
     }
+    _captureStarting = false;
     if (!granted || !_connected()) {
-      if (granted) unawaited(_stopCapture());
+      if (granted) unawaited(_releaseCapture());
       _send('screen-decline');
       _finish('Screen sharing was not started.');
       return;
@@ -184,24 +204,24 @@ class ScreenShareController {
 
   /// The capture ended on this phone, for example from its notification.
   void onCaptureStopped() {
-    if (state.value != ScreenShareState.sharing && state.value != ScreenShareState.starting) return;
+    if (_disposed || (state.value != ScreenShareState.sharing && state.value != ScreenShareState.starting)) return;
     _send('screen-stop');
     _finish('Screen sharing stopped.');
   }
 
   /// The viewer shows the latest frame and is ready for another.
   void ack() {
-    if (state.value == ScreenShareState.viewing) _send('screen-ack');
+    if (!_disposed && state.value == ScreenShareState.viewing) _send('screen-ack');
   }
 
   /// Stops sharing or viewing from this device.
   Future<void> stop() async {
-    if (!active) return;
+    if (_disposed || !active) return;
     final wasSharing = state.value == ScreenShareState.sharing ||
         state.value == ScreenShareState.starting;
     _send('screen-stop');
     _finish(null);
-    if (wasSharing) await _stopCapture().catchError((Object _) {});
+    if (wasSharing) await _releaseCapture();
   }
 
   /// Control messages from the other device. Returns true if it was one of ours.
@@ -243,14 +263,14 @@ class ScreenShareController {
         final wasViewing = state.value == ScreenShareState.viewing;
         if (prompt.value != null) prompt.value = null;
         if (active) _finish(wasViewing ? 'Screen sharing ended.' : null);
-        if (wasSharing) unawaited(_stopCapture().catchError((Object _) {}));
+        if (wasSharing) unawaited(_releaseCapture());
     }
     return true;
   }
 
   void _incoming(ScreenPromptKind kind) {
     // One request at a time; anything else is refused without showing UI.
-    if (state.value != ScreenShareState.idle || prompt.value != null) {
+    if (_captureBusy || state.value != ScreenShareState.idle || prompt.value != null) {
       _send('screen-decline');
       return;
     }
@@ -266,7 +286,7 @@ class ScreenShareController {
 
   /// A JPEG frame from the paired source; ignored unless we agreed to view.
   void handleBinary(List<int> data) {
-    if (state.value != ScreenShareState.viewing) return;
+    if (_disposed || !_connected() || state.value != ScreenShareState.viewing) return;
     if (data.length < 4 || data.length > maxFrame) return;
     if (data[0] != 0xFF || data[1] != 0xD8 || data[2] != 0xFF) return;
     frame.value = data is Uint8List ? data : Uint8List.fromList(data);
@@ -292,7 +312,7 @@ class ScreenShareController {
     final wasSharing = state.value == ScreenShareState.sharing ||
         state.value == ScreenShareState.starting;
     _finish(state.value == ScreenShareState.viewing ? 'Screen sharing ended.' : null);
-    if (wasSharing) unawaited(_stopCapture().catchError((Object _) {}));
+    if (wasSharing) unawaited(_releaseCapture());
   }
 
   void dispose() {
@@ -300,7 +320,7 @@ class ScreenShareController {
     final wasSharing = state.value == ScreenShareState.sharing || state.value == ScreenShareState.starting;
     _disposed = true;
     _answerTimer?.cancel();
-    if (wasSharing) unawaited(_stopCapture().catchError((Object _) {}));
+    if (wasSharing) unawaited(_releaseCapture());
     state.dispose();
     frame.dispose();
     prompt.dispose();

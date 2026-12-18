@@ -380,9 +380,11 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
                 if (screen.canShare)
                   FilledButton.icon(onPressed: v.pending ? null : () async {
                       if (Platform.isWindows) {
+                        final peer = controller.peer;
                         final allowed = await confirmDialog(context, title: 'Share your screen?',
                           message: 'Everything visible on your primary display may be shared with the connected device.', action: 'Share');
-                        if (!allowed || !context.mounted) return;
+                        if (!allowed || !context.mounted || !controller.connected ||
+                            controller.peer != peer || controller.syncPaused) return;
                       }
                       screen.offer();
                     },

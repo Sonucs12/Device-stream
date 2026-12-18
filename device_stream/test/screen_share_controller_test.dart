@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -61,6 +62,29 @@ void main() {
     expect(b.controller.state.value, ScreenShareState.sharing);
     expect(a.controller.state.value, ScreenShareState.viewing);
     a.controller.dispose(); b.controller.dispose();
+  });
+
+  test('cancelled capture cannot leak frames or overlap a later capture', () async {
+    final consent = Completer<bool>();
+    final sent = <String>[];
+    var stops = 0;
+    final c = ScreenShareController(canShare: true, connected: () => true,
+      peerName: () => 'PC', sendText: sent.add, sendBinary: (_) => fail('late frame'),
+      startCapture: () => consent.future, stopCapture: () async { stops++; });
+    c.offer();
+    c.handleText('{"kind":"screen-accept"}');
+    expect(c.state.value, ScreenShareState.starting);
+    await c.stop();
+    c.offer();
+    expect(c.state.value, ScreenShareState.idle);
+    consent.complete(true);
+    await Future<void>.delayed(Duration.zero);
+    expect(stops, greaterThanOrEqualTo(1));
+    c.onCapturedFrame(_Rig.jpeg());
+    expect(sent.any((s) => s.contains('screen-start')), isFalse);
+    c.offer();
+    expect(c.state.value, ScreenShareState.waiting);
+    c.dispose();
   });
 
   test('pending incoming request cannot be overridden by a local offer', () {

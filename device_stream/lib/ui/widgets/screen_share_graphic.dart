@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../../models/device_kind.dart';
 import 'device_art.dart';
 
-/// Shows a screen travelling from [source] to [viewer]. [active] fills the
-/// link while sharing; otherwise it is dashed and quiet.
+/// Shows the two devices in stable positions. [reverse] changes the flow
+/// direction, [bidirectional] advertises both directions while idle.
 class ScreenShareGraphic extends StatelessWidget {
   const ScreenShareGraphic({
     super.key,
@@ -59,14 +59,18 @@ class _ScreenSharePainter extends CustomPainter {
     canvas.drawRRect(RRect.fromRectAndRadius(
       Rect.fromCenter(center: const Offset(126, 46), width: 18, height: 12), const Radius.circular(2)), ink);
     canvas.drawLine(const Offset(121, 56), const Offset(131, 56), ink);
-    for (var x = 76.0; x < 100; x += 8) {
-      canvas.drawLine(Offset(x, 48), Offset(x + 4, 48), line);
+    final leftEdge = source == DeviceKind.computer ? 92.0 : 76.0;
+    final rightEdge = viewer == DeviceKind.computer ? 160.0 : 176.0;
+    for (var x = leftEdge; x < 107; x += 7) {
+      canvas.drawLine(Offset(x, 48), Offset((x + 4).clamp(leftEdge, 107).toDouble(), 48), line);
     }
-    for (var x = 150.0; x < 166; x += 8) {
-      canvas.drawLine(Offset(x, 48), Offset(x + 4, 48), line);
+    for (var x = 145.0; x < rightEdge; x += 7) {
+      canvas.drawLine(Offset(x, 48), Offset((x + 4).clamp(145, rightEdge).toDouble(), 48), line);
     }
-    if (!reverse || bidirectional) canvas.drawPath(Path()..moveTo(165, 43)..lineTo(171, 48)..lineTo(165, 53), line);
-    if (reverse || bidirectional) canvas.drawPath(Path()..moveTo(87, 43)..lineTo(81, 48)..lineTo(87, 53), line);
+    if (!reverse || bidirectional) canvas.drawPath(Path()
+      ..moveTo(rightEdge - 6, 43)..lineTo(rightEdge, 48)..lineTo(rightEdge - 6, 53), line);
+    if (reverse || bidirectional) canvas.drawPath(Path()
+      ..moveTo(leftEdge + 6, 43)..lineTo(leftEdge, 48)..lineTo(leftEdge + 6, 53), line);
   }
 
   @override
