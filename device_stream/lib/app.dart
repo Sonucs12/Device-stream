@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import 'controllers/connections_controller.dart';
+import 'services/network_service.dart';
 import 'controllers/ecosystem_controller.dart';
 import 'controllers/host_controller.dart';
 import 'controllers/settings_controller.dart';
@@ -48,7 +49,8 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> with WidgetsBindingOb
   }
   late final _transfers = TransferController(_settings);
   late final _updates = UpdateController(_settings);
-  final _connections = ConnectionsController();
+  late final _connections = ConnectionsController(
+    addresses: () => localAddresses(allowVpn: _settings.value.allowVpn));
   late final _host = HostController(_settings);
   late final _ecosystem = EcosystemController(() => _settings.value.deviceName, settings: _settings);
 
