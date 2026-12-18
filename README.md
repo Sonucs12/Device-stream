@@ -4,7 +4,7 @@
 
 <h1 align="center">MyStream</h1>
 
-Formerly DeviceStream. Existing installations can update without changing their application identity or saved files.
+Formerly DeviceStream. Existing installations keep their original application identity and saved-file locations.
 
 <p align="center"><b>Stream, transfer and sync between your own devices. Local-first, no account.</b></p>
 
@@ -92,7 +92,7 @@ Alternatively, on the laptop choose **Watch > Show QR for a phone to scan**. On 
 2. On the receiver, open **Transfers > Receive files > Nearby**, select the sender and compare the verification code before accepting the connection. Android receivers can also scan the sender's QR code.
 3. For a phone sending to a laptop, the laptop can choose **Receive files > Show QR code**, then the phone can choose **Scan to send** after selecting its files.
 4. Review the incoming filenames and selected size. Select individual files or **Select all**, then choose **Accept** to download or **Decline** to cancel. For folders, choose **Select from folders**. If downloads are disabled, choose **Open in Watch** when offered.
-5. Follow progress under Transfers. Finished files appear under **Received files**. On Android they are saved in `Download/DeviceStream`; on Windows, normally in `Downloads/DeviceStream` (or the application documents folder if Downloads is unavailable).
+5. Follow progress under Transfers. Finished files appear under **Received files**. On Android they are saved in `Download/DeviceStream`; on Windows, normally in `Downloads/DeviceStream` (or the application documents folder if Downloads is unavailable). These original folder names are intentionally retained so existing downloads remain accessible.
 
 If devices are already connected, select a file type under **Send files**, then choose the connected device or **Send to a new device**. On the receiver, tap the corresponding device under **Receive files > Connected devices** to review its incoming files.
 
