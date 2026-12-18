@@ -109,6 +109,7 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "openProjectLink" -> result.success(openProjectLink(call.arguments as String))
+                "shareText" -> result.success(shareText(call.arguments as String))
                 "openConnectionSettings" -> openConnectionSettings(call.arguments as String, result)
                 "openSettings" -> {
                     openSettings(call.arguments as String)
@@ -434,6 +435,19 @@ class MainActivity : FlutterActivity() {
     }
 
 
+
+    private fun shareText(text: String): Boolean {
+        return try {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            startActivity(Intent.createChooser(intent, "Share app"))
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     private fun openProjectLink(page: String): Boolean {
         val url = when (page) {

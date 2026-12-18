@@ -141,7 +141,10 @@ class AndroidBridge {
   static Future<bool> openProjectLink(String page) async =>
       await _query<bool>('openProjectLink', page) ?? false;
 
-  /// Opens the official Tailscale downloads page in the system browser.
+  static Future<bool> shareText(String text) async =>
+      await _query<bool>('shareText', text) ?? false;
+
+  /// Shares a saved file through the system chooser.
   static Future<bool> shareFile(String path) async =>
       await _query<bool>('shareFile', path) ?? false;
 

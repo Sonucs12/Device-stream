@@ -15,6 +15,7 @@ import '../widgets/muted_text.dart';
 import '../widgets/options_sheet.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
+import '../widgets/share_app_card.dart';
 import '../widgets/setting_switch.dart';
 import '../widgets/listen_select.dart';
 import '../widgets/settings_row_style.dart';
@@ -247,6 +248,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ],
             ),
+            const ShareAppCard(),
             UpdateCard(updates: updates),
           ],
         );
