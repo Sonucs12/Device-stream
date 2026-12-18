@@ -100,7 +100,8 @@ class ScreenShareController {
         notice.value = 'Update the sharing device to change stream quality.';
         return;
       }
-      if (quality.value != value) _send('screen-quality', {'quality': value.name});
+      // Always send the latest choice, even if an earlier request is still in flight.
+      _send('screen-quality', {'quality': value.name});
     } else if (state.value == ScreenShareState.sharing) {
       _applyQuality(value);
       _send('screen-quality-state', {'quality': quality.value.name});
@@ -378,10 +379,10 @@ class ScreenShareController {
           _send('screen-quality-state', {'quality': quality.value.name});
         }
       case 'screen-quality-state':
-        final mode = _parseQuality(data['quality']);
-        if (_connected() && state.value == ScreenShareState.viewing && mode != null) {
+        final confirmed = _parseQuality(data['quality']);
+        if (_connected() && state.value == ScreenShareState.viewing && confirmed != null) {
           _peerQualitySupported = true;
-          quality.value = mode;
+          quality.value = confirmed;
         }
       case 'screen-decline':
         if (state.value == ScreenShareState.waiting) _finish('The other device declined.');
