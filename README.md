@@ -202,10 +202,6 @@ flutter test
 
 Use `flutter run -d <device-id>` for Android or `flutter run -d windows` on Windows. The [GitHub Actions workflow](.github/workflows/build.yml) is the reference for release builds, ABI-specific APKs, signing and publication. Use your own signing key for unofficial builds; official updates require the original signing certificate. Never commit signing credentials.
 
-## Contributing
-
-This is a personal project, but useful contributions are welcome. Star the repository if you find it helpful, report bugs with platform and build number, or fork it and submit a focused pull request. Do not include private file paths, pairing links or access credentials in bug reports.
-
 ## License
 
 MyStream's original code and assets are available under the [MyStream Personal and Noncommercial Source License](LICENSE). Personal use, learning, noncommercial modification and contributions are allowed with attribution. Selling the app, monetizing copies or presenting it as your own original software is not allowed without written permission.
@@ -213,3 +209,53 @@ MyStream's original code and assets are available under the [MyStream Personal a
 Third-party components retain their own licenses; those terms and distribution obligations remain applicable. This is a source-available project, not an OSI-approved open-source license.
 
 **Platforms:** Android and Windows. Other platforms are not currently supported.
+
+## Support & contributing
+
+MyStream is a personal, source-available project. If you find it useful, consider starring the repository, sharing the official [download page](https://github.com/Sonucs12/Device-stream/releases/latest), or helping improve the app. Contributions to Android and Windows are welcome.
+
+### Report a bug
+
+Found a connection issue, a playback problem, a failed transfer or a UI bug? Open a [GitHub issue](https://github.com/Sonucs12/Device-stream/issues/new). Search [existing issues](https://github.com/Sonucs12/Device-stream/issues) first to avoid duplicates.
+
+Include the app version or build number, device and operating system, connection type (Wi-Fi, hotspot or Bluetooth), steps to reproduce, expected behavior and actual behavior. Screenshots or relevant error messages are helpful. Remove private file paths, pairing codes, links, IP addresses and access credentials before posting.
+
+### Suggest a feature
+
+Have an idea for better streaming, file sharing, synchronization, accessibility or the user interface? [Open an issue](https://github.com/Sonucs12/Device-stream/issues/new) describing the problem, your proposed improvement and how it would help users. Discuss substantial changes before implementing them.
+
+### Contribute to the source code
+
+You can fix bugs, add features, improve performance, write tests or update the documentation.
+
+1. [Fork the repository](https://github.com/Sonucs12/Device-stream/fork) to your GitHub account.
+2. Clone your fork and create a separate branch for your change:
+
+   ```bash
+   git clone https://github.com/YOUR-USERNAME/Device-stream.git
+   cd Device-stream
+   git switch -c fix/short-description
+   ```
+
+3. Follow [Build from source](#build-from-source) to set up Flutter and the required platform tools. Make focused changes, reuse the shared UI components and preserve local-network security and existing update compatibility.
+4. Run the checks from the `device_stream` directory:
+
+   ```bash
+   flutter analyze --no-fatal-infos --no-fatal-warnings
+   flutter test
+   ```
+
+   Test on Android or Windows when possible. For connection, transfer or streaming changes, test with two devices, including network loss and reconnection.
+5. From the repository root, review and commit only the relevant changes, then push your branch:
+
+   ```bash
+   git add <changed-files>
+   git commit -m "Fix: describe the change"
+   git push -u origin fix/short-description
+   ```
+
+6. Open a [pull request](https://github.com/Sonucs12/Device-stream/compare) from your fork's branch into the original repository's `main` branch. Describe the change, link related issues, include UI screenshots if applicable and explain what you tested.
+
+A pull request proposes changes for review; it does not modify the original repository automatically. The maintainer may request changes before accepting and merging it. Please follow the [project license](LICENSE), retain attribution and never commit credentials or signing keys.
+
+**Thank you for supporting MyStream.**
