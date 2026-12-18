@@ -74,9 +74,12 @@ class _SavedTileState extends State<SavedTile> {
     return ListTile(
       mouseCursor: SystemMouseCursors.click,
       contentPadding: const EdgeInsets.only(left: 8, right: 4),
-      horizontalTitleGap: 12,
+      horizontalTitleGap: 8,
+      minLeadingWidth: 32,
+      minTileHeight: 56,
+      minVerticalPadding: 4,
       leading: SizedBox.square(
-        dimension: 48,
+        dimension: mediaKindFor(saved.name) == MediaKind.image ? 48 : 32,
         child: mediaKindFor(saved.name) == MediaKind.image
             ? ClipRRect(
                 borderRadius: BorderRadius.circular(8),
