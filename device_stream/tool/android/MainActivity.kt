@@ -386,7 +386,7 @@ class MainActivity : FlutterActivity() {
         if (existing >= 0) return existing
         File(getExternalFilesDir(null), name).delete()
         val request = DownloadManager.Request(Uri.parse(url))
-            .setTitle("DeviceStream update")
+            .setTitle("MyStream update")
             .setDescription("Downloading the new version")
             // Progress while it runs, and a notice when it is done.
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
@@ -502,11 +502,11 @@ class MainActivity : FlutterActivity() {
         val root = getExternalFilesDir(null)?.canonicalFile ?: error("Update storage unavailable")
         val file = File(path).canonicalFile
         require(file.parentFile == root &&
-            file.name in setOf("DeviceStream.apk", "DeviceStream-armv7.apk") &&
+            file.name in setOf("MyStream.apk", "MyStream-armv7.apk", "DeviceStream.apk", "DeviceStream-armv7.apk") &&
             file.isFile && file.length() > 0) { "Update file missing" }
         @Suppress("DEPRECATION")
         val archive = packageManager.getPackageArchiveInfo(file.path, 0)
-        require(archive?.packageName == packageName) { "APK is not a DeviceStream update" }
+        require(archive?.packageName == packageName) { "APK is not a MyStream update" }
         return file
     }
 
