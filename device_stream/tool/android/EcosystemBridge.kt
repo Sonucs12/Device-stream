@@ -347,7 +347,7 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
             false
         } else {
             lastReportedClipboard = text
-            clipboard.setPrimaryClip(ClipData.newPlainText("DeviceStream", text))
+            clipboard.setPrimaryClip(ClipData.newPlainText("MyStream", text))
             true
         }
     } catch (_: Exception) {
