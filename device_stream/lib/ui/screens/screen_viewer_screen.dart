@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../../controllers/screen_share_controller.dart';
 import '../widgets/screen_frame_view.dart';
@@ -82,7 +83,13 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
         body: Stack(children: [
           Positioned.fill(child: SafeArea(
             top: !full, bottom: !full, left: !full, right: !full,
-            child: ScreenFrameView(controller: widget.controller),
+            child: ValueListenableBuilder<RTCVideoRenderer?>(
+              valueListenable: widget.controller.videoRenderer,
+              child: ScreenFrameView(controller: widget.controller),
+              builder: (context, renderer, compatible) => renderer == null
+                ? compatible!
+                : RepaintBoundary(child: RTCVideoView(renderer)),
+            ),
           )),
           if (full) Positioned(
             top: 8, right: 8,

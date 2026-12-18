@@ -84,6 +84,18 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
                     }
                     result.success(null)
                 }
+                "startRtcScreenService" -> {
+                    val token = call.arguments as? String
+                    if (token == null) result.success(false)
+                    else RtcScreenService.start(activity, token, { ready -> result.success(ready) }) { session ->
+                        main.post { channel.invokeMethod("rtcScreenStopped", session) }
+                    }
+                }
+                "stopRtcScreenService" -> {
+                    val token = call.arguments as? String
+                    if (token != null) RtcScreenService.stop(activity, token)
+                    result.success(null)
+                }
                 "startScreenCapture" -> requestScreenCapture(result)
                 "stopScreenCapture" -> { ScreenCaptureService.stop(activity); result.success(null) }
                 "tuneScreenCapture" -> {
@@ -398,6 +410,7 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
     }
 
     fun close() {
+        RtcScreenService.stop(activity)
         ScreenFrames.sink = null
         ScreenFrames.onStopped = null
         ScreenCaptureService.stop(activity)

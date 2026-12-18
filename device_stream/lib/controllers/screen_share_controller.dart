@@ -1,13 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:math';
 
 import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' show RTCVideoRenderer;
 
 import '../core/capture_profile.dart';
 import '../core/frame_playout.dart';
+import '../services/local_screen_video.dart';
 
 enum ScreenShareState {
   idle,
@@ -50,13 +53,15 @@ class ScreenShareController {
     required Future<void> Function() stopCapture,
     this.stopTimeout = const Duration(seconds: 5),
     void Function(int level)? tune,
+    ScreenVideoFactory? videoFactory,
   })  : _connected = connected,
         _peerName = peerName,
         _sendText = sendText,
         _sendBinary = sendBinary,
         _startCapture = startCapture,
         _stopCapture = stopCapture,
-        _tune = tune {
+        _tune = tune,
+        _videoFactory = videoFactory {
     _playout = FramePlayout(onFrame: (bytes) {
       if (!_disposed) frame.value = bytes;
     });
@@ -67,6 +72,65 @@ class ScreenShareController {
 
   final void Function(int level)? _tune;
   late final FramePlayout _playout;
+  final ScreenVideoFactory? _videoFactory;
+  ScreenVideoSession? _video;
+  String? _videoToken;
+  Future<void>? _videoStopping;
+  bool _peerVideo = false, _videoFallback = false;
+  bool get supportsVideo => _videoFactory != null;
+  final videoRenderer = ValueNotifier<RTCVideoRenderer?>(null);
+
+  void setPeerVideoSupported(bool value) { _peerVideo = value; }
+  void resetVideoCapability() { _peerVideo = false; _videoFallback = false; }
+
+  String _newVideoToken() {
+    final random = Random.secure();
+    return List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  void _openVideo(String token, {required bool source}) {
+    _videoToken = token;
+    _video = _videoFactory!(id: token, source: source,
+      send: (signal) {
+        if (!_disposed && _connected() && _videoToken == token) {
+          _send('screen-rtc', {'session': token, ...signal});
+        }
+      },
+      rendererChanged: (renderer) {
+        if (!_disposed && _videoToken == token) videoRenderer.value = renderer;
+      },
+      failed: () => _videoFailed(token),
+      ended: () {
+        if (!_disposed && _videoToken == token) {
+          _send('screen-stop');
+          _finish('Screen sharing stopped.');
+        }
+      },
+    );
+  }
+
+  void _closeVideo() {
+    final video = _video;
+    _video = null;
+    _videoToken = null;
+    if (!_disposed) videoRenderer.value = null;
+    if (video == null) return;
+    late final Future<void> work;
+    work = Future<void>.sync(video.close).catchError((Object _) {}).whenComplete(() {
+      if (identical(_videoStopping, work)) _videoStopping = null;
+    });
+    _videoStopping = work;
+  }
+
+  void _videoFailed(String token, {bool notifyPeer = true}) {
+    if (_disposed || _videoToken != token) return;
+    _videoFallback = true;
+    if (notifyPeer) _send('screen-rtc-failed', {'session': token});
+    _finish('Live video unavailable. Share again for compatible streaming.');
+  }
+
+  void onNativeVideoStopped(String token) => _video?.nativeStopped(token);
+
 
   /// A native stop that never returns must not block sharing forever.
   final Duration stopTimeout;
@@ -105,7 +169,7 @@ class ScreenShareController {
   int _lastTuned = -100000;
   bool _captureStarting = false;
   Future<void>? _captureStopping;
-  bool get _captureBusy => _captureStarting || _captureStopping != null;
+  bool get _captureBusy => _captureStarting || _captureStopping != null || _videoStopping != null;
 
   Future<void> _releaseCapture() {
     final existing = _captureStopping;
@@ -123,7 +187,7 @@ class ScreenShareController {
 
   bool get active => state.value != ScreenShareState.idle;
   bool get viewingRemote => _expectView || state.value == ScreenShareState.viewing;
-  bool get canSendFrame => !_disposed && state.value == ScreenShareState.sharing && _connected() &&
+  bool get canSendFrame => !_disposed && _video == null && state.value == ScreenShareState.sharing && _connected() &&
     (_outstanding < _maxOutstanding || DateTime.now().difference(_lastAck) >= const Duration(seconds: 3));
   String get peer => _peerName();
 
@@ -131,8 +195,8 @@ class ScreenShareController {
     if (!_disposed && state.value != next) state.value = next;
   }
 
-  void _send(String kind) {
-    try { _sendText(jsonEncode({'kind': kind})); } catch (_) {}
+  void _send(String kind, [Map<String, dynamic> fields = const {}]) {
+    try { _sendText(jsonEncode({'kind': kind, ...fields})); } catch (_) {}
   }
 
   void _waitForAnswer() {
@@ -182,7 +246,7 @@ class ScreenShareController {
     prompt.value = null;
     if (!_connected() || state.value != ScreenShareState.idle) return;
     final busy = _captureStarting ||
-        (current.kind == ScreenPromptKind.request && _captureStopping != null);
+        (current.kind == ScreenPromptKind.request && (_captureStopping != null || _videoStopping != null));
     if (!allow || busy) {
       if (allow && busy) notice.value = 'Previous screen capture is still stopping. Try again.';
       _send('screen-decline');
@@ -206,18 +270,28 @@ class ScreenShareController {
     _captureStarting = true;
     _set(ScreenShareState.starting);
     var granted = false;
-    try { granted = await _startCapture(); } catch (_) {}
+    var videoError = false;
+    final useVideo = _videoFactory != null && _peerVideo && !_videoFallback;
+    if (useVideo) {
+      try {
+        _openVideo(_newVideoToken(), source: true);
+        granted = await _video!.prepareSource();
+      } catch (_) { videoError = true; }
+    } else {
+      try { granted = await _startCapture(); } catch (_) {}
+    }
     if (session != _session || _disposed) {
       // Wait for late OS consent to settle before allowing another capture.
-      if (granted) await _releaseCapture();
+      if (granted && !useVideo) await _releaseCapture();
       _captureStarting = false;
       return;
     }
     _captureStarting = false;
     if (!granted || !_connected()) {
-      if (granted) unawaited(_releaseCapture());
+      if (granted && !useVideo) unawaited(_releaseCapture());
+      if (videoError) _videoFallback = true;
       _send('screen-decline');
-      _finish('Screen sharing was not started.');
+      _finish(videoError ? 'Live video unavailable. Share again for compatible streaming.' : 'Screen sharing was not started.');
       return;
     }
     _outstanding = 0;
@@ -227,9 +301,15 @@ class ScreenShareController {
     _rtt = null;
     _goodAcks = 0;
     _level = CaptureProfile.start;
-    _tune?.call(_level);
+    if (!useVideo) _tune?.call(_level);
     _set(ScreenShareState.sharing);
-    _send('screen-start');
+    final token = _videoToken;
+    if (useVideo && token != null && _video != null) {
+      _send('screen-start', {'video': token});
+      unawaited(_video!.publishOffer());
+    } else {
+      _send('screen-start');
+    }
   }
 
   /// A frame from Android's capture. Dropped when the viewer is behind.
@@ -280,7 +360,7 @@ class ScreenShareController {
 
   /// The capture ended on this phone, for example from its notification.
   void onCaptureStopped() {
-    if (_disposed || (state.value != ScreenShareState.sharing && state.value != ScreenShareState.starting)) return;
+    if (_disposed || _video != null || (state.value != ScreenShareState.sharing && state.value != ScreenShareState.starting)) return;
     _send('screen-stop');
     _finish('Screen sharing stopped.');
   }
@@ -295,14 +375,20 @@ class ScreenShareController {
     if (_disposed || !active) return;
     final wasSharing = state.value == ScreenShareState.sharing ||
         state.value == ScreenShareState.starting;
+    final wasJpeg = _video == null;
     _send('screen-stop');
     _finish(null);
-    if (wasSharing) await _releaseCapture();
+    if (wasSharing && wasJpeg) await _releaseCapture();
+    final closing = _videoStopping;
+    if (closing != null) await closing;
   }
 
   /// Control messages from the other device. Returns true if it was one of ours.
   bool handleText(String message) {
-    if (_disposed || message.length > 128 || !message.startsWith('{"kind":"screen-')) return false;
+    if (_disposed || !message.startsWith('{"kind":"screen-')) return false;
+    // Only authenticated video signaling needs larger SDP messages.
+    final rtcSignal = message.startsWith('{"kind":"screen-rtc"');
+    if (message.length > (rtcSignal ? 64000 : 128)) return false;
     Object? data;
     try { data = jsonDecode(message); } catch (_) { return false; }
     if (data is! Map) return false;
@@ -324,26 +410,44 @@ class ScreenShareController {
         if (_connected() && state.value == ScreenShareState.waiting && _expectView) {
           _answerTimer?.cancel();
           frame.value = null;
+          final token = data['video'];
+          if (token != null) {
+            if (_videoFactory == null || token is! String || !RegExp(r'^[0-9a-f]{32}$').hasMatch(token)) {
+              _send('screen-stop');
+              _finish('Unsupported live video.');
+              return true;
+            }
+            _openVideo(token, source: false);
+          }
           _set(ScreenShareState.viewing);
         }
+      case 'screen-rtc':
+        if (_connected() && (state.value == ScreenShareState.viewing || state.value == ScreenShareState.sharing) &&
+            _videoToken != null && data['session'] == _videoToken) {
+          _video?.receive(Map<String, dynamic>.from(data));
+        }
+      case 'screen-rtc-failed':
+        final token = data['session'];
+        if (_connected() && token is String && token == _videoToken) _videoFailed(token, notifyPeer: false);
       case 'screen-decline':
         if (state.value == ScreenShareState.waiting) _finish('The other device declined.');
       case 'screen-ack':
-        if (state.value == ScreenShareState.sharing) _onAck();
+        if (state.value == ScreenShareState.sharing && _video == null) _onAck();
       case 'screen-stop':
         final wasSharing = state.value == ScreenShareState.sharing ||
             state.value == ScreenShareState.starting;
         final wasViewing = state.value == ScreenShareState.viewing;
+        final wasJpeg = _video == null;
         if (prompt.value != null) prompt.value = null;
         if (active) _finish(wasViewing ? 'Screen sharing ended.' : null);
-        if (wasSharing) unawaited(_releaseCapture());
+        if (wasSharing && wasJpeg) unawaited(_releaseCapture());
     }
     return true;
   }
 
   void _incoming(ScreenPromptKind kind) {
     // One request at a time; anything else is refused without showing UI.
-    if (_captureStarting || (kind == ScreenPromptKind.request && _captureStopping != null) ||
+    if (_captureStarting || (kind == ScreenPromptKind.request && (_captureStopping != null || _videoStopping != null)) ||
         state.value != ScreenShareState.idle || prompt.value != null) {
       _send('screen-decline');
       return;
@@ -360,7 +464,7 @@ class ScreenShareController {
 
   /// A JPEG frame from the paired source; ignored unless we agreed to view.
   void handleBinary(List<int> data) {
-    if (_disposed || !_connected() || state.value != ScreenShareState.viewing) return;
+    if (_disposed || _video != null || !_connected() || state.value != ScreenShareState.viewing) return;
     if (data.length < 4 || data.length > maxFrame + _headerLength) return;
     var offset = 0;
     int? sourceMs;
@@ -373,8 +477,7 @@ class ScreenShareController {
     final jpeg = data is Uint8List
         ? Uint8List.sublistView(data, offset)
         : Uint8List.fromList(data.sublist(offset));
-    // Confirm on arrival so the sender keeps a few frames in flight; the
-    // latest-frame pacing prevents bursts from creating a playback backlog.
+    // Confirm on arrival so the sender keeps a few frames in flight.
     ack();
     _playout.add(jpeg, sourceMs);
   }
@@ -388,6 +491,7 @@ class ScreenShareController {
     _outstanding = 0;
     _sentAt.clear();
     _playout.clear();
+    _closeVideo();
     if (_disposed) return;
     notice.value = message;
     frame.value = null;
@@ -400,19 +504,23 @@ class ScreenShareController {
     if (_disposed || (!active && prompt.value == null)) return;
     final wasSharing = state.value == ScreenShareState.sharing ||
         state.value == ScreenShareState.starting;
+    final wasJpeg = _video == null;
     _finish(state.value == ScreenShareState.viewing ? 'Screen sharing ended.' : null);
-    if (wasSharing) unawaited(_releaseCapture());
+    if (wasSharing && wasJpeg) unawaited(_releaseCapture());
   }
 
   void dispose() {
     if (_disposed) return;
     final wasSharing = state.value == ScreenShareState.sharing || state.value == ScreenShareState.starting;
+    final wasJpeg = _video == null;
+    _closeVideo();
     _disposed = true;
     _answerTimer?.cancel();
-    if (wasSharing) unawaited(_releaseCapture());
+    if (wasSharing && wasJpeg) unawaited(_releaseCapture());
     _playout.dispose();
     state.dispose();
     frame.dispose();
+    videoRenderer.dispose();
     prompt.dispose();
     notice.dispose();
   }

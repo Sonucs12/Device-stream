@@ -43,6 +43,14 @@ if 'MANAGE_EXTERNAL_STORAGE' not in text:
     text = re.sub(r'android:label="[^"]*"', 'android:label="DeviceStream"', text, count=1)
     manifest.write_text(text, encoding='utf-8')
 
+# WebRTC's native MediaProjection is created only after this service starts.
+text = manifest.read_text(encoding='utf-8')
+if '.RtcScreenService' not in text:
+    text = text.replace('</application>',
+        '    <service android:name=".RtcScreenService" android:exported="false" '
+        'android:foregroundServiceType="mediaProjection"/>\n    </application>', 1)
+    manifest.write_text(text, encoding='utf-8')
+
 # Explicit text, link and picture shares from the Android system share sheet.
 text = manifest.read_text(encoding='utf-8')
 if 'android.intent.action.SEND"' not in text:
