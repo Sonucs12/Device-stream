@@ -19,14 +19,14 @@ import 'ui/widgets/smooth_scroll.dart';
 import 'ui/widgets/listen_select.dart';
 
 /// Owns the controllers that must outlive individual screens.
-class DeviceStreamApp extends StatefulWidget {
-  const DeviceStreamApp({super.key});
+class MyStreamApp extends StatefulWidget {
+  const MyStreamApp({super.key});
 
   @override
-  State<DeviceStreamApp> createState() => _DeviceStreamAppState();
+  State<MyStreamApp> createState() => _MyStreamAppState();
 }
 
-class _DeviceStreamAppState extends State<DeviceStreamApp> with WidgetsBindingObserver {
+class _MyStreamAppState extends State<MyStreamApp> with WidgetsBindingObserver {
   final _settings = SettingsController();
   final _analytics = InstallationAnalytics();
   bool _settingsLoaded = false;
@@ -73,8 +73,8 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> with WidgetsBindingOb
     } else {
       AndroidBridge.startService(
         title: folder != null
-            ? 'DeviceStream is sharing'
-            : next == 'ecosystem' ? 'DeviceStream Ecosystem' : 'DeviceStream is downloading',
+            ? 'MyStream is sharing'
+            : next == 'ecosystem' ? 'MyStream Ecosystem' : 'MyStream is downloading',
         text: folder != null
             ? p.basename(folder)
             : next == 'ecosystem' ? 'Trusted device sync is enabled' : 'Downloads continue in the background',
@@ -139,7 +139,7 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> with WidgetsBindingOb
       listenable: _settings,
       select: () => _settings.value.theme,
       builder: (context, selectedTheme) => MaterialApp(
-        title: 'DeviceStream',
+        title: 'MyStream',
         restorationScopeId: 'device_stream',
         debugShowCheckedModeBanner: false,
         scrollBehavior: const AppScrollBehavior(),
