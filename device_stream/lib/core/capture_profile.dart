@@ -1,5 +1,5 @@
-/// How hard a screen source works. Level 0 is the sharpest and fastest, level 2
-/// the lightest. The sender moves between levels as the viewer keeps up or not.
+/// Live capture targets: up to 30, 20, or 12.5 FPS depending on the link.
+/// Actual frame rate also depends on capture and encoding performance.
 class CaptureProfile {
   const CaptureProfile(this.quality, this.maxSide, this.interval);
 
@@ -8,9 +8,9 @@ class CaptureProfile {
   final Duration interval;
 
   static const levels = [
-    CaptureProfile(65, 1280, Duration(milliseconds: 66)),
-    CaptureProfile(55, 1280, Duration(milliseconds: 100)),
-    CaptureProfile(45, 960, Duration(milliseconds: 150)),
+    CaptureProfile(60, 1280, Duration(milliseconds: 33)),
+    CaptureProfile(55, 1120, Duration(milliseconds: 50)),
+    CaptureProfile(45, 960, Duration(milliseconds: 80)),
   ];
   static const start = 1;
 
