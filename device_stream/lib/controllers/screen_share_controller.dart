@@ -360,7 +360,7 @@ class ScreenShareController {
 
   /// The capture ended on this phone, for example from its notification.
   void onCaptureStopped() {
-    if (_disposed || (state.value != ScreenShareState.sharing && state.value != ScreenShareState.starting)) return;
+    if (_disposed || _video != null || (state.value != ScreenShareState.sharing && state.value != ScreenShareState.starting)) return;
     _send('screen-stop');
     _finish('Screen sharing stopped.');
   }
