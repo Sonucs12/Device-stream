@@ -15,7 +15,6 @@ defaults:
 
 env:
   ANALYTICS_URL: ${{ vars.ANALYTICS_URL }}
-  RELEASE_REPO: ${{ vars.RELEASE_REPO || github.repository }}
 
 jobs:
   android:
@@ -51,7 +50,7 @@ jobs:
       - name: Build the APK
         run: |
           for attempt in 1 2 3; do
-            flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define=ANALYTICS_URL="$ANALYTICS_URL" --dart-define=GITHUB_REPO="$RELEASE_REPO" && exit 0
+            flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define=ANALYTICS_URL="$ANALYTICS_URL" && exit 0
             echo "::warning::Build attempt $attempt failed."
             if [ "$attempt" -lt 3 ]; then sleep 120; fi
           done
@@ -97,7 +96,7 @@ jobs:
       - run: python tool/configure_windows.py
       - run: flutter pub get
       - run: flutter test test/windows_update_test.dart test/velopack_update_test.dart
-      - run: flutter build windows --release --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define="ANALYTICS_URL=$env:ANALYTICS_URL" --dart-define="GITHUB_REPO=$env:RELEASE_REPO"
+      - run: flutter build windows --release --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define="ANALYTICS_URL=$env:ANALYTICS_URL"
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
@@ -160,8 +159,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SIGNED: ${{ needs.android.outputs.signed }}
-          DISTRIBUTION_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
-          DISTRIBUTION_REPO: ${{ vars.RELEASE_REPO }}
         run: |
           # Compare against the previous published full bundle, not a local
           # CI cache. A missed release still has the complete ZIP fallback.
@@ -189,21 +186,6 @@ jobs:
             cp android/app-arm64-v8a-release.apk DeviceStream.apk
             cp android/app-armeabi-v7a-release.apk DeviceStream-armv7.apk
             files+=(DeviceStream.apk DeviceStream-armv7.apk)
-          fi
-          # Publish the identical complete Windows feed, packages and signed APKs.
-          # The original repository remains the packaging history and bridge feed.
-          if [ -n "$DISTRIBUTION_REPO" ]; then
-            test "$DISTRIBUTION_REPO" = "Sonucs12/Device-stream-releases" || exit 1
-            test -n "$DISTRIBUTION_TOKEN" || { echo "::error::Configure RELEASE_PUBLISH_TOKEN"; exit 1; }
-            test "$SIGNED" = "true" || { echo "::error::Signed APKs required for public migration"; exit 1; }
-            test "$(GH_TOKEN="$DISTRIBUTION_TOKEN" gh repo view "$DISTRIBUTION_REPO" --json visibility --jq .visibility)" = PUBLIC || exit 1
-            tag="build-${{ github.run_number }}"
-            if GH_TOKEN="$DISTRIBUTION_TOKEN" gh release view "$tag" --repo "$DISTRIBUTION_REPO" >/dev/null 2>&1; then
-              GH_TOKEN="$DISTRIBUTION_TOKEN" gh release upload "$tag" "${files[@]}" --repo "$DISTRIBUTION_REPO" --clobber || exit 1
-              GH_TOKEN="$DISTRIBUTION_TOKEN" gh release edit "$tag" --repo "$DISTRIBUTION_REPO" --draft=false --latest || exit 1
-            else
-              GH_TOKEN="$DISTRIBUTION_TOKEN" gh release create "$tag" "${files[@]}" --repo "$DISTRIBUTION_REPO" --title "DeviceStream build ${{ github.run_number }}" --notes "Official Device Stream distribution." --latest || exit 1
-            fi
           fi
           gh release create "build-${{ github.run_number }}" "${files[@]}" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
