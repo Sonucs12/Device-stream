@@ -164,6 +164,13 @@ const _topics = <_GuideTopic>[
       'Nearby checks local interfaces and searches in rounds while visible. Connect to a local network or start sharing on the other device; the list refreshes automatically. Closing the dialog stops its scan.',
       'Check Windows private-network firewall access. Guest networks may isolate devices; try a hotspot. If only discovery fails, try a QR or pairing link.',
     ]),
+    ('Does sharing consume mobile internet data?', [
+      '**No.** Keeping mobile data ON does not mean DeviceStream consumes your internet quota during local sharing.',
+      'Your network speed indicator can increase because it measures **local Wi-Fi or hotspot traffic**, not just internet traffic.',
+      'For example, if you transfer a **1 GB file through your hotspot**, the network speed indicator increases and 1 GB travels directly between your devices. Your mobile internet quota is not consumed by that local transfer.',
+      '**To confirm practically:** Turn off mobile data, keep your Wi-Fi or hotspot connected, and start sharing. If your phone supports a hotspot without mobile data, sharing should work normally at a similar speed under similar network conditions.',
+      '**Internet-based VPN sharing, app update checks and downloads, and optional analytics** can use internet data. Ordinary local file and screen sharing do not require it.',
+    ]),
     ('Ecosystem not syncing', [
       'Enable Ecosystem on both devices and open **Nearby**. File-sharing discovery and Ecosystem discovery are separate.',
       'Check the connection and automatic sync switches. For Android, return to the app for clipboard access and grant photo permission for screenshot sync.',
