@@ -24,7 +24,7 @@ class AboutScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('About')),
     body: PageBody(
-      title: 'DeviceStream',
+      title: 'MyStream',
       children: [
         const _AppHeader(),
         SectionCard(
@@ -55,9 +55,9 @@ class AboutScreen extends StatelessWidget {
           title: 'Why I created it',
           children: [
             const GuideText('I often had **HD videos** on my phone that I wanted to watch on my laptop. Connecting a cable, copying the file and waiting for the transfer was inconvenient, especially with large videos.'),
-            const GuideText('I created DeviceStream to remove those extra steps. **Connect** both devices, **scan a QR code** or **pair nearby**, and watch directly from the phone. Download only when you need a copy.'),
+            const GuideText('I created MyStream to remove those extra steps. **Connect** both devices, **scan a QR code** or **pair nearby**, and watch directly from the phone. Download only when you need a copy.'),
             Text('Sonu Kumar', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-            const Text('Creator of DeviceStream'),
+            const Text('Creator of MyStream'),
             OutlinedButton.icon(
               onPressed: () => _open(context, ExternalLink.profile),
               icon: const Icon(Icons.open_in_new),
@@ -69,8 +69,8 @@ class AboutScreen extends StatelessWidget {
           icon: Icons.desktop_windows_outlined,
           title: 'Install on Windows',
           children: [
-            const GuideText('**Download DeviceStream-Setup.exe** from Latest releases, run the installer and open the installed app. Use **Settings > App update** for future updates.'),
-            const GuideText('For a portable copy, **extract all** files from DeviceStream-Windows.zip before opening device_stream.exe. Setup.exe is recommended.'),
+            const GuideText('**Download MyStream-Setup.exe** from Latest releases, run the installer and open the installed app. Use **Settings > App update** for future updates.'),
+            const GuideText('For a portable copy, **extract all** files from MyStream-Windows.zip before opening device_stream.exe. Setup.exe is recommended.'),
             OutlinedButton.icon(
               onPressed: () => _open(context, ExternalLink.releases),
               icon: const Icon(Icons.download_outlined),
@@ -120,13 +120,13 @@ class AboutScreen extends StatelessWidget {
           icon: Icons.description_outlined,
           title: 'License',
           children: [
-            const Text('DeviceStream Personal and Noncommercial Source License. Copyright © 2026 Sonu Kumar. Third-party components retain their own licenses.'),
+            const Text('MyStream Personal and Noncommercial Source License. Copyright © 2026 Sonu Kumar. Third-party components retain their own licenses.'),
             OutlinedButton(
               onPressed: () => pushPage<void>(context, const _ProjectLicenseScreen()),
               child: const Text('Read project license'),
             ),
             OutlinedButton(
-              onPressed: () => showLicensePage(context: context, applicationName: 'DeviceStream'),
+              onPressed: () => showLicensePage(context: context, applicationName: 'MyStream'),
               child: const Text('Third-party notices'),
             ),
           ],
