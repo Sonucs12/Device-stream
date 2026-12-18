@@ -27,6 +27,7 @@ import '../services/image_clipboard.dart';
 import '../services/windows_clipboard_image.dart';
 import '../core/capture_profile.dart';
 import '../services/windows_screen_capture.dart';
+import '../services/local_screen_video.dart';
 import 'screen_share_controller.dart';
 import 'settings_controller.dart';
 
@@ -83,6 +84,12 @@ class EcosystemController extends ChangeNotifier {
     peerName: () => peer ?? 'Connected device',
     sendText: (text) => _socket?.add(text),
     sendBinary: (bytes) => _socket?.add(bytes),
+    videoFactory: Platform.isAndroid || Platform.isWindows
+      ? ({required id, required source, required send, required rendererChanged,
+          required failed, required ended}) => LocalScreenVideo(id: id, source: source,
+          native: _native, send: send, rendererChanged: rendererChanged,
+          failed: failed, ended: ended)
+      : null,
     startCapture: () async => Platform.isWindows ? _windowsCapture.start() :
       (await _native.invokeMethod<bool>('startScreenCapture') ?? false),
     stopCapture: () => Platform.isWindows ? _windowsCapture.stop() : _native.invokeMethod<void>('stopScreenCapture'),
@@ -431,12 +438,16 @@ class EcosystemController extends ChangeNotifier {
 
   void _attach(WebSocket socket) {
     final old = _socket;
+    if (old != socket) {
+      screen.reset();
+      screen.resetVideoCapability();
+    }
     _socket = socket;
     if (old != null && old != socket) unawaited(old.close());
     socket.pingInterval = const Duration(seconds: 8);
     status = null;
     if (syncPaused) _sendSyncState();
-    try { socket.add(jsonEncode({'kind': 'device-kind', 'type': DeviceKind.local.name, 'screenCapture': screen.canShare})); }
+    try { socket.add(jsonEncode({'kind': 'device-kind', 'type': DeviceKind.local.name, 'screenCapture': screen.canShare, 'liveVideo': screen.supportsVideo})); }
     catch (_) { /* Older peers may not report a device type. */ }
     for (final id in _pendingScreenshotRemovals) {
       _sendScreenshotControl('remove-screenshot', id);
@@ -475,6 +486,7 @@ class EcosystemController extends ChangeNotifier {
           _peerKind.value = DeviceKind.parse(data['type']);
           _peerCanShare.value = data['screenCapture'] is bool ? data['screenCapture'] as bool :
             _peerKind.value == DeviceKind.phone;
+          screen.setPeerVideoSupported(data['liveVideo'] == true);
         }
         return true;
       }
@@ -941,6 +953,11 @@ class EcosystemController extends ChangeNotifier {
       return;
     }
     if (call.method == 'screenStopped') { screen.onCaptureStopped(); return; }
+    if (call.method == 'rtcScreenStopped') {
+      final token = call.arguments;
+      if (token is String) screen.onNativeVideoStopped(token);
+      return;
+    }
     if (syncPaused) return;
     if (call.method == 'screenshotStatus' && screenshots) {
       screenshotStatus = call.arguments as String?;
