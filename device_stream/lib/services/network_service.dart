@@ -27,8 +27,10 @@ Future<List<String>> localAddresses({bool allowVpn = false}) async {
   return [
     for (final interface in interfaces)
       // Mobile data interfaces on Android are never offered.
-      if (!interface.name.startsWith('rmnet') &&
-          !interface.name.startsWith('ccmni'))
+      if (!Platform.isAndroid || (allowVpn
+          ? !const ['rmnet', 'ccmni', 'pdp', 'wwan', 'cell', 'ccemni',
+              'v4-rmnet', 'v6-rmnet', 'clat'].any(interface.name.toLowerCase().startsWith)
+          : isAndroidLocalInterface(interface.name)))
         for (final address in interface.addresses)
           if (!address.isLoopback &&
               !address.isLinkLocal &&
