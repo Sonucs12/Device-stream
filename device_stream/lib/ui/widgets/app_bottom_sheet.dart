@@ -9,11 +9,25 @@ Future<T?> showAppBottomSheet<T>({
   required WidgetBuilder builder,
   double maxWidth = 640,
   Color? backgroundColor,
+  Listenable? dismissListenable,
+  bool Function()? shouldDismiss,
 }) async {
   final maxHeight = MediaQuery.sizeOf(context).height * 0.90;
   // Use the route's animation for both native header drags and scroll pulls.
   final controller = BottomSheet.createAnimationController(Navigator.of(context));
   ModalRoute<dynamic>? route;
+  bool finished = false;
+  void checkDismiss() {
+    if (finished || shouldDismiss?.call() != true) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final current = route;
+      if (!finished && shouldDismiss?.call() == true && current?.isActive == true) {
+        current?.navigator?.removeRoute(current);
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+  dismissListenable?.addListener(checkDismiss);
   try {
     return await showModalBottomSheet<T>(
       context: context,
@@ -31,10 +45,13 @@ Future<T?> showAppBottomSheet<T>({
       clipBehavior: Clip.antiAlias,
       builder: (ctx) {
         route = ModalRoute.of(ctx);
+        checkDismiss();
         return _SheetScrollDrag(controller: controller, child: builder(ctx));
       },
     );
   } finally {
+    finished = true;
+    dismissListenable?.removeListener(checkDismiss);
     // The result future completes when popped, before the exit animation.
     // Keep the externally-owned controller alive until the route is removed.
     final completed = route?.completed;
