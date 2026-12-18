@@ -120,9 +120,25 @@ void main() {
     expect(shown, [1, 2]);
   });
 
-  test('clear drops waiting frames and the queue stays bounded', () {
+  test('adaptive buffering drains due frames while keeping the queue bounded', () {
     for (var i = 0; i < FramePlayout.maxQueued + 20; i++) {
       playout.add(_frame(i % 200), i * 10);
+      expect(playout.queued, lessThanOrEqualTo(FramePlayout.maxQueued));
+    }
+    expect(shown, isNotEmpty);
+    expect(playout.queued, greaterThan(0));
+    clock.now = 5000;
+    playout.pump();
+    expect(shown.last, FramePlayout.maxQueued + 19);
+    expect(playout.queued, 0);
+  });
+
+  test('clear drops waiting frames and the queue stays bounded', () {
+    // Equal source timestamps hold every frame until the first due time,
+    // exercising the hard capacity rather than adaptive latency adjustment.
+    for (var i = 0; i < FramePlayout.maxQueued + 20; i++) {
+      playout.add(_frame(i % 200), 0);
+      expect(playout.queued, lessThanOrEqualTo(FramePlayout.maxQueued));
     }
     expect(playout.queued, FramePlayout.maxQueued);
     playout.clear();

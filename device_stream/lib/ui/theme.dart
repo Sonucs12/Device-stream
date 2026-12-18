@@ -23,9 +23,17 @@ ThemeData appTheme(Brightness brightness) {
   final rounded = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(12),
   );
-  final typography = ThemeData(colorScheme: colors).textTheme;
+  final base = ThemeData(colorScheme: colors).textTheme;
+  // Shared compact body typography for multiline content on both platforms.
+  // Keep font sizes, weights, colors and the existing heading styles.
+  final typography = base.copyWith(
+    bodyLarge: base.bodyLarge?.copyWith(height: 1.25),
+    bodyMedium: base.bodyMedium?.copyWith(height: 1.2),
+    bodySmall: base.bodySmall?.copyWith(height: 1.2),
+  );
   return ThemeData(
     colorScheme: colors,
+    textTheme: typography,
     dialogTheme: DialogThemeData(
       // Standard dialogs must not grow with long filenames or messages.
       // Media previews can explicitly opt into a larger viewport.
