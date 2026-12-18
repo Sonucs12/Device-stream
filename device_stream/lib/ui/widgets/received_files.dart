@@ -102,6 +102,7 @@ class _ReceivedFilesState extends State<ReceivedFiles> {
           return SectionCard(
             icon: LucideIcons.folderOpen,
             title: 'Received files (${saved.length})',
+            spacing: 4,
             children: [
               if (saved.isEmpty) const _NoFiles(),
               for (final file in _showAll ? saved : saved.take(_preview))
