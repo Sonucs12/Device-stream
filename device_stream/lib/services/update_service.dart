@@ -12,9 +12,8 @@ import 'windows_update.dart';
 /// Set by the GitHub build. 0 means a local build, which never updates.
 const appBuild = int.fromEnvironment('BUILD');
 
-const releaseRepo = String.fromEnvironment('GITHUB_REPO',
-  defaultValue: 'Sonucs12/Device-stream');
-const _latest = 'https://api.github.com/repos/$releaseRepo/releases/latest';
+const _latest =
+    'https://api.github.com/repos/Sonucs12/Device-stream/releases/latest';
 
 class UpdateInfo {
   const UpdateInfo(this.build, this.url, this.size, this.digest, {this.isWindowsPatch = false, this.isVelopack = false});
