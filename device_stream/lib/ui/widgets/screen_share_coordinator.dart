@@ -8,8 +8,7 @@ import 'dialog_details.dart';
 import 'messages.dart';
 import 'screen_share_graphic.dart';
 
-/// Shows the permission prompt and the viewer page for screen sharing, from
-/// any tab. It listens to the three small notifiers it needs, not to the page.
+/// Coordinate screen consent and viewer across tabs.
 class ScreenShareCoordinator extends StatefulWidget {
   const ScreenShareCoordinator({super.key, required this.controller, required this.child, this.peerKind = DeviceKind.unknown});
   final ScreenShareController controller;

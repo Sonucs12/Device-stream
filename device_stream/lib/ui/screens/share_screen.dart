@@ -192,8 +192,7 @@ class _ShareScreenState extends State<ShareScreen> {
 
 typedef _SelectionRow = ({String id, String label, List<SharedItem> items});
 
-/// Only rebuild when the actual visible selection changes, not when a
-/// download starts, finishes or reports progress. Immutable lists are reused.
+/// Rebuild only when the visible selection changes.
 class _SharedSelections extends StatefulWidget {
   const _SharedSelections({required this.host});
   final HostController host;

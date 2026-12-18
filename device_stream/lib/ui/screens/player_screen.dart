@@ -19,10 +19,8 @@ import '../widgets/remote_file_menu.dart';
 import '../widgets/player/player_controls.dart';
 import '../widgets/player/player_gestures.dart';
 
-/// Plays audio or video straight from the host, without saving it.
-///
-/// Keys: space play/pause, arrows seek and volume, F full screen, M mute,
-/// N/P next and previous, Esc leave.
+/// Stream media directly from the host.
+/// Keys: Space play/pause, arrows seek/volume, F fullscreen, M mute, N/P next/previous, Esc exit.
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({
     super.key,
