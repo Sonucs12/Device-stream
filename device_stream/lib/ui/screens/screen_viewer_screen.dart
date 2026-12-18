@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../controllers/screen_share_controller.dart';
 import '../widgets/screen_frame_view.dart';
+import '../widgets/screen_quality_button.dart';
 
 /// The other device's live screen. Leaving this page stops the session.
 /// On a phone, the fullscreen button turns to landscape and hides the bars.
@@ -21,6 +22,10 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
   // Only the buttons listen to this, so toggling never touches the frame view.
   final _full = ValueNotifier<bool>(false);
   final _phone = Platform.isAndroid;
+  late final Widget _frame = InteractiveViewer(
+    minScale: 1, maxScale: 4,
+    child: ScreenFrameView(controller: widget.controller),
+  );
 
   void _setFull(bool value) {
     if (!_phone || _full.value == value) return;
@@ -67,6 +72,7 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
           foregroundColor: Colors.white,
           title: Text(widget.peer, maxLines: 1, overflow: TextOverflow.ellipsis),
           actions: [
+            ScreenQualityButton(controller: widget.controller),
             if (_phone) IconButton(
               tooltip: 'Fullscreen',
               icon: const Icon(Icons.fullscreen),
@@ -82,11 +88,12 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
         body: Stack(children: [
           Positioned.fill(child: SafeArea(
             top: !full, bottom: !full, left: !full, right: !full,
-            child: ScreenFrameView(controller: widget.controller),
+            child: _frame,
           )),
           if (full) Positioned(
             top: 8, right: 8,
             child: SafeArea(child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+              ScreenQualityButton(controller: widget.controller, tonal: true),
               IconButton.filledTonal(
                 tooltip: 'Exit fullscreen',
                 icon: const Icon(Icons.fullscreen_exit),
