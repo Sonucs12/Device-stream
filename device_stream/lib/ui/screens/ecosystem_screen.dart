@@ -373,7 +373,7 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
               active: sharing || viewing,
             ),
             MutedText(text, textAlign: TextAlign.center),
-            if (!v.paused) ActionButtons(children: [
+            if (!v.paused) ActionButtons(windowsRow: true, children: [
               if (sharing || waiting || viewing)
                 FilledButton.tonal(onPressed: screen.stop, child: Text(waiting ? 'Cancel' : 'Stop'))
               else ...[
