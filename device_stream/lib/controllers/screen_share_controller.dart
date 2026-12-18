@@ -49,7 +49,6 @@ class ScreenShareController {
     required Future<bool> Function() startCapture,
     required Future<void> Function() stopCapture,
     this.stopTimeout = const Duration(seconds: 5),
-    this.playoutDelay = const Duration(milliseconds: 400),
     void Function(int level)? tune,
   })  : _connected = connected,
         _peerName = peerName,
@@ -58,7 +57,7 @@ class ScreenShareController {
         _startCapture = startCapture,
         _stopCapture = stopCapture,
         _tune = tune {
-    _playout = FramePlayout(delay: playoutDelay, onFrame: (bytes) {
+    _playout = FramePlayout(onFrame: (bytes) {
       if (!_disposed) frame.value = bytes;
     });
   }
@@ -66,8 +65,6 @@ class ScreenShareController {
   /// Android and Windows can capture; any paired device can view.
   final bool canShare;
 
-  /// Frames wait this long before showing, so motion looks even.
-  final Duration playoutDelay;
   final void Function(int level)? _tune;
   late final FramePlayout _playout;
 
@@ -83,7 +80,6 @@ class ScreenShareController {
   static const maxFrame = 2 * 1024 * 1024;
   static const _answerWindow = Duration(seconds: 60);
   static const _maxOutstanding = 4;
-  static const smoothDelay = Duration(seconds: 2);
   // 'D', 'S', then the frame time on the sender as a 32-bit millisecond count.
   static const _headerLength = 6;
 
@@ -93,9 +89,6 @@ class ScreenShareController {
 
   /// The last thing worth telling the user, such as "Declined".
   final notice = ValueNotifier<String?>(null);
-
-  /// A 2 second buffer for watching video; off keeps the delay short.
-  final smooth = ValueNotifier<bool>(false);
 
   bool _expectView = false;
   bool _offered = false;
@@ -381,16 +374,9 @@ class ScreenShareController {
         ? Uint8List.sublistView(data, offset)
         : Uint8List.fromList(data.sublist(offset));
     // Confirm on arrival so the sender keeps a few frames in flight; the
-    // playout buffer, not the network, now decides when each one is shown.
+    // latest-frame pacing prevents bursts from creating a playback backlog.
     ack();
     _playout.add(jpeg, sourceMs);
-  }
-
-  /// Switches between the short and the 2 second buffer.
-  void setSmooth(bool value) {
-    if (_disposed || smooth.value == value) return;
-    smooth.value = value;
-    _playout.setDelay(value ? smoothDelay : playoutDelay);
   }
 
   void _finish(String? message) {
@@ -426,7 +412,6 @@ class ScreenShareController {
     if (wasSharing) unawaited(_releaseCapture());
     _playout.dispose();
     state.dispose();
-    smooth.dispose();
     frame.dispose();
     prompt.dispose();
     notice.dispose();

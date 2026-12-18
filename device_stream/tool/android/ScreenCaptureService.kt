@@ -128,6 +128,8 @@ class ScreenCaptureService : Service() {
             return
         }
         held = null
+        // Measure cadence from the start of encoding, not its completion.
+        lastFrame = SystemClock.elapsedRealtime()
         try {
             val plane = image.planes[0]
             val rowPadding = plane.rowStride - plane.pixelStride * image.width
@@ -143,7 +145,6 @@ class ScreenCaptureService : Service() {
             out.reset()
             frame.compress(Bitmap.CompressFormat.JPEG, quality, out)
             if (frame !== padded) frame.recycle()
-            lastFrame = SystemClock.elapsedRealtime()
             ScreenFrames.deliver(out.toByteArray())
         } catch (_: Exception) {
             // One bad frame is skipped; the stream continues.
@@ -204,7 +205,7 @@ class ScreenCaptureService : Service() {
         private const val RETRY_MS = 15L
 
         // Set from Dart as the viewer keeps up or falls behind.
-        @Volatile private var frameMs = 100L
+        @Volatile private var frameMs = 50L
         @Volatile private var quality = 55
 
         fun tune(newQuality: Int, intervalMs: Int) {

@@ -1,19 +1,17 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-/// Plays received frames at the spacing they had on the source, a little
-/// later than they arrived. The delay absorbs network jitter so motion looks
-/// even, like a video, instead of arriving in bursts.
+/// Live playback, not a video buffer. The first frame is displayed at once.
+/// When frames arrive in a burst, retain only the newest and pace presentation
+/// by the sender's cadence (at most one 40 ms interval). A slow connection
+/// never builds a backlog of old screenshots.
 class FramePlayout {
   FramePlayout({
     required this.onFrame,
-    Duration delay = const Duration(milliseconds: 400),
     Duration Function()? clock,
     Timer Function(Duration wait, void Function() run)? schedule,
-  })  : _delay = delay.inMilliseconds,
-        _schedule = schedule ?? Timer.new {
+  }) : _schedule = schedule ?? Timer.new {
     final watch = Stopwatch()..start();
     _clock = clock ?? (() => watch.elapsed);
   }
@@ -22,82 +20,63 @@ class FramePlayout {
   final Timer Function(Duration wait, void Function() run) _schedule;
   late final Duration Function() _clock;
 
-  static const maxQueued = 90;
+  static const maxQueued = 1;
+  static const maxPacingMs = 40;
 
-  final _queue = Queue<_Frame>();
-  int _delay;
-  int? _sourceBase;
-  int _localBase = 0;
-  int _lastSource = 0;
+  _Frame? _pending;
+  int? _lastShownAt, _lastSource;
+  int? _due;
   Timer? _timer;
   bool _disposed = false;
 
-  int get queued => _queue.length;
-  Duration get delay => Duration(milliseconds: _delay);
-
+  int get queued => _pending == null ? 0 : 1;
   int _now() => _clock().inMilliseconds;
-  int _due(_Frame frame) => _localBase + frame.source - _sourceBase!;
 
-  /// [source] is the frame time on the sending device, in milliseconds.
-  /// Without it the arrival time is used.
+  /// Source milliseconds are used only for pacing, not for a fixed delay.
   void add(Uint8List bytes, [int? source]) {
     if (_disposed) return;
     final now = _now();
     final time = source ?? now;
-    final base = _sourceBase;
-    if (base == null || time < _lastSource - 1000) {
-      // First frame, or the source clock restarted: anchor the buffer.
-      _queue.clear();
-      _sourceBase = time;
-      _localBase = now + _delay;
-    } else {
-      final early = _localBase + time - base - now;
-      if (early < 0) {
-        // Arrived after its turn: wait longer rather than play it late.
-        _localBase -= early;
-      } else if (early > _delay + 300) {
-        // The buffer grew beyond what is needed: let the delay shrink back.
-        _localBase -= early - _delay;
-      }
+    final previous = _lastSource;
+    if (previous != null && time < previous - 1000) clear();
+    final last = _lastShownAt;
+    final lastSource = _lastSource;
+    _pending = _Frame(bytes, time);
+    if (last == null || lastSource == null) {
+      _due = now;
+    } else if (_due == null) {
+      final spacing = (time - lastSource).clamp(0, maxPacingMs).toInt();
+      _due = last + spacing;
     }
-    _lastSource = time;
-    _queue.add(_Frame(bytes, time));
-    while (_queue.length > maxQueued) { _queue.removeFirst(); }
+    // Replacing a waiting frame never pushes its scheduled time farther out.
     pump();
   }
 
-  /// Shows every frame that is due, newest only, then waits for the next.
   void pump() {
     _timer?.cancel();
     _timer = null;
-    if (_disposed || _queue.isEmpty) return;
+    final next = _pending;
+    if (_disposed || next == null) return;
     final now = _now();
-    Uint8List? latest;
-    while (_queue.isNotEmpty && _due(_queue.first) <= now) {
-      latest = _queue.removeFirst().bytes;
+    final due = _due ?? now;
+    if (now < due) {
+      _timer = _schedule(Duration(milliseconds: math.max(1, due - now)), pump);
+      return;
     }
-    if (latest != null) onFrame(latest);
-    if (_queue.isNotEmpty) {
-      final wait = math.max(1, _due(_queue.first) - now);
-      _timer = _schedule(Duration(milliseconds: wait), pump);
-    }
-  }
-
-  /// Changes the buffer without a jump in the frames already waiting.
-  void setDelay(Duration value) {
-    final next = value.inMilliseconds;
-    if (next == _delay) return;
-    if (_sourceBase != null) _localBase += next - _delay;
-    _delay = next;
-    pump();
+    _pending = null;
+    _due = null;
+    _lastShownAt = now;
+    _lastSource = next.source;
+    onFrame(next.bytes);
   }
 
   void clear() {
     _timer?.cancel();
     _timer = null;
-    _queue.clear();
-    _sourceBase = null;
-    _lastSource = 0;
+    _pending = null;
+    _due = null;
+    _lastShownAt = null;
+    _lastSource = null;
   }
 
   void dispose() {

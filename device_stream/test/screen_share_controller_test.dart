@@ -6,7 +6,7 @@ import 'package:device_stream/controllers/screen_share_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Rig {
-  _Rig({this.canShare = true, this.grant = true, this.tuned, this.playout = Duration.zero}) {
+  _Rig({this.canShare = true, this.grant = true, this.tuned}) {
     controller = ScreenShareController(
       canShare: canShare,
       connected: () => connected,
@@ -15,13 +15,11 @@ class _Rig {
       sendBinary: frames.add,
       startCapture: () async { starts++; return grant; },
       stopCapture: () async { stops++; },
-      playoutDelay: playout,
       tune: tuned?.add,
     );
   }
 
   final List<int>? tuned;
-  final Duration playout;
   final bool canShare;
   final bool grant;
   bool connected = true;
@@ -402,19 +400,14 @@ void main() {
     viewer.controller.dispose();
   });
 
-  test('a short buffer holds the first frame back and smooth mode lengthens it', () async {
-    final viewer = _Rig(canShare: false, playout: const Duration(milliseconds: 60));
+  test('first live frame is visible immediately without a delay mode', () async {
+    final viewer = _Rig(canShare: false);
     viewer.controller.requestView();
     viewer.receive('screen-start');
-    viewer.controller.handleBinary(_Rig.jpeg());
-    expect(viewer.controller.frame.value, isNull);
-    await Future<void>.delayed(const Duration(milliseconds: 120));
-    expect(viewer.controller.frame.value, isNotNull);
-
-    viewer.controller.setSmooth(true);
-    expect(viewer.controller.smooth.value, isTrue);
-    viewer.controller.setSmooth(false);
-    expect(viewer.controller.smooth.value, isFalse);
+    final jpeg = _Rig.jpeg();
+    viewer.controller.handleBinary(jpeg);
+    expect(viewer.controller.frame.value, jpeg);
+    expect(viewer.kinds.last, 'screen-ack');
     viewer.controller.dispose();
   });
 
