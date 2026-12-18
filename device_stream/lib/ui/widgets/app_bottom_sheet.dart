@@ -21,8 +21,8 @@ Future<T?> showAppBottomSheet<T>({
     if (finished || shouldDismiss?.call() != true) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final current = route;
-      if (!finished && shouldDismiss?.call() == true && current?.isActive == true) {
-        current?.navigator?.removeRoute(current);
+      if (!finished && shouldDismiss?.call() == true && current != null && current.isActive) {
+        current.navigator?.removeRoute(current);
       }
     });
     WidgetsBinding.instance.ensureVisualUpdate();
