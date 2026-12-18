@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'android_bridge.dart';
+import 'app_support_directory.dart';
 import 'windows_update.dart';
 
 /// Set by the GitHub build. 0 means a local build, which never updates.
@@ -125,7 +126,7 @@ Future<UpdateInfo?> findUpdate({bool allowWindowsPatch = true}) async {
 Future<File> _updateFile(UpdateInfo update) async {
   final directory = Platform.isAndroid
       ? (await getExternalStorageDirectory())!
-      : await Directory(p.join((await getApplicationSupportDirectory()).path,
+      : await Directory(p.join((await appSupportDirectory()).path,
           'updates', 'build-${update.build}')).create(recursive: true);
   final name = Platform.isWindows
       ? p.basename(update.url.path)
