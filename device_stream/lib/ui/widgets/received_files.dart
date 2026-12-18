@@ -102,29 +102,35 @@ class _ReceivedFilesState extends State<ReceivedFiles> {
           return SectionCard(
             icon: LucideIcons.folderOpen,
             title: 'Received files (${saved.length})',
-            spacing: 4,
             children: [
-              if (saved.isEmpty) const _NoFiles(),
-              for (final file in _showAll ? saved : saved.take(_preview))
-                SavedTile(
-                  key: ValueKey(file.file.path),
-                  saved: file,
-                  onOpen: () => transfers.open(file.file.path),
-                  onDelete: () => _delete(file),
-                  onShare: Platform.isAndroid
-                      ? () => transfers.share(file.file.path)
-                      : null,
-                  onShowInFolder: () => _locate(file),
-                  onCopyImage: Platform.isWindows &&
-                          mediaKindFor(file.name) == MediaKind.image
-                      ? () => _copyImage(file)
-                      : null,
-                ),
-              if (!_showAll && saved.length > _preview)
-                TextButton(
-                  onPressed: () => setState(() => _showAll = true),
-                  child: Text('Show all ${saved.length} files'),
-                ),
+              // Keep SectionCard's standard title gap; only file rows are compact.
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 4,
+                children: [
+                  if (saved.isEmpty) const _NoFiles(),
+                  for (final file in _showAll ? saved : saved.take(_preview))
+                    SavedTile(
+                      key: ValueKey(file.file.path),
+                      saved: file,
+                      onOpen: () => transfers.open(file.file.path),
+                      onDelete: () => _delete(file),
+                      onShare: Platform.isAndroid
+                          ? () => transfers.share(file.file.path)
+                          : null,
+                      onShowInFolder: () => _locate(file),
+                      onCopyImage: Platform.isWindows &&
+                              mediaKindFor(file.name) == MediaKind.image
+                          ? () => _copyImage(file)
+                          : null,
+                    ),
+                  if (!_showAll && saved.length > _preview)
+                    TextButton(
+                      onPressed: () => setState(() => _showAll = true),
+                      child: Text('Show all ${saved.length} files'),
+                    ),
+                ],
+              ),
             ],
           );
         },
