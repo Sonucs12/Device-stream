@@ -241,6 +241,8 @@ class HostController extends ChangeNotifier {
       _sharedItems = connectionOnly ? const [] : List.unmodifiable(picked.files.isEmpty ? [picked.folder] : picked.files.map(p.basename));
       _shareDisplayItems = connectionOnly || forTransfer ? const [] : server.shareDisplayItems;
       await AndroidBridge.requestNotifications();
+      if (_disposed || _server != server) return;
+      _addressTimer?.cancel();
       _addressTimer = Timer.periodic(const Duration(seconds: 2), (_) {
         server.registry.expireInactive();
         if (_reportViewers()) {
