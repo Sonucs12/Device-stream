@@ -95,9 +95,9 @@ void main() {
       connected: () => true, peerName: () => 'PC', sendText: (_) {},
       sendBinary: (_) {}, startCapture: () async => true, stopCapture: () async {});
     controller.state.value = ScreenShareState.viewing;
-    final control = RemoteControlController(canBeControlled: false, connected: () => true,
+    final control = RemoteControlController(input: null, connected: () => true,
       viewing: () => true, sharing: () => false, screenState: controller.state, peerName: () => 'PC',
-      sendText: (_) {}, prepare: () async => null, inject: (_, _, _) {}, release: () {});
+      sendText: (_) {});
     addTearDown(control.dispose);
     await tester.pumpWidget(MaterialApp(home: ScreenViewerScreen(controller: controller, control: control, peer: 'PC')));
     final frame = find.byType(ScreenFrameView);

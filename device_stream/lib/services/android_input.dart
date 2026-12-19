@@ -4,22 +4,30 @@ import 'package:flutter/services.dart';
 
 import '../controllers/remote_control_controller.dart';
 
-/// Replays touches through the Android accessibility service. A swipe is
-/// recorded and played when the finger lifts, so it appears slightly late.
-class AndroidInput {
+/// Replays touches, buttons and typing through the Android accessibility
+/// service. A swipe is recorded and played when the finger lifts, so it
+/// appears slightly late.
+class AndroidInput implements RemoteInput {
   AndroidInput(this._channel);
   final MethodChannel _channel;
   final _points = <Offset>[];
   final _clock = Stopwatch();
   static const _maxPoints = 40;
 
-  Future<bool> available() async =>
-      await _channel.invokeMethod<bool>('controlAvailable') ?? false;
+  @override
+  Future<String?> prepare() async {
+    if (await _channel.invokeMethod<bool>('controlAvailable') ?? false) return null;
+    // Opens Android's accessibility settings so the user can turn control on.
+    await _channel.invokeMethod<void>('controlSetup');
+    return 'Turn on MyStream under Accessibility, then ask for control again.';
+  }
 
-  /// Opens Android's accessibility settings so the user can turn control on.
-  Future<void> openSetup() => _channel.invokeMethod<void>('controlSetup');
+  void _gesture(List<double> xs, List<double> ys, int ms) =>
+      _channel.invokeMethod<void>('controlGesture', {'xs': xs, 'ys': ys, 'duration': ms})
+          .catchError((Object _) {});
 
-  void event(ControlAction action, double x, double y) {
+  @override
+  void pointer(ControlAction action, double x, double y) {
     switch (action) {
       case ControlAction.down:
         _points..clear()..add(Offset(x, y));
@@ -30,15 +38,29 @@ class AndroidInput {
       case ControlAction.up:
         if (_points.isEmpty) return;
         _points.add(Offset(x, y));
-        final ms = _clock.elapsedMilliseconds.clamp(40, 4000);
         final xs = [for (final p in _points) p.dx], ys = [for (final p in _points) p.dy];
         _points.clear();
-        _channel.invokeMethod<void>('controlGesture', {'xs': xs, 'ys': ys, 'duration': ms})
-            .catchError((Object _) {});
+        _gesture(xs, ys, _clock.elapsedMilliseconds.clamp(40, 4000));
       case ControlAction.cancel:
         _points.clear();
     }
   }
 
+  @override
+  void scroll(double x, double y, double notches) {
+    // A finger moving up shows content further down.
+    final end = (y - notches * 0.12).clamp(0.05, 0.95).toDouble();
+    _gesture([x, x], [y, end], 180);
+  }
+
+  @override
+  void key(String name) =>
+      _channel.invokeMethod<void>('controlKey', name).catchError((Object _) {});
+
+  @override
+  void text(String text) =>
+      _channel.invokeMethod<void>('controlText', text).catchError((Object _) {});
+
+  @override
   void release() => _points.clear();
 }

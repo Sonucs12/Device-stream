@@ -9,11 +9,14 @@ import '../../controllers/screen_share_controller.dart';
 
 /// Decode only the newest pending frame; isolate video updates.
 class ScreenFrameView extends StatefulWidget {
-  const ScreenFrameView({super.key, required this.controller, this.onInput});
+  const ScreenFrameView({super.key, required this.controller, this.onInput, this.onScroll});
   final ScreenShareController controller;
 
   /// Touches on the picture as positions from 0 to 1; null when not controlling.
   final void Function(ControlAction action, double x, double y)? onInput;
+
+  /// Mouse wheel at a position on the picture; positive scrolls down.
+  final void Function(double x, double y, double notches)? onScroll;
 
   @override
   State<ScreenFrameView> createState() => _ScreenFrameViewState();
@@ -115,6 +118,7 @@ class _ScreenFrameViewState extends State<ScreenFrameView> {
         onPointerMove: (e) => _touch(ControlAction.move, e, box.biggest, image),
         onPointerUp: (e) => _touch(ControlAction.up, e, box.biggest, image),
         onPointerCancel: (e) => _touch(ControlAction.cancel, e, box.biggest, image),
+        onPointerSignal: (e) => _wheel(e, box.biggest, image),
         child: SizedBox.expand(
           child: RawImage(image: image, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
         ),
@@ -135,12 +139,25 @@ class _ScreenFrameViewState extends State<ScreenFrameView> {
       return;
     }
     if (action == ControlAction.up || action == ControlAction.cancel) _pointer = null;
+    final at = _inside(event.localPosition, box, image);
+    final x = at.dx, y = at.dy;
+    send(action, x, y);
+  }
+
+  void _wheel(PointerSignalEvent event, Size box, ui.Image image) {
+    final send = widget.onScroll;
+    if (send == null || event is! PointerScrollEvent) return;
+    final at = _inside(event.localPosition, box, image);
+    send(at.dx, at.dy, event.scrollDelta.dy / 100);
+  }
+
+  /// A position inside the letterboxed picture, from 0 to 1 on each side.
+  Offset _inside(Offset local, Size box, ui.Image image) {
     final scale = (box.width / image.width) < (box.height / image.height)
         ? box.width / image.width : box.height / image.height;
     final width = image.width * scale, height = image.height * scale;
     final left = (box.width - width) / 2, top = (box.height - height) / 2;
-    final x = ((event.localPosition.dx - left) / width).clamp(0.0, 1.0).toDouble();
-    final y = ((event.localPosition.dy - top) / height).clamp(0.0, 1.0).toDouble();
-    send(action, x, y);
+    return Offset(((local.dx - left) / width).clamp(0.0, 1.0).toDouble(),
+        ((local.dy - top) / height).clamp(0.0, 1.0).toDouble());
   }
 }

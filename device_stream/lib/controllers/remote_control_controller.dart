@@ -5,6 +5,29 @@ import 'package:flutter/foundation.dart';
 
 enum ControlAction { down, move, up, cancel }
 
+/// Keys the other device may press. Anything else is ignored.
+const controlKeys = {
+  'backspace', 'delete', 'enter', 'tab', 'escape', 'left', 'right', 'up', 'down',
+  'pageup', 'pagedown', 'line-start', 'line-end',
+  // Phone buttons; a PC maps them to the nearest shortcut.
+  'nav-back', 'nav-home', 'nav-recents',
+};
+
+/// What this device does when the other one controls it.
+abstract interface class RemoteInput {
+  /// Null when ready, otherwise what the user must do first.
+  Future<String?> prepare();
+  void pointer(ControlAction action, double x, double y);
+  void key(String name);
+  void text(String text);
+
+  /// Mouse-wheel style scrolling at a position; positive [notches] scrolls down.
+  void scroll(double x, double y, double notches);
+
+  /// Drop anything half done, such as a pressed mouse button.
+  void release();
+}
+
 enum RemoteControlState {
   off,
 
@@ -22,40 +45,32 @@ enum RemoteControlState {
 /// every session, and either side can end it at any time.
 class RemoteControlController {
   RemoteControlController({
-    required this.canBeControlled,
+    required RemoteInput? input,
     required bool Function() connected,
     required bool Function() viewing,
     required bool Function() sharing,
     required Listenable screenState,
     required String Function() peerName,
     required void Function(String) sendText,
-    /// Null when this device can be controlled, otherwise what the user must do.
-    required Future<String?> Function() prepare,
-    required void Function(ControlAction action, double x, double y) inject,
-    required void Function() release,
-  })  : _connected = connected,
+  })  : _input = input,
+        _connected = connected,
         _viewing = viewing,
         _sharing = sharing,
         _screenState = screenState,
         _peerName = peerName,
-        _sendText = sendText,
-        _prepare = prepare,
-        _inject = inject,
-        _release = release {
+        _sendText = sendText {
     _screenState.addListener(_screenChanged);
   }
 
   /// Android with the accessibility service, or Windows.
-  final bool canBeControlled;
+  final RemoteInput? _input;
+  bool get canBeControlled => _input != null;
   final bool Function() _connected;
   final bool Function() _viewing;
   final bool Function() _sharing;
   final Listenable _screenState;
   final String Function() _peerName;
   final void Function(String) _sendText;
-  final Future<String?> Function() _prepare;
-  final void Function(ControlAction, double, double) _inject;
-  final void Function() _release;
 
   static const _answerWindow = Duration(seconds: 60);
   static const _moveGap = Duration(milliseconds: 25);
@@ -71,6 +86,8 @@ class RemoteControlController {
   int _session = 0;
   final _clock = Stopwatch()..start();
   int _lastMove = -1000;
+  int _lastScroll = -1000;
+  static const _chunk = 100;
 
   bool get controlling => state.value == RemoteControlState.controlling;
   bool get controlled => state.value == RemoteControlState.controlled;
@@ -120,8 +137,9 @@ class RemoteControlController {
       return;
     }
     final session = ++_session;
+    final input = _input;
     String? problem = 'Control could not be started.';
-    try { problem = await _prepare(); } catch (_) {}
+    if (input != null) { try { problem = await input.prepare(); } catch (_) {} }
     if (_disposed || session != _session) return;
     if (problem != null || !_connected() || !_sharing()) {
       if (problem != null) notice.value = problem;
@@ -144,6 +162,36 @@ class RemoteControlController {
     _send('control-input', {'a': action.name[0], 'x': double.parse(round(x)), 'y': double.parse(round(y))});
   }
 
+  /// Press a key from [controlKeys] on the controlled device.
+  void sendKey(String name) {
+    if (_disposed || !controlling || !_connected() || !controlKeys.contains(name)) return;
+    _send('control-key', {'k': name});
+  }
+
+  /// Type text on the controlled device.
+  void sendText(String text) {
+    if (_disposed || !controlling || !_connected()) return;
+    for (var i = 0; i < text.length; i += _chunk) {
+      var end = i + _chunk < text.length ? i + _chunk : text.length;
+      // Never split a surrogate pair.
+      if (end < text.length && (text.codeUnitAt(end - 1) & 0xFC00) == 0xD800) end--;
+      _send('control-text', {'t': text.substring(i, end)});
+    }
+  }
+
+  /// Scroll at a position on the shown screen; positive scrolls down.
+  void sendScroll(double x, double y, double notches) {
+    if (_disposed || !controlling || !_connected() || !x.isFinite || !y.isFinite || !notches.isFinite) return;
+    final now = _clock.elapsedMilliseconds;
+    if (now - _lastScroll < 30) return;
+    _lastScroll = now;
+    _send('control-scroll', {
+      'x': double.parse(x.clamp(0.0, 1.0).toStringAsFixed(4)),
+      'y': double.parse(y.clamp(0.0, 1.0).toStringAsFixed(4)),
+      'd': double.parse(notches.clamp(-10.0, 10.0).toStringAsFixed(2)),
+    });
+  }
+
   /// Ends control from either side.
   void stop() {
     if (_disposed || (state.value == RemoteControlState.off && prompt.value == null)) return;
@@ -152,7 +200,7 @@ class RemoteControlController {
   }
 
   bool handleText(String message) {
-    if (_disposed || message.length > 128 || !message.startsWith('{"kind":"control-')) return false;
+    if (_disposed || message.length > 1024 || !message.startsWith('{"kind":"control-')) return false;
     Object? data;
     try { data = jsonDecode(message); } catch (_) { return false; }
     if (data is! Map) return false;
@@ -189,7 +237,20 @@ class RemoteControlController {
         };
         final x = data['x'], y = data['y'];
         if (a == null || x is! num || y is! num || !x.isFinite || !y.isFinite) break;
-        _inject(a, x.toDouble().clamp(0.0, 1.0).toDouble(), y.toDouble().clamp(0.0, 1.0).toDouble());
+        _input?.pointer(a, x.toDouble().clamp(0.0, 1.0).toDouble(), y.toDouble().clamp(0.0, 1.0).toDouble());
+      case 'control-key':
+        final k = data['k'];
+        if (state.value == RemoteControlState.controlled && k is String && controlKeys.contains(k)) _input?.key(k);
+      case 'control-text':
+        final t = data['t'];
+        if (state.value == RemoteControlState.controlled && t is String && t.isNotEmpty && t.length <= _chunk) _input?.text(t);
+      case 'control-scroll':
+        final x = data['x'], y = data['y'], d = data['d'];
+        if (state.value == RemoteControlState.controlled && x is num && y is num && d is num &&
+            x.isFinite && y.isFinite && d.isFinite) {
+          _input?.scroll(x.toDouble().clamp(0.0, 1.0).toDouble(), y.toDouble().clamp(0.0, 1.0).toDouble(),
+              d.toDouble().clamp(-10.0, 10.0).toDouble());
+        }
       case 'control-stop':
         if (state.value != RemoteControlState.off || prompt.value != null) {
           _end(state.value == RemoteControlState.controlling ? 'Control ended.' : null);
@@ -203,7 +264,7 @@ class RemoteControlController {
     _session++;
     _timer?.cancel();
     _timer = null;
-    if (wasControlled) { try { _release(); } catch (_) {} }
+    if (wasControlled) { try { _input?.release(); } catch (_) {} }
     if (_disposed) return;
     prompt.value = null;
     notice.value = message;
@@ -222,7 +283,7 @@ class RemoteControlController {
     _disposed = true;
     _timer?.cancel();
     _screenState.removeListener(_screenChanged);
-    if (wasControlled) { try { _release(); } catch (_) {} }
+    if (wasControlled) { try { _input?.release(); } catch (_) {} }
     state.dispose();
     prompt.dispose();
     notice.dispose();

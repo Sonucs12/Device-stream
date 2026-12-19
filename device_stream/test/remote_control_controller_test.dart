@@ -5,19 +5,33 @@ import 'package:device_stream/controllers/remote_control_controller.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _Input implements RemoteInput {
+  _Input(this.rig);
+  final _Rig rig;
+  @override
+  Future<String?> prepare() async => rig.problem;
+  @override
+  void pointer(ControlAction action, double x, double y) => rig.injected.add((action, x, y));
+  @override
+  void key(String name) => rig.keys.add(name);
+  @override
+  void text(String text) => rig.typed.add(text);
+  @override
+  void scroll(double x, double y, double notches) => rig.scrolled.add((x, y, notches));
+  @override
+  void release() => rig.released++;
+}
+
 class _Rig {
   _Rig({this.canBeControlled = true, this.problem}) {
     control = RemoteControlController(
-      canBeControlled: canBeControlled,
+      input: canBeControlled ? _Input(this) : null,
       connected: () => connected,
       viewing: () => viewing,
       sharing: () => sharing,
       screenState: screen,
       peerName: () => 'Other device',
       sendText: texts.add,
-      prepare: () async => problem,
-      inject: (a, x, y) => injected.add((a, x, y)),
-      release: () => released++,
     );
   }
 
@@ -27,6 +41,9 @@ class _Rig {
   bool connected = true, viewing = false, sharing = false;
   final texts = <String>[];
   final injected = <(ControlAction, double, double)>[];
+  final keys = <String>[];
+  final typed = <String>[];
+  final scrolled = <(double, double, double)>[];
   int released = 0;
   late final RemoteControlController control;
 
@@ -59,6 +76,38 @@ void main() {
     viewer.control.send(ControlAction.up, 1.5, -1);
     for (final text in viewer.texts.skip(1)) { source.control.handleText(text); }
     expect(source.injected, [(ControlAction.down, .25, .5), (ControlAction.up, 1.0, 0.0)]);
+  });
+
+  test('keys, typing and scrolling reach the controlled device only after it allowed control', () async {
+    final viewer = _Rig()..viewing = true, source = _Rig()..sharing = true;
+    addTearDown(viewer.control.dispose);
+    addTearDown(source.control.dispose);
+    viewer.control.sendKey('enter');
+    expect(viewer.texts, isEmpty);
+
+    viewer.control.request();
+    source.control.handleText(viewer.texts.single);
+    // Not allowed yet: everything is dropped.
+    source.receive('control-key', {'k': 'nav-home'});
+    source.receive('control-text', {'t': 'hi'});
+    expect(source.keys, isEmpty);
+    expect(source.typed, isEmpty);
+
+    await source.control.answer(true);
+    viewer.control.handleText(source.texts.single);
+    viewer.texts.clear();
+    viewer.control.sendKey('nav-home');
+    viewer.control.sendKey('not-a-key');
+    viewer.control.sendText('a' * 250);
+    viewer.control.sendScroll(.5, .5, 3);
+    for (final text in viewer.texts) { source.control.handleText(text); }
+    expect(source.keys, ['nav-home']);
+    expect(source.typed.map((t) => t.length), [100, 100, 50]);
+    expect(source.scrolled, [(.5, .5, 3.0)]);
+
+    // Keys outside the list never run, even if a peer sends them.
+    source.receive('control-key', {'k': 'rm -rf'});
+    expect(source.keys, ['nav-home']);
   });
 
   test('input is ignored until the user has allowed control', () {

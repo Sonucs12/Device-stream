@@ -178,8 +178,8 @@ class _ControlDialog extends StatelessWidget {
       children: [
         Text(peer, style: Theme.of(context).textTheme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
         Text(Platform.isWindows
-            ? 'This device asks to move the mouse and click on this PC. It can open and change anything on the shared display. You can stop at any time.'
-            : 'This device asks to tap and swipe on this phone. It can open and change anything you can. You can stop at any time.'),
+            ? 'This device asks to use the mouse and keyboard on this PC. It can open, type and change anything on the shared display. You can stop at any time.'
+            : 'This device asks to tap, swipe, press Back and Home, and type on this phone. It can open and change anything you can, except password fields. You can stop at any time.'),
       ],
     ),
     actions: [

@@ -103,31 +103,16 @@ class EcosystemController extends ChangeNotifier {
     },
   );
   /// Touch and click control of the device whose screen is shown.
-  late final AndroidInput? _androidInput = Platform.isAndroid ? AndroidInput(_native) : null;
-  late final WindowsInput? _windowsInput = Platform.isWindows ? WindowsInput() : null;
+  late final RemoteInput? _input = Platform.isAndroid ? AndroidInput(_native) :
+    Platform.isWindows ? WindowsInput() : null;
   late final RemoteControlController control = RemoteControlController(
-    canBeControlled: Platform.isAndroid || Platform.isWindows,
+    input: _input,
     connected: () => connected && enabled && !syncPaused,
     viewing: () => screen.state.value == ScreenShareState.viewing,
     sharing: () => screen.state.value == ScreenShareState.sharing,
     screenState: screen.state,
     peerName: () => peer ?? 'Connected device',
     sendText: (text) => _socket?.add(text),
-    prepare: () async {
-      final input = _androidInput;
-      if (input == null) return null;
-      if (await input.available()) return null;
-      await input.openSetup();
-      return 'Turn on MyStream under Accessibility, then ask for control again.';
-    },
-    inject: (action, x, y) {
-      _windowsInput?.event(action, x, y);
-      _androidInput?.event(action, x, y);
-    },
-    release: () {
-      _windowsInput?.release();
-      _androidInput?.release();
-    },
   );
   static const nearbyPort = 45455;
   static const _maxImage = 8 * 1024 * 1024;

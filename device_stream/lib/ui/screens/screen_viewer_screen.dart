@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../controllers/remote_control_controller.dart';
 import '../../controllers/screen_share_controller.dart';
 import '../widgets/screen_frame_view.dart';
+import '../widgets/control_keys_sheet.dart';
 import '../widgets/remote_control_button.dart';
 import '../widgets/screen_quality_button.dart';
 
@@ -25,19 +26,56 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
   final _full = ValueNotifier<bool>(false);
   final _controls = ValueNotifier<bool>(true);
   final _phone = Platform.isAndroid;
+  final _focus = FocusNode(debugLabel: 'remote control keys');
+
+  static final _special = <LogicalKeyboardKey, String>{
+    LogicalKeyboardKey.backspace: 'backspace', LogicalKeyboardKey.delete: 'delete',
+    LogicalKeyboardKey.enter: 'enter', LogicalKeyboardKey.numpadEnter: 'enter',
+    LogicalKeyboardKey.tab: 'tab', LogicalKeyboardKey.escape: 'escape',
+    LogicalKeyboardKey.arrowLeft: 'left', LogicalKeyboardKey.arrowRight: 'right',
+    LogicalKeyboardKey.arrowUp: 'up', LogicalKeyboardKey.arrowDown: 'down',
+    LogicalKeyboardKey.pageUp: 'pageup', LogicalKeyboardKey.pageDown: 'pagedown',
+    LogicalKeyboardKey.home: 'line-start', LogicalKeyboardKey.end: 'line-end',
+  };
+
+  /// A physical keyboard types on the controlled device while controlling.
+  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+    if (!widget.control.controlling || event is KeyUpEvent) return KeyEventResult.ignored;
+    final name = _special[event.logicalKey];
+    if (name != null) {
+      widget.control.sendKey(name);
+      return KeyEventResult.handled;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    final text = event.character;
+    if (text == null || text.isEmpty || text.codeUnitAt(0) < 0x20 ||
+        keyboard.isControlPressed || keyboard.isAltPressed || keyboard.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    widget.control.sendText(text);
+    return KeyEventResult.handled;
+  }
   // While controlling, touches go to the other device instead of zooming.
   late final Widget _frame = ValueListenableBuilder<RemoteControlState>(
     valueListenable: widget.control.state,
     builder: (context, state, _) {
       final on = state == RemoteControlState.controlling;
-      return GestureDetector(
-        key: const ValueKey('screen-viewer-tap-area'),
-        behavior: HitTestBehavior.opaque,
-        onTap: on ? null : () => _controls.value = !_controls.value,
-        child: InteractiveViewer(
-          minScale: 1, maxScale: 4,
-          panEnabled: !on, scaleEnabled: !on,
-          child: ScreenFrameView(controller: widget.controller, onInput: on ? widget.control.send : null),
+      return Focus(
+        focusNode: _focus,
+        autofocus: true,
+        onKeyEvent: _onKey,
+        child: GestureDetector(
+          key: const ValueKey('screen-viewer-tap-area'),
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => _focus.requestFocus(),
+          onTap: on ? null : () => _controls.value = !_controls.value,
+          child: InteractiveViewer(
+            minScale: 1, maxScale: 4,
+            panEnabled: !on, scaleEnabled: !on,
+            child: ScreenFrameView(controller: widget.controller,
+              onInput: on ? widget.control.send : null,
+              onScroll: on ? widget.control.sendScroll : null),
+          ),
         ),
       );
     },
@@ -63,6 +101,7 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
   @override
   void dispose() {
     if (_full.value) _restore();
+    _focus.dispose();
     _full.dispose();
     _controls.dispose();
     super.dispose();
@@ -74,6 +113,7 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
         child: Padding(padding: const EdgeInsets.all(8),
           child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
             RemoteControlButton(control: widget.control, tonal: true),
+            _KeyboardButton(control: widget.control, tonal: true),
             ScreenQualityButton(controller: widget.controller, tonal: true, dismissOnStop: true),
             IconButton.filledTonal(
               tooltip: 'Exit fullscreen', icon: const Icon(Icons.fullscreen_exit),
@@ -93,6 +133,7 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
           data: const IconThemeData(color: Colors.white),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             RemoteControlButton(control: widget.control),
+            _KeyboardButton(control: widget.control),
             ScreenQualityButton(controller: widget.controller, dismissOnStop: true),
             if (_phone) IconButton(tooltip: 'Fullscreen',
               icon: const Icon(Icons.fullscreen), onPressed: () => _setFull(true)),
@@ -146,5 +187,25 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
         ]),
       ),
     ),
+  );
+}
+
+/// Opens typing and phone buttons; shown only while controlling.
+class _KeyboardButton extends StatelessWidget {
+  const _KeyboardButton({required this.control, this.tonal = false});
+  final RemoteControlController control;
+  final bool tonal;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<RemoteControlState>(
+    valueListenable: control.state,
+    builder: (context, state, _) {
+      if (state != RemoteControlState.controlling) return const SizedBox.shrink();
+      const icon = Icon(Icons.keyboard_outlined);
+      void open() => showControlKeys(context, control);
+      return tonal
+          ? IconButton.filledTonal(tooltip: 'Keyboard and buttons', icon: icon, onPressed: open)
+          : IconButton(tooltip: 'Keyboard and buttons', icon: icon, onPressed: open);
+    },
   );
 }
