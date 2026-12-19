@@ -33,9 +33,9 @@ class ControlAccessibilityService : AccessibilityService() {
         fun type(text: String): Boolean = instance?.typeText(text) ?: false
 
         /** Positions are fractions of the display from 0 to 1. */
-        fun gesture(xs: List<Double>, ys: List<Double>, duration: Long): Boolean {
-            val service = instance ?: return false
-            return service.play(xs, ys, duration)
+        fun gesture(xs: List<Double>, ys: List<Double>, duration: Long, done: (Boolean) -> Unit) {
+            val service = instance
+            if (service == null) done(false) else service.play(xs, ys, duration, done)
         }
     }
 
@@ -99,8 +99,8 @@ class ControlAccessibilityService : AccessibilityService() {
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, args)
     }
 
-    private fun play(xs: List<Double>, ys: List<Double>, duration: Long): Boolean {
-        if (xs.isEmpty() || xs.size != ys.size) return false
+    private fun play(xs: List<Double>, ys: List<Double>, duration: Long, done: (Boolean) -> Unit) {
+        if (xs.isEmpty() || xs.size != ys.size) { done(false); return }
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val width: Int
         val height: Int
@@ -119,6 +119,11 @@ class ControlAccessibilityService : AccessibilityService() {
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         val stroke = GestureDescription.StrokeDescription(path, 0, duration.coerceIn(40L, 4000L))
-        return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        // Another gesture cancels one that is still running, so callers wait for [done].
+        val callback = object : GestureResultCallback() {
+            override fun onCompleted(gesture: GestureDescription?) { done(true) }
+            override fun onCancelled(gesture: GestureDescription?) { done(false) }
+        }
+        if (!dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), callback, null)) done(false)
     }
 }

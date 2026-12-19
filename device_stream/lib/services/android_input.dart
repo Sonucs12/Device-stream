@@ -22,9 +22,10 @@ class AndroidInput implements RemoteInput {
     return 'Turn on MyStream under Accessibility, then ask for control again.';
   }
 
-  void _gesture(List<double> xs, List<double> ys, int ms) =>
+  /// Completes when Android has played the gesture, or gave up on it.
+  Future<void> _gesture(List<double> xs, List<double> ys, int ms) =>
       _channel.invokeMethod<void>('controlGesture', {'xs': xs, 'ys': ys, 'duration': ms})
-          .catchError((Object _) {});
+          .timeout(const Duration(seconds: 6)).catchError((Object _) {});
 
   @override
   void pointer(ControlAction action, double x, double y) {
@@ -46,13 +47,34 @@ class AndroidInput implements RemoteInput {
     }
   }
 
+  double _pending = 0;
+  Offset _scrollAt = Offset.zero;
+  bool _scrolling = false;
+
   @override
   void scroll(double x, double y, double notches) {
-    // A finger moving up shows content further down.
-    var distance = notches * 0.12;
-    if (distance.abs() < 0.05) distance = distance.isNegative ? -0.05 : 0.05;
-    final end = (y - distance).clamp(0.05, 0.95).toDouble();
-    _gesture([x, x], [y, end], 150);
+    _pending += notches;
+    _scrollAt = Offset(x, y);
+    if (!_scrolling) _drain();
+  }
+
+  /// One swipe at a time: a new gesture would cancel the one still moving.
+  Future<void> _drain() async {
+    _scrolling = true;
+    try {
+      while (_pending.abs() >= 0.02) {
+        final notches = _pending.clamp(-6.0, 6.0).toDouble();
+        _pending -= notches;
+        var distance = notches * 0.12;
+        if (distance.abs() < 0.05) distance = distance.isNegative ? -0.05 : 0.05;
+        // A finger moving up shows content further down.
+        final end = (_scrollAt.dy - distance).clamp(0.05, 0.95).toDouble();
+        await _gesture([_scrollAt.dx, _scrollAt.dx], [_scrollAt.dy, end], 150);
+      }
+    } finally {
+      _pending = 0;
+      _scrolling = false;
+    }
   }
 
   @override

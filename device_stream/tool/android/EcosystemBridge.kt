@@ -94,7 +94,7 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
                 "controlGesture" -> {
                     val xs = call.argument<List<Double>>("xs") ?: emptyList()
                     val ys = call.argument<List<Double>>("ys") ?: emptyList()
-                    result.success(ControlAccessibilityService.gesture(xs, ys, (call.argument<Number>("duration") ?: 100).toLong()))
+                    ControlAccessibilityService.gesture(xs, ys, (call.argument<Number>("duration") ?: 100).toLong()) { ok -> main.post { result.success(ok) } }
                 }
                 "controlKey" -> result.success(ControlAccessibilityService.key(call.arguments as? String ?: ""))
                 "controlText" -> result.success(ControlAccessibilityService.type(call.arguments as? String ?: ""))
