@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:device_stream/controllers/remote_control_controller.dart';
@@ -204,7 +203,7 @@ void main() {
     source.receive('control-input', {'a': 'z', 'x': .5, 'y': .5});
     source.receive('control-input', {'a': 'd', 'x': 'left', 'y': .5});
     source.receive('control-input', {'a': 'd', 'x': .5});
-    expect(source.control.handleText('{"kind":"control-input","a":"d","x":${'9' * 200}}'), isFalse);
+    expect(source.control.handleText('{"kind":"control-input","a":"d","x":${'9' * 1100}}'), isFalse);
     expect(source.injected, isEmpty);
   });
 }
