@@ -183,7 +183,7 @@ class RemoteControlController {
   void sendScroll(double x, double y, double notches) {
     if (_disposed || !controlling || !_connected() || !x.isFinite || !y.isFinite || !notches.isFinite) return;
     final now = _clock.elapsedMilliseconds;
-    if (now - _lastScroll < 30) return;
+    if (now - _lastScroll < 15) return;
     _lastScroll = now;
     _send('control-scroll', {
       'x': double.parse(x.clamp(0.0, 1.0).toStringAsFixed(4)),

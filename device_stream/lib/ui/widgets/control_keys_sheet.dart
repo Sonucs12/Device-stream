@@ -89,6 +89,8 @@ class _ControlKeysState extends State<_ControlKeys> {
           _key('up', const Icon(Icons.arrow_drop_up)),
           _key('down', const Icon(Icons.arrow_drop_down)),
           _key('right', const Icon(Icons.arrow_right)),
+          _key('pageup', const Icon(Icons.keyboard_double_arrow_up), 'Page up'),
+          _key('pagedown', const Icon(Icons.keyboard_double_arrow_down), 'Page down'),
         ]),
       ],
     )),

@@ -78,7 +78,8 @@ class _ScreenShareCoordinatorState extends State<ScreenShareCoordinator> {
     if (viewing && route == null) {
       final next = MaterialPageRoute<void>(
         fullscreenDialog: true,
-        builder: (_) => ScreenViewerScreen(controller: _c, control: _k, peer: _c.peer),
+        builder: (_) => ScreenViewerScreen(controller: _c, control: _k, peer: _c.peer,
+          dragScrolls: Platform.isAndroid && widget.peerKind == DeviceKind.computer),
       );
       _viewerRoute = next;
       Navigator.of(context).push(next).then((_) {

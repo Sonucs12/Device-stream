@@ -13,10 +13,13 @@ import '../widgets/screen_quality_button.dart';
 /// Live remote screen; leaving stops the session.
 /// Phone fullscreen uses landscape and hides system bars.
 class ScreenViewerScreen extends StatefulWidget {
-  const ScreenViewerScreen({super.key, required this.controller, required this.control, required this.peer});
+  const ScreenViewerScreen({super.key, required this.controller, required this.control, required this.peer, this.dragScrolls = false});
   final ScreenShareController controller;
   final RemoteControlController control;
   final String peer;
+
+  /// The shown device is a PC and this one has a touch screen.
+  final bool dragScrolls;
 
   @override
   State<ScreenViewerScreen> createState() => _ScreenViewerScreenState();
@@ -74,7 +77,8 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
             panEnabled: !on, scaleEnabled: !on,
             child: ScreenFrameView(controller: widget.controller,
               onInput: on ? widget.control.send : null,
-              onScroll: on ? widget.control.sendScroll : null),
+              onScroll: on ? widget.control.sendScroll : null,
+              dragScrolls: widget.dragScrolls),
           ),
         ),
       );

@@ -9,7 +9,7 @@ import '../../controllers/screen_share_controller.dart';
 
 /// Decode only the newest pending frame; isolate video updates.
 class ScreenFrameView extends StatefulWidget {
-  const ScreenFrameView({super.key, required this.controller, this.onInput, this.onScroll});
+  const ScreenFrameView({super.key, required this.controller, this.onInput, this.onScroll, this.dragScrolls = false});
   final ScreenShareController controller;
 
   /// Touches on the picture as positions from 0 to 1; null when not controlling.
@@ -17,6 +17,9 @@ class ScreenFrameView extends StatefulWidget {
 
   /// Mouse wheel at a position on the picture; positive scrolls down.
   final void Function(double x, double y, double notches)? onScroll;
+
+  /// A finger drag scrolls like a mouse wheel and a tap clicks, for a PC shown on a touch screen.
+  final bool dragScrolls;
 
   @override
   State<ScreenFrameView> createState() => _ScreenFrameViewState();
@@ -132,6 +135,10 @@ class _ScreenFrameViewState extends State<ScreenFrameView> {
   void _touch(ControlAction action, PointerEvent event, Size box, ui.Image image) {
     final send = widget.onInput;
     if (send == null) return;
+    if (widget.dragScrolls && event.kind == PointerDeviceKind.touch) {
+      _dragScroll(action, event, box, image);
+      return;
+    }
     if (action == ControlAction.down) {
       if (_pointer != null || (event.kind == PointerDeviceKind.mouse && event.buttons != kPrimaryButton)) return;
       _pointer = event.pointer;
@@ -142,6 +149,54 @@ class _ScreenFrameViewState extends State<ScreenFrameView> {
     final at = _inside(event.localPosition, box, image);
     final x = at.dx, y = at.dy;
     send(action, x, y);
+  }
+
+  Offset _start = Offset.zero, _last = Offset.zero;
+  bool _moved = false;
+  double _carry = 0;
+  int? _finger;
+  final _clock = Stopwatch()..start();
+  int _lastScroll = 0;
+
+  /// Touch screens scroll with a drag, so a tap clicks and a drag scrolls.
+  void _dragScroll(ControlAction action, PointerEvent event, Size box, ui.Image image) {
+    final click = widget.onInput, scroll = widget.onScroll;
+    if (click == null) return;
+    switch (action) {
+      case ControlAction.down:
+        if (_finger != null) return;
+        _finger = event.pointer;
+        _start = _last = event.localPosition;
+        _moved = false;
+        _carry = 0;
+      case ControlAction.move:
+        if (event.pointer != _finger || scroll == null) return;
+        if (!_moved && (event.localPosition - _start).distance < 12) return;
+        _moved = true;
+        // About 40 px of finger travel is one wheel notch.
+        _carry += (_last.dy - event.localPosition.dy) / 40;
+        _last = event.localPosition;
+        final now = _clock.elapsedMilliseconds;
+        if (now - _lastScroll < 40 || _carry.abs() < 0.05) return;
+        _lastScroll = now;
+        final at = _inside(_start, box, image);
+        scroll(at.dx, at.dy, _carry);
+        _carry = 0;
+      case ControlAction.up:
+        if (event.pointer != _finger) return;
+        _finger = null;
+        if (!_moved) {
+          final at = _inside(_start, box, image);
+          click(ControlAction.down, at.dx, at.dy);
+          click(ControlAction.up, at.dx, at.dy);
+        } else if (_carry.abs() >= 0.05 && scroll != null) {
+          final at = _inside(_start, box, image);
+          scroll(at.dx, at.dy, _carry);
+        }
+        _carry = 0;
+      case ControlAction.cancel:
+        if (event.pointer == _finger) { _finger = null; _carry = 0; }
+    }
   }
 
   void _wheel(PointerSignalEvent event, Size box, ui.Image image) {
