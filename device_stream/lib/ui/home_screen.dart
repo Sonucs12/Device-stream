@@ -5,6 +5,7 @@ import '../core/random_token.dart';
 
 import '../controllers/connections_controller.dart';
 import '../controllers/ecosystem_controller.dart';
+import '../controllers/remote_control_controller.dart';
 import '../controllers/host_controller.dart';
 import '../controllers/settings_controller.dart';
 import '../controllers/transfer_controller.dart';
@@ -284,6 +285,15 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
                   onPressed: widget.ecosystem.screen.stop, child: const Text('Stop sharing'))))
             : const SizedBox.shrink(),
         ),
+        ValueListenableBuilder<RemoteControlState>(
+          valueListenable: widget.ecosystem.control.state,
+          builder: (context, state, _) => state == RemoteControlState.controlled
+            ? Material(color: Theme.of(context).colorScheme.errorContainer, child: ListTile(
+                dense: true, leading: const Icon(Icons.touch_app),
+                title: const Text('Your device is being controlled'), trailing: TextButton(
+                  onPressed: widget.ecosystem.control.stop, child: const Text('Stop'))))
+            : const SizedBox.shrink(),
+        ),
         Expanded(child: wide
             ? Row(
                 children: [
@@ -307,7 +317,7 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
               onDestinationSelected: _select,
             ),
     ), builder: (context, kind, child) => ScreenShareCoordinator(
-      controller: widget.ecosystem.screen, peerKind: kind, child: child!),
+      controller: widget.ecosystem.screen, control: widget.ecosystem.control, peerKind: kind, child: child!),
     );
   }
 }

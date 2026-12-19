@@ -89,6 +89,13 @@ class EcosystemBridge(private val activity: Activity, messenger: BinaryMessenger
                     ScreenCaptureService.tune(call.argument<Int>("quality") ?: 85, call.argument<Int>("interval") ?: 50, call.argument<Int>("maxSide") ?: 1920)
                     result.success(null)
                 }
+                "controlAvailable" -> result.success(ControlAccessibilityService.enabled())
+                "controlSetup" -> { ControlAccessibilityService.openSettings(activity); result.success(null) }
+                "controlGesture" -> {
+                    val xs = call.argument<List<Double>>("xs") ?: emptyList()
+                    val ys = call.argument<List<Double>>("ys") ?: emptyList()
+                    result.success(ControlAccessibilityService.gesture(xs, ys, (call.argument<Number>("duration") ?: 100).toLong()))
+                }
                 "takeShare" -> { result.success(pendingText); pendingText = null }
                 "takeSharedImage" -> { result.success(pendingImage); pendingImage = null }
                 "checkClipboard" -> { checkClipboard(); result.success(null) }

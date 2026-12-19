@@ -27,6 +27,9 @@ import '../services/image_clipboard.dart';
 import '../services/windows_clipboard_image.dart';
 import '../core/capture_profile.dart';
 import '../services/windows_screen_capture.dart';
+import '../services/android_input.dart';
+import '../services/windows_input.dart';
+import 'remote_control_controller.dart';
 import 'screen_share_controller.dart';
 import 'settings_controller.dart';
 
@@ -97,6 +100,33 @@ class EcosystemController extends ChangeNotifier {
           'interval': profile.interval.inMilliseconds,
         }).catchError((Object _) {}));
       }
+    },
+  );
+  /// Touch and click control of the device whose screen is shown.
+  late final AndroidInput? _androidInput = Platform.isAndroid ? AndroidInput(_native) : null;
+  late final WindowsInput? _windowsInput = Platform.isWindows ? WindowsInput() : null;
+  late final RemoteControlController control = RemoteControlController(
+    canBeControlled: Platform.isAndroid || Platform.isWindows,
+    connected: () => connected && enabled && !syncPaused,
+    viewing: () => screen.state.value == ScreenShareState.viewing,
+    sharing: () => screen.state.value == ScreenShareState.sharing,
+    screenState: screen.state,
+    peerName: () => peer ?? 'Connected device',
+    sendText: (text) => _socket?.add(text),
+    prepare: () async {
+      final input = _androidInput;
+      if (input == null) return null;
+      if (await input.available()) return null;
+      await input.openSetup();
+      return 'Turn on MyStream under Accessibility, then ask for control again.';
+    },
+    inject: (action, x, y) {
+      _windowsInput?.event(action, x, y);
+      _androidInput?.event(action, x, y);
+    },
+    release: () {
+      _windowsInput?.release();
+      _androidInput?.release();
     },
   );
   static const nearbyPort = 45455;
@@ -503,7 +533,7 @@ class EcosystemController extends ChangeNotifier {
         return;
       }
       if (_handleSyncState(message) || _handleDeviceKind(message) || _handleScreenshotControl(message) ||
-          screen.handleText(message)) return;
+          screen.handleText(message) || control.handleText(message)) return;
       if (_queued >= 12) return;
       _queued++;
       final syncEpoch = _syncEpoch;
@@ -1172,6 +1202,7 @@ class EcosystemController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _stopLinkWatch();
+    control.dispose();
     screen.dispose();
     _syncPaused.dispose();
     _peerKind.dispose();

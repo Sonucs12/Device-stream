@@ -42,6 +42,24 @@ if 'MANAGE_EXTERNAL_STORAGE' not in text:
     text = text.replace('</application>', SERVICE + '    </application>', 1)
     manifest.write_text(text, encoding='utf-8')
 
+# Touch control from the paired device; works only after the user turns it on
+# in Android's accessibility settings and allows each session in the app.
+text = manifest.read_text(encoding='utf-8')
+if 'ControlAccessibilityService' not in text:
+    text = text.replace(
+        '</application>',
+        '    <service android:name=".ControlAccessibilityService" android:exported="true" '
+        'android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">\n'
+        '        <intent-filter>\n'
+        '            <action android:name="android.accessibilityservice.AccessibilityService"/>\n'
+        '        </intent-filter>\n'
+        '        <meta-data android:name="android.accessibilityservice" '
+        'android:resource="@xml/mystream_control_service"/>\n'
+        '    </service>\n    </application>',
+        1,
+    )
+    manifest.write_text(text, encoding='utf-8')
+
 # Also rename an already generated local Android project, not just fresh CI.
 text = manifest.read_text(encoding='utf-8')
 text = re.sub(r'android:label="[^"]*"', 'android:label="MyStream"', text, count=1)

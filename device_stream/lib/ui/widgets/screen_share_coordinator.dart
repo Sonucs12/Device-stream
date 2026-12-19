@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../models/device_kind.dart';
 
+import '../../controllers/remote_control_controller.dart';
 import '../../controllers/screen_share_controller.dart';
 import '../screens/screen_viewer_screen.dart';
 import 'dialog_details.dart';
@@ -10,8 +11,9 @@ import 'screen_share_graphic.dart';
 
 /// Coordinate screen consent and viewer across tabs.
 class ScreenShareCoordinator extends StatefulWidget {
-  const ScreenShareCoordinator({super.key, required this.controller, required this.child, this.peerKind = DeviceKind.unknown});
+  const ScreenShareCoordinator({super.key, required this.controller, required this.control, required this.child, this.peerKind = DeviceKind.unknown});
   final ScreenShareController controller;
+  final RemoteControlController control;
   final Widget child;
   final DeviceKind peerKind;
 
@@ -23,6 +25,8 @@ class _ScreenShareCoordinatorState extends State<ScreenShareCoordinator> {
   ScreenShareController get _c => widget.controller;
   DialogRoute<bool>? _promptRoute;
   PageRoute<void>? _viewerRoute;
+  DialogRoute<bool>? _controlRoute;
+  RemoteControlController get _k => widget.control;
 
   @override
   void initState() {
@@ -30,6 +34,8 @@ class _ScreenShareCoordinatorState extends State<ScreenShareCoordinator> {
     _c.prompt.addListener(_onPrompt);
     _c.state.addListener(_onState);
     _c.notice.addListener(_onNotice);
+    _k.prompt.addListener(_onControlPrompt);
+    _k.notice.addListener(_onControlNotice);
   }
 
   @override
@@ -37,6 +43,8 @@ class _ScreenShareCoordinatorState extends State<ScreenShareCoordinator> {
     _c.prompt.removeListener(_onPrompt);
     _c.state.removeListener(_onState);
     _c.notice.removeListener(_onNotice);
+    _k.prompt.removeListener(_onControlPrompt);
+    _k.notice.removeListener(_onControlNotice);
     super.dispose();
   }
 
@@ -70,7 +78,7 @@ class _ScreenShareCoordinatorState extends State<ScreenShareCoordinator> {
     if (viewing && route == null) {
       final next = MaterialPageRoute<void>(
         fullscreenDialog: true,
-        builder: (_) => ScreenViewerScreen(controller: _c, peer: _c.peer),
+        builder: (_) => ScreenViewerScreen(controller: _c, control: _k, peer: _c.peer),
       );
       _viewerRoute = next;
       Navigator.of(context).push(next).then((_) {
@@ -80,6 +88,33 @@ class _ScreenShareCoordinatorState extends State<ScreenShareCoordinator> {
       _viewerRoute = null;
       if (route.isActive) route.navigator?.removeRoute(route);
     }
+  }
+
+  void _onControlPrompt() {
+    final peer = _k.prompt.value;
+    final old = _controlRoute;
+    if (peer == null) {
+      if (old != null && old.isActive) old.navigator?.removeRoute(old);
+      _controlRoute = null;
+      return;
+    }
+    if (old != null || !mounted) return;
+    final route = DialogRoute<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _ControlDialog(peer: peer),
+    );
+    _controlRoute = route;
+    Navigator.of(context, rootNavigator: true).push(route).then((allow) {
+      if (!identical(_controlRoute, route)) return;
+      _controlRoute = null;
+      _k.answer(allow ?? false);
+    });
+  }
+
+  void _onControlNotice() {
+    final message = _k.notice.value;
+    if (message != null && mounted) showMessage(context, message);
   }
 
   void _onNotice() {
@@ -114,7 +149,7 @@ class _PromptDialog extends StatelessWidget {
           Text(prompt.peer, style: Theme.of(context).textTheme.titleSmall,
             maxLines: 2, overflow: TextOverflow.ellipsis),
           Text(offer
-              ? 'This device wants to show its screen here. It can only be viewed, not controlled.'
+              ? 'This device wants to show its screen here. You can ask to control it afterwards.'
               : Platform.isWindows
                 ? 'This device asks to view your primary display. Everything visible on that display may be shared. You can stop at any time.'
                 : 'This device asks to see your screen. Android will ask you to confirm, and a notification stays visible while it is shared. You can stop at any time.'),
@@ -126,4 +161,30 @@ class _PromptDialog extends StatelessWidget {
       ],
     );
   }
+}
+
+class _ControlDialog extends StatelessWidget {
+  const _ControlDialog({required this.peer});
+  final String peer;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: const DialogHeading(icon: Icons.touch_app_outlined, title: 'Allow control?'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Text(peer, style: Theme.of(context).textTheme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+        Text(Platform.isWindows
+            ? 'This device asks to move the mouse and click on this PC. It can open and change anything on the shared display. You can stop at any time.'
+            : 'This device asks to tap and swipe on this phone. It can open and change anything you can. You can stop at any time.'),
+      ],
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Decline')),
+      FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Allow control')),
+    ],
+  );
 }

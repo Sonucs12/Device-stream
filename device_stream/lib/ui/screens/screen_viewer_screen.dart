@@ -3,15 +3,18 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../controllers/remote_control_controller.dart';
 import '../../controllers/screen_share_controller.dart';
 import '../widgets/screen_frame_view.dart';
+import '../widgets/remote_control_button.dart';
 import '../widgets/screen_quality_button.dart';
 
 /// Live remote screen; leaving stops the session.
 /// Phone fullscreen uses landscape and hides system bars.
 class ScreenViewerScreen extends StatefulWidget {
-  const ScreenViewerScreen({super.key, required this.controller, required this.peer});
+  const ScreenViewerScreen({super.key, required this.controller, required this.control, required this.peer});
   final ScreenShareController controller;
+  final RemoteControlController control;
   final String peer;
 
   @override
@@ -22,14 +25,22 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
   final _full = ValueNotifier<bool>(false);
   final _controls = ValueNotifier<bool>(true);
   final _phone = Platform.isAndroid;
-  late final Widget _frame = GestureDetector(
-    key: const ValueKey('screen-viewer-tap-area'),
-    behavior: HitTestBehavior.opaque,
-    onTap: () => _controls.value = !_controls.value,
-    child: InteractiveViewer(
-      minScale: 1, maxScale: 4,
-      child: ScreenFrameView(controller: widget.controller),
-    ),
+  // While controlling, touches go to the other device instead of zooming.
+  late final Widget _frame = ValueListenableBuilder<RemoteControlState>(
+    valueListenable: widget.control.state,
+    builder: (context, state, _) {
+      final on = state == RemoteControlState.controlling;
+      return GestureDetector(
+        key: const ValueKey('screen-viewer-tap-area'),
+        behavior: HitTestBehavior.opaque,
+        onTap: on ? null : () => _controls.value = !_controls.value,
+        child: InteractiveViewer(
+          minScale: 1, maxScale: 4,
+          panEnabled: !on, scaleEnabled: !on,
+          child: ScreenFrameView(controller: widget.controller, onInput: on ? widget.control.send : null),
+        ),
+      );
+    },
   );
 
   void _setFull(bool value) {
@@ -62,6 +73,7 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
       return Align(alignment: Alignment.topRight,
         child: Padding(padding: const EdgeInsets.all(8),
           child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+            RemoteControlButton(control: widget.control, tonal: true),
             ScreenQualityButton(controller: widget.controller, tonal: true, dismissOnStop: true),
             IconButton.filledTonal(
               tooltip: 'Exit fullscreen', icon: const Icon(Icons.fullscreen_exit),
@@ -80,6 +92,7 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
         IconTheme(
           data: const IconThemeData(color: Colors.white),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
+            RemoteControlButton(control: widget.control),
             ScreenQualityButton(controller: widget.controller, dismissOnStop: true),
             if (_phone) IconButton(tooltip: 'Fullscreen',
               icon: const Icon(Icons.fullscreen), onPressed: () => _setFull(true)),

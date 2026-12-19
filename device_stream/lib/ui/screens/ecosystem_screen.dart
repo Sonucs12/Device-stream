@@ -16,6 +16,7 @@ import '../widgets/nearby_list.dart';
 import '../widgets/messages.dart';
 import '../widgets/muted_text.dart';
 import '../widgets/page_body.dart';
+import '../../controllers/remote_control_controller.dart';
 import '../../controllers/screen_share_controller.dart';
 import '../widgets/action_buttons.dart';
 import '../widgets/screen_share_graphic.dart';
@@ -334,7 +335,7 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
   Widget _screenShare() {
     final screen = controller.screen;
     return ListenSelect(
-      listenable: Listenable.merge([controller, screen.state, screen.prompt,
+      listenable: Listenable.merge([controller, screen.state, screen.prompt, controller.control.state,
         controller.syncPausedListenable, controller.peerKindListenable, controller.peerCanShareListenable]),
       select: () => (
         connected: controller.connected,
@@ -344,6 +345,7 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
         peerKind: controller.peerKindListenable.value,
         peerCanShare: controller.peerCanShareListenable.value,
         remoteSource: screen.viewingRemote,
+        control: controller.control.state.value,
       ),
       builder: (context, v) {
         if (!v.connected) return const SizedBox.shrink();
@@ -355,6 +357,8 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
           DeviceKind.phone => 'phone', DeviceKind.computer => 'PC', _ => 'other device',
         };
         final text = v.paused ? 'Resume sync to share a screen.'
+          : v.control == RemoteControlState.controlled ? 'Your $other is controlling this device.'
+          : v.control == RemoteControlState.controlling ? 'Controlling the $other.'
           : sharing ? 'Sharing your screen with $other.'
           : viewing ? 'Viewing $other screen.'
           : v.state == ScreenShareState.starting ? 'Starting screen capture…'

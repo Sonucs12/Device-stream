@@ -1,14 +1,19 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../../controllers/remote_control_controller.dart';
 import '../../controllers/screen_share_controller.dart';
 
 /// Decode only the newest pending frame; isolate video updates.
 class ScreenFrameView extends StatefulWidget {
-  const ScreenFrameView({super.key, required this.controller});
+  const ScreenFrameView({super.key, required this.controller, this.onInput});
   final ScreenShareController controller;
+
+  /// Touches on the picture as positions from 0 to 1; null when not controlling.
+  final void Function(ControlAction action, double x, double y)? onInput;
 
   @override
   State<ScreenFrameView> createState() => _ScreenFrameViewState();
@@ -104,9 +109,38 @@ class _ScreenFrameViewState extends State<ScreenFrameView> {
       ));
     }
     return RepaintBoundary(
-      child: SizedBox.expand(
-        child: RawImage(image: image, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
-      ),
+      child: LayoutBuilder(builder: (context, box) => Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (e) => _touch(ControlAction.down, e, box.biggest, image),
+        onPointerMove: (e) => _touch(ControlAction.move, e, box.biggest, image),
+        onPointerUp: (e) => _touch(ControlAction.up, e, box.biggest, image),
+        onPointerCancel: (e) => _touch(ControlAction.cancel, e, box.biggest, image),
+        child: SizedBox.expand(
+          child: RawImage(image: image, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
+        ),
+      )),
     );
+  }
+
+  int? _pointer;
+
+  /// Maps a touch to a position inside the letterboxed picture.
+  void _touch(ControlAction action, PointerEvent event, Size box, ui.Image image) {
+    final send = widget.onInput;
+    if (send == null) return;
+    if (action == ControlAction.down) {
+      if (_pointer != null || (event.kind == PointerDeviceKind.mouse && event.buttons != kPrimaryButton)) return;
+      _pointer = event.pointer;
+    } else if (event.pointer != _pointer) {
+      return;
+    }
+    if (action == ControlAction.up || action == ControlAction.cancel) _pointer = null;
+    final scale = (box.width / image.width) < (box.height / image.height)
+        ? box.width / image.width : box.height / image.height;
+    final width = image.width * scale, height = image.height * scale;
+    final left = (box.width - width) / 2, top = (box.height - height) / 2;
+    final x = ((event.localPosition.dx - left) / width).clamp(0.0, 1.0).toDouble();
+    final y = ((event.localPosition.dy - top) / height).clamp(0.0, 1.0).toDouble();
+    send(action, x, y);
   }
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:device_stream/controllers/ecosystem_controller.dart';
+import 'package:device_stream/controllers/remote_control_controller.dart';
 import 'package:device_stream/controllers/screen_share_controller.dart';
 import 'package:device_stream/ui/screens/screen_viewer_screen.dart';
 import 'package:device_stream/ui/widgets/screen_frame_view.dart';
@@ -94,7 +95,11 @@ void main() {
       connected: () => true, peerName: () => 'PC', sendText: (_) {},
       sendBinary: (_) {}, startCapture: () async => true, stopCapture: () async {});
     controller.state.value = ScreenShareState.viewing;
-    await tester.pumpWidget(MaterialApp(home: ScreenViewerScreen(controller: controller, peer: 'PC')));
+    final control = RemoteControlController(canBeControlled: false, connected: () => true,
+      viewing: () => true, sharing: () => false, screenState: controller.state, peerName: () => 'PC',
+      sendText: (_) {}, prepare: () async => null, inject: (_, _, _) {}, release: () {});
+    addTearDown(control.dispose);
+    await tester.pumpWidget(MaterialApp(home: ScreenViewerScreen(controller: controller, control: control, peer: 'PC')));
     final frame = find.byType(ScreenFrameView);
     final area = find.byKey(const ValueKey('screen-viewer-tap-area'));
     final quality = find.byTooltip('Streaming quality');

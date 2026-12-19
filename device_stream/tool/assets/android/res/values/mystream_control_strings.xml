@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mystream_control_description">Lets your paired device tap and swipe on this phone, only after you allow it in MyStream. It does not read your screen.</string>
+</resources>
