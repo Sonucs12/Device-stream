@@ -122,6 +122,7 @@ class _ScreenFrameViewState extends State<ScreenFrameView> {
         onPointerUp: (e) => _touch(ControlAction.up, e, box.biggest, image),
         onPointerCancel: (e) => _touch(ControlAction.cancel, e, box.biggest, image),
         onPointerSignal: (e) => _wheel(e, box.biggest, image),
+        onPointerPanZoomUpdate: (e) => _pad(e, box.biggest, image),
         child: SizedBox.expand(
           child: RawImage(image: image, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
         ),
@@ -199,12 +200,29 @@ class _ScreenFrameViewState extends State<ScreenFrameView> {
     }
   }
 
-  void _wheel(PointerSignalEvent event, Size box, ui.Image image) {
+  double _wheelCarry = 0;
+  int _wheelAt = 0;
+
+  /// Small wheel and touchpad steps are added up so none is lost.
+  void _scrollBy(Offset local, Size box, ui.Image image, double notches) {
     final send = widget.onScroll;
-    if (send == null || event is! PointerScrollEvent) return;
-    final at = _inside(event.localPosition, box, image);
-    send(at.dx, at.dy, event.scrollDelta.dy / 100);
+    if (send == null || !notches.isFinite) return;
+    _wheelCarry += notches;
+    final now = _clock.elapsedMilliseconds;
+    if (now - _wheelAt < 40 || _wheelCarry.abs() < 0.05) return;
+    _wheelAt = now;
+    final at = _inside(local, box, image);
+    send(at.dx, at.dy, _wheelCarry);
+    _wheelCarry = 0;
   }
+
+  void _wheel(PointerSignalEvent event, Size box, ui.Image image) {
+    if (event is PointerScrollEvent) _scrollBy(event.localPosition, box, image, event.scrollDelta.dy / 100);
+  }
+
+  /// Two-finger scrolling on a laptop touchpad arrives as pan updates, not wheel events.
+  void _pad(PointerPanZoomUpdateEvent event, Size box, ui.Image image) =>
+      _scrollBy(event.localPosition, box, image, -event.localPanDelta.dy / 40);
 
   /// A position inside the letterboxed picture, from 0 to 1 on each side.
   Offset _inside(Offset local, Size box, ui.Image image) {

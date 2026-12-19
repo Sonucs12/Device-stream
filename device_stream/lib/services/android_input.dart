@@ -49,8 +49,10 @@ class AndroidInput implements RemoteInput {
   @override
   void scroll(double x, double y, double notches) {
     // A finger moving up shows content further down.
-    final end = (y - notches * 0.12).clamp(0.05, 0.95).toDouble();
-    _gesture([x, x], [y, end], 180);
+    var distance = notches * 0.12;
+    if (distance.abs() < 0.05) distance = distance.isNegative ? -0.05 : 0.05;
+    final end = (y - distance).clamp(0.05, 0.95).toDouble();
+    _gesture([x, x], [y, end], 150);
   }
 
   @override
