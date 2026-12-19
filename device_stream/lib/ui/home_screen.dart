@@ -85,6 +85,8 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
       transfers: widget.transfers,
       onShare: () => _select(1),
       onWatch: () => _select(2),
+      ecosystem: widget.ecosystem,
+      onEcosystem: () => _select(4),
     ),
     ShareScreen(host: widget.host, activeTab: _shareActive),
     ConnectScreen(

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../controllers/connections_controller.dart';
+import '../../controllers/ecosystem_controller.dart';
 import '../../controllers/host_controller.dart';
 import '../../controllers/transfer_controller.dart';
 import '../widgets/connected_devices.dart';
+import '../widgets/listen_select.dart';
 import '../widgets/page_body.dart';
 import '../widgets/viewing_list.dart';
 
@@ -16,6 +18,8 @@ class DashboardScreen extends StatelessWidget {
     required this.transfers,
     required this.onShare,
     required this.onWatch,
+    required this.ecosystem,
+    required this.onEcosystem,
   });
 
   final HostController host;
@@ -23,6 +27,8 @@ class DashboardScreen extends StatelessWidget {
   final TransferController transfers;
   final VoidCallback onShare;
   final VoidCallback onWatch;
+  final EcosystemController ecosystem;
+  final VoidCallback onEcosystem;
 
   @override
   Widget build(BuildContext context) {
@@ -55,15 +61,29 @@ class DashboardScreen extends StatelessWidget {
               colors: [colors.secondary, colors.primary],
               onTap: onWatch,
             );
+            final link = ListenSelect<({bool enabled, bool connected, String? peer})>(
+              listenable: ecosystem,
+              select: () => (enabled: ecosystem.enabled, connected: ecosystem.connected, peer: ecosystem.peer),
+              builder: (_, state) => _ActionCard(
+                icon: Icons.devices,
+                title: state.connected ? 'Ecosystem connected' : state.enabled ? 'Ecosystem is on' : 'Ecosystem',
+                detail: state.connected
+                    ? 'Paired with ${state.peer ?? 'your device'}'
+                    : 'Sync text, links and screenshots between your devices',
+                colors: [colors.tertiary, colors.secondary],
+                onTap: onEcosystem,
+              ),
+            );
             return box.maxWidth >= 600
                 ? Row(
                     spacing: 16,
                     children: [
                       Expanded(child: share),
                       Expanded(child: watch),
+                      Expanded(child: link),
                     ],
                   )
-                : PageCardGroup(children: [share, watch]);
+                : PageCardGroup(children: [share, watch, link]);
           },
         ),
         if (host.isSharing || connections.items.isNotEmpty)
