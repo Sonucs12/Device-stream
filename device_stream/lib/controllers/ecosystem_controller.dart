@@ -123,6 +123,18 @@ class EcosystemController extends ChangeNotifier {
   bool _screenshotPreference = true;
   bool _reconnectPreference = true;
   bool _copyReceivedPreference = true;
+  double _pointerSpeed = 1;
+  double get pointerSpeed => _settings?.value.pointerSpeed ?? _pointerSpeed;
+
+  void setPointerSpeed(double speed) {
+    if (speed == pointerSpeed) return;
+    _pointerSpeed = speed;
+    final settings = _settings;
+    if (settings != null) {
+      unawaited(settings.update(settings.value.copyWith(pointerSpeed: speed)));
+    }
+  }
+
   bool get copyReceived => _settings?.value.ecosystemCopyReceived ?? _copyReceivedPreference;
 
   Future<void> setCopyReceived(bool value) async {

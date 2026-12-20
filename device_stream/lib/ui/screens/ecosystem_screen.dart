@@ -402,7 +402,10 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
                     icon: const Icon(Icons.cast_connected), label: Text('View $other screen')),
                 if (Platform.isAndroid && v.peerKind == DeviceKind.computer && v.control == RemoteControlState.off)
                   OutlinedButton.icon(
-                    onPressed: v.pending ? null : () => openTrackpad(context, controller.control, controller.peer ?? 'PC'),
+                    onPressed: v.pending ? null : () => openTrackpad(
+                      context, controller.control, controller.peer ?? 'PC',
+                      speed: controller.pointerSpeed, onSpeedChanged: controller.setPointerSpeed,
+                    ),
                     icon: const Icon(Icons.touch_app_outlined), label: const Text('Use phone as trackpad')),
               ],
             ]),

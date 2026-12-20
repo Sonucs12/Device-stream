@@ -14,10 +14,12 @@ class AppSettings {
     this.ecosystemScreenshotSync = true,
     this.ecosystemAutoReconnect = true,
     this.ecosystemCopyReceived = true,
+    this.pointerSpeed = 1.0,
   });
 
   factory AppSettings.fromJson(Map<String, dynamic> json, AppSettings base) {
     final port = json['port'];
+    final speed = json['pointerSpeed'];
     final limit = json['maxDevices'];
     return AppSettings(
       deviceName: json['deviceName'] as String? ?? base.deviceName,
@@ -34,6 +36,9 @@ class AppSettings {
       ecosystemClipboardSync: json['ecosystemClipboardSync'] as bool? ?? base.ecosystemClipboardSync,
       ecosystemScreenshotSync: json['ecosystemScreenshotSync'] as bool? ?? base.ecosystemScreenshotSync,
       ecosystemAutoReconnect: json['ecosystemAutoReconnect'] as bool? ?? base.ecosystemAutoReconnect,
+      pointerSpeed: speed is num && speed.isFinite
+          ? speed.clamp(0.5, 3.0).toDouble()
+          : base.pointerSpeed,
       ecosystemCopyReceived: json['ecosystemCopyReceived'] as bool? ?? base.ecosystemCopyReceived,
     );
   }
@@ -74,6 +79,7 @@ class AppSettings {
   final bool ecosystemScreenshotSync;
   final bool ecosystemAutoReconnect;
   final bool ecosystemCopyReceived;
+  final double pointerSpeed;
 
   AppSettings copyWith({
     String? deviceName,
@@ -90,6 +96,7 @@ class AppSettings {
     bool? ecosystemScreenshotSync,
     bool? ecosystemAutoReconnect,
     bool? ecosystemCopyReceived,
+    double? pointerSpeed,
   }) =>
       AppSettings(
         deviceName: deviceName ?? this.deviceName,
@@ -105,6 +112,7 @@ class AppSettings {
         ecosystemClipboardSync: ecosystemClipboardSync ?? this.ecosystemClipboardSync,
         ecosystemScreenshotSync: ecosystemScreenshotSync ?? this.ecosystemScreenshotSync,
         ecosystemAutoReconnect: ecosystemAutoReconnect ?? this.ecosystemAutoReconnect,
+        pointerSpeed: pointerSpeed ?? this.pointerSpeed,
         ecosystemCopyReceived: ecosystemCopyReceived ?? this.ecosystemCopyReceived,
       );
 
@@ -122,6 +130,7 @@ class AppSettings {
         'ecosystemClipboardSync': ecosystemClipboardSync,
         'ecosystemScreenshotSync': ecosystemScreenshotSync,
         'ecosystemAutoReconnect': ecosystemAutoReconnect,
+        'pointerSpeed': pointerSpeed,
         'ecosystemCopyReceived': ecosystemCopyReceived,
       };
 }

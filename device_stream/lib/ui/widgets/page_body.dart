@@ -25,13 +25,15 @@ class PageBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final platform = Theme.of(context).platform;
+    final mobile = platform == TargetPlatform.android || platform == TargetPlatform.iOS;
     // Expand the viewport, not the contents. A short page must not clip its
     // bouncing children at the original content height.
     return SizedBox.expand(
       child: SmoothScroll(
         builder: (context, controller) => SingleChildScrollView(
           controller: controller,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+          padding: EdgeInsets.symmetric(horizontal: mobile ? 12 : 16, vertical: 20),
           child: Center(
             child: ConstrainedBox(
               constraints: BoxConstraints(maxWidth: maxWidth),

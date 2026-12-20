@@ -91,14 +91,46 @@ class PairingVerificationDialog extends StatelessWidget {
   final VoidCallback? onCancel;
 
   @override
+  Widget build(BuildContext context) => DeviceApprovalDialog(
+    title: approval ? 'Allow this device?' : 'Verify connection',
+    icon: Icons.verified_user_outlined,
+    deviceName: deviceName,
+    description: description,
+    approval: approval,
+    onCancel: onCancel,
+    instructions: approval
+        ? 'Verify that both devices display the same code.'
+        : 'Ask the other device to allow access if the code matches.',
+    verification: VerificationCodePanel(code: code),
+  );
+}
+
+class DeviceApprovalDialog extends StatelessWidget {
+  const DeviceApprovalDialog({
+    super.key,
+    required this.title,
+    required this.icon,
+    required this.deviceName,
+    required this.instructions,
+    this.description,
+    this.verification,
+    this.approval = false,
+    this.onCancel,
+  });
+
+  final String title, deviceName, instructions;
+  final IconData icon;
+  final String? description;
+  final Widget? verification;
+  final bool approval;
+  final VoidCallback? onCancel;
+
+  @override
   Widget build(BuildContext context) => PopScope(
     canPop: false,
     child: AlertDialog(
       scrollable: true,
-      title: DialogHeading(
-        icon: Icons.verified_user_outlined,
-        title: approval ? 'Allow this device?' : 'Verify connection',
-      ),
+      title: DialogHeading(icon: icon, title: title),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -115,10 +147,8 @@ class PairingVerificationDialog extends StatelessWidget {
               ],
             )),
           ]),
-          Text(approval
-            ? 'Verify that both devices display the same code.'
-            : 'Ask the other device to allow access if the code matches.'),
-          VerificationCodePanel(code: code),
+          Text(instructions),
+          if (verification != null) verification!,
           if (!approval) Row(spacing: 8, children: [
             const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
             const Expanded(child: Text('Waiting for approval…')),
