@@ -5,6 +5,10 @@ import 'package:flutter/foundation.dart';
 
 enum ControlAction { down, move, up, cancel }
 
+double _unit(num v) => v.toDouble().clamp(0.0, 1.0).toDouble();
+double _limit(num v, double max) => v.toDouble().clamp(-max, max).toDouble();
+double _round(double v, int digits) => double.parse(v.toStringAsFixed(digits));
+
 /// Keys the other device may press. Anything else is ignored.
 const controlKeys = {
   'backspace', 'delete', 'enter', 'tab', 'escape', 'left', 'right', 'up', 'down',
@@ -181,8 +185,7 @@ class RemoteControlController {
       if (now - _lastMove < _moveGap.inMilliseconds) return;
       _lastMove = now;
     }
-    String round(double v) => v.clamp(0.0, 1.0).toStringAsFixed(4);
-    _send('control-input', {'a': action.name[0], 'x': double.parse(round(x)), 'y': double.parse(round(y))});
+    _send('control-input', {'a': action.name[0], 'x': _round(_unit(x), 4), 'y': _round(_unit(y), 4)});
   }
 
   /// Press a key from [controlKeys] on the controlled device.
@@ -208,18 +211,13 @@ class RemoteControlController {
     final now = _clock.elapsedMilliseconds;
     if (now - _lastScroll < 15) return;
     _lastScroll = now;
-    _send('control-scroll', {
-      'x': double.parse(x.clamp(0.0, 1.0).toStringAsFixed(4)),
-      'y': double.parse(y.clamp(0.0, 1.0).toStringAsFixed(4)),
-      'd': double.parse(notches.clamp(-10.0, 10.0).toStringAsFixed(2)),
-    });
+    _send('control-scroll', {'x': _round(_unit(x), 4), 'y': _round(_unit(y), 4), 'd': _round(_limit(notches, 10), 2)});
   }
 
   /// Move the pointer by an amount on the controlled device (trackpad only).
   void sendRelative(double dx, double dy) {
     if (_disposed || !controlling || !_pad || !_connected() || !dx.isFinite || !dy.isFinite) return;
-    String r(double v) => v.clamp(-2000.0, 2000.0).toStringAsFixed(1);
-    _send('control-rel', {'x': double.parse(r(dx)), 'y': double.parse(r(dy))});
+    _send('control-rel', {'x': _round(_limit(dx, 2000), 1), 'y': _round(_limit(dy, 2000), 1)});
   }
 
   /// [button] is 'l' or 'r'; [action] is 'd', 'u' or 'c'.
@@ -231,12 +229,12 @@ class RemoteControlController {
   /// Scroll at the pointer where it already is (trackpad only).
   void sendScrollHere(double notches) {
     if (_disposed || !controlling || !_pad || !_connected() || !notches.isFinite) return;
-    _send('control-scroll', {'x': -1, 'y': -1, 'd': double.parse(notches.clamp(-10.0, 10.0).toStringAsFixed(2))});
+    _send('control-scroll', {'x': -1, 'y': -1, 'd': _round(_limit(notches, 10), 2)});
   }
 
   void sendZoom(double notches) {
     if (_disposed || !controlling || !_connected() || !notches.isFinite) return;
-    _send('control-zoom', {'d': double.parse(notches.clamp(-10.0, 10.0).toStringAsFixed(2))});
+    _send('control-zoom', {'d': _round(_limit(notches, 10), 2)});
   }
 
   /// Ends control from either side.
@@ -286,7 +284,7 @@ class RemoteControlController {
         };
         final x = data['x'], y = data['y'];
         if (a == null || x is! num || y is! num || !x.isFinite || !y.isFinite) break;
-        _input?.pointer(a, x.toDouble().clamp(0.0, 1.0).toDouble(), y.toDouble().clamp(0.0, 1.0).toDouble());
+        _input?.pointer(a, _unit(x), _unit(y));
       case 'control-key':
         final k = data['k'];
         if (state.value == RemoteControlState.controlled && k is String && controlKeys.contains(k)) _input?.key(k);
@@ -300,13 +298,12 @@ class RemoteControlController {
           // A negative position means "where the pointer is"; only a trackpad session may ask.
           final here = x < 0 || y < 0;
           if (here && !_pad) break;
-          _input?.scroll(here ? -1.0 : x.toDouble().clamp(0.0, 1.0).toDouble(),
-              here ? -1.0 : y.toDouble().clamp(0.0, 1.0).toDouble(), d.toDouble().clamp(-10.0, 10.0).toDouble());
+          _input?.scroll(here ? -1.0 : _unit(x), here ? -1.0 : _unit(y), _limit(d, 10));
         }
       case 'control-rel':
         final x = data['x'], y = data['y'];
         if (state.value == RemoteControlState.controlled && _pad && x is num && y is num && x.isFinite && y.isFinite) {
-          _input?.relative(x.toDouble().clamp(-2000.0, 2000.0).toDouble(), y.toDouble().clamp(-2000.0, 2000.0).toDouble());
+          _input?.relative(_limit(x, 2000), _limit(y, 2000));
         }
       case 'control-btn':
         final b = data['b'], a = data['a'];
@@ -316,7 +313,7 @@ class RemoteControlController {
       case 'control-zoom':
         final d = data['d'];
         if (state.value == RemoteControlState.controlled && d is num && d.isFinite) {
-          _input?.zoom(d.toDouble().clamp(-10.0, 10.0).toDouble());
+          _input?.zoom(_limit(d, 10));
         }
       case 'control-stop':
         if (state.value != RemoteControlState.off || prompt.value != null) {
