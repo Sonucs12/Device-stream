@@ -1,15 +1,17 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../controllers/remote_control_controller.dart';
 import '../../controllers/screen_share_controller.dart';
 
 /// Decode only the newest pending frame; isolate video updates.
 class ScreenFrameView extends StatefulWidget {
-  const ScreenFrameView({super.key, required this.controller, this.onInput, this.onScroll, this.dragScrolls = false});
+  const ScreenFrameView({super.key, required this.controller, this.onInput, this.onScroll, this.onRightClick, this.dragScrolls = false});
   final ScreenShareController controller;
 
   /// Touches on the picture as positions from 0 to 1; null when not controlling.
@@ -17,6 +19,9 @@ class ScreenFrameView extends StatefulWidget {
 
   /// Mouse wheel at a position on the picture; positive scrolls down.
   final void Function(double x, double y, double notches)? onScroll;
+
+  /// Touch and hold without moving, then lift: a right click.
+  final void Function(double x, double y)? onRightClick;
 
   /// A finger drag scrolls like a mouse wheel and a tap clicks, for a PC shown on a touch screen.
   final bool dragScrolls;
@@ -96,6 +101,7 @@ class _ScreenFrameViewState extends State<ScreenFrameView> {
 
   @override
   void dispose() {
+    _hold?.cancel();
     widget.controller.frame.removeListener(_onFrame);
     _image?.dispose();
     super.dispose();
@@ -153,13 +159,15 @@ class _ScreenFrameViewState extends State<ScreenFrameView> {
   }
 
   Offset _start = Offset.zero, _last = Offset.zero;
-  bool _moved = false;
+  bool _moved = false, _held = false, _dragging = false;
   double _carry = 0;
   int? _finger;
+  Timer? _hold;
   final _clock = Stopwatch()..start();
   int _lastScroll = 0;
 
-  /// Touch screens scroll with a drag, so a tap clicks and a drag scrolls.
+  /// A tap clicks, a drag scrolls, and touch-and-hold then drag moves a window
+  /// or selects text. Holding still then lifting right-clicks.
   void _dragScroll(ControlAction action, PointerEvent event, Size box, ui.Image image) {
     final click = widget.onInput, scroll = widget.onScroll;
     if (click == null) return;
@@ -168,35 +176,70 @@ class _ScreenFrameViewState extends State<ScreenFrameView> {
         if (_finger != null) return;
         _finger = event.pointer;
         _start = _last = event.localPosition;
-        _moved = false;
+        _moved = _held = _dragging = false;
         _carry = 0;
+        _hold?.cancel();
+        _hold = Timer(const Duration(milliseconds: 450), () {
+          if (_finger == null || _moved) return;
+          _held = true;
+          HapticFeedback.mediumImpact();
+        });
       case ControlAction.move:
-        if (event.pointer != _finger || scroll == null) return;
+        if (event.pointer != _finger) return;
         if (!_moved && (event.localPosition - _start).distance < 12) return;
-        _moved = true;
+        final at = _inside(event.localPosition, box, image);
+        if (!_moved) {
+          _moved = true;
+          _hold?.cancel();
+          if (_held) {
+            _dragging = true;
+            final from = _inside(_start, box, image);
+            click(ControlAction.move, from.dx, from.dy);
+            click(ControlAction.down, from.dx, from.dy);
+          }
+        }
+        if (_dragging) {
+          click(ControlAction.move, at.dx, at.dy);
+          return;
+        }
+        if (scroll == null) return;
         // About 40 px of finger travel is one wheel notch.
         _carry += (_last.dy - event.localPosition.dy) / 40;
         _last = event.localPosition;
         final now = _clock.elapsedMilliseconds;
         if (now - _lastScroll < 40 || _carry.abs() < 0.05) return;
         _lastScroll = now;
-        final at = _inside(_start, box, image);
-        scroll(at.dx, at.dy, _carry);
+        final from = _inside(_start, box, image);
+        scroll(from.dx, from.dy, _carry);
         _carry = 0;
       case ControlAction.up:
         if (event.pointer != _finger) return;
         _finger = null;
-        if (!_moved) {
-          final at = _inside(_start, box, image);
-          click(ControlAction.down, at.dx, at.dy);
-          click(ControlAction.up, at.dx, at.dy);
+        _hold?.cancel();
+        final end = _inside(event.localPosition, box, image);
+        final from = _inside(_start, box, image);
+        if (_dragging) {
+          click(ControlAction.up, end.dx, end.dy);
+        } else if (!_moved && _held) {
+          widget.onRightClick?.call(from.dx, from.dy);
+        } else if (!_moved) {
+          click(ControlAction.down, from.dx, from.dy);
+          click(ControlAction.up, from.dx, from.dy);
         } else if (_carry.abs() >= 0.05 && scroll != null) {
-          final at = _inside(_start, box, image);
-          scroll(at.dx, at.dy, _carry);
+          scroll(from.dx, from.dy, _carry);
         }
         _carry = 0;
+        _dragging = _held = false;
       case ControlAction.cancel:
-        if (event.pointer == _finger) { _finger = null; _carry = 0; }
+        if (event.pointer != _finger) return;
+        _finger = null;
+        _hold?.cancel();
+        if (_dragging) {
+          final end = _inside(event.localPosition, box, image);
+          click(ControlAction.up, end.dx, end.dy);
+        }
+        _carry = 0;
+        _dragging = _held = false;
     }
   }
 

@@ -18,6 +18,14 @@ class _Input implements RemoteInput {
   @override
   void scroll(double x, double y, double notches) => rig.scrolled.add((x, y, notches));
   @override
+  bool get supportsTrackpad => true;
+  @override
+  void relative(double dx, double dy) => rig.moves.add((dx, dy));
+  @override
+  void button(String button, String action) => rig.buttons.add('$button$action');
+  @override
+  void zoom(double notches) => rig.zooms.add(notches);
+  @override
   void release() => rig.released++;
 }
 
@@ -41,6 +49,9 @@ class _Rig {
   final texts = <String>[];
   final injected = <(ControlAction, double, double)>[];
   final keys = <String>[];
+  final moves = <(double, double)>[];
+  final buttons = <String>[];
+  final zooms = <double>[];
   final typed = <String>[];
   final scrolled = <(double, double, double)>[];
   int released = 0;
@@ -107,6 +118,73 @@ void main() {
     // Keys outside the list never run, even if a peer sends them.
     source.receive('control-key', {'k': 'rm -rf'});
     expect(source.keys, ['nav-home']);
+  });
+
+  test('a trackpad session needs no shared screen but is still allowed and limited to trackpad input', () async {
+    final phone = _Rig(), pc = _Rig();
+    addTearDown(phone.control.dispose);
+    addTearDown(pc.control.dispose);
+
+    phone.control.request(pad: true);
+    expect(phone.control.state.value, RemoteControlState.requesting);
+    pc.control.handleText(phone.texts.single);
+    expect(pc.control.prompt.value, 'Other device');
+    expect(pc.control.promptIsPad, isTrue);
+
+    // Nothing moves before the user allows it.
+    pc.receive('control-rel', {'x': 5, 'y': 5});
+    expect(pc.moves, isEmpty);
+
+    await pc.control.answer(true);
+    phone.control.handleText(pc.texts.single);
+    expect(phone.control.state.value, RemoteControlState.controlling);
+    phone.texts.clear();
+
+    phone.control.sendRelative(12.5, -3);
+    phone.control.sendButton('l', 'c');
+    phone.control.sendButton('r', 'd');
+    phone.control.sendZoom(1);
+    phone.control.sendScrollHere(2);
+    phone.control.sendKey('task-view');
+    for (final text in phone.texts) { pc.control.handleText(text); }
+    expect(pc.moves, [(12.5, -3.0)]);
+    expect(pc.buttons, ['lc', 'rd']);
+    expect(pc.zooms, [1.0]);
+    expect(pc.scrolled, [(-1.0, -1.0, 2.0)]);
+    expect(pc.keys, ['task-view']);
+
+    // The trackpad session survives with no screen share at all, and ends on reset.
+    pc.screenChanged();
+    expect(pc.control.state.value, RemoteControlState.controlled);
+    pc.control.reset();
+    expect(pc.control.state.value, RemoteControlState.off);
+    expect(pc.released, 1);
+  });
+
+  test('relative moves and pointer scrolling are refused outside a trackpad session', () async {
+    final viewer = _Rig()..viewing = true, source = _Rig()..sharing = true;
+    addTearDown(viewer.control.dispose);
+    addTearDown(source.control.dispose);
+    viewer.control.request();
+    source.control.handleText(viewer.texts.single);
+    await source.control.answer(true);
+    viewer.control.handleText(source.texts.single);
+    viewer.texts.clear();
+
+    viewer.control.sendRelative(5, 5);
+    viewer.control.sendScrollHere(1);
+    expect(viewer.texts, isEmpty);
+    source.receive('control-rel', {'x': 5, 'y': 5});
+    source.receive('control-scroll', {'x': -1, 'y': -1, 'd': 1});
+    expect(source.moves, isEmpty);
+    expect(source.scrolled, isEmpty);
+  });
+
+  test('a device that cannot be a trackpad target declines a trackpad request', () {
+    final phone = _Rig(canBeControlled: false);
+    addTearDown(phone.control.dispose);
+    phone.receive('control-request', {'m': 'pad'});
+    expect(phone.kinds, ['control-decline']);
   });
 
   test('input is ignored until the user has allowed control', () {

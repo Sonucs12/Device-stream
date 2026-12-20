@@ -229,9 +229,15 @@ class EcosystemController extends ChangeNotifier {
     _sendSyncState();
   }
 
+  /// The link changed: end screen sharing and any control that rides on it.
+  void _resetShares() {
+    screen.reset();
+    control.reset();
+  }
+
   void _setSyncPaused(bool value) {
     if (_disposed || syncPaused == value) return;
-    if (value) screen.reset();
+    if (value) _resetShares();
     _syncEpoch++;
     ignoreCurrentClipboard();
     _syncPaused.value = value;
@@ -481,7 +487,7 @@ class EcosystemController extends ChangeNotifier {
     final old = _socket;
     _stopLinkWatch();
     if (old != null && old != socket) {
-      screen.reset();
+      _resetShares();
       _syncEpoch++;
       _closeSocket(old);
     }
@@ -627,7 +633,7 @@ class EcosystemController extends ChangeNotifier {
     _socket = null; // Invalidate all old callbacks before changing UI.
     _stopLinkWatch();
     _syncEpoch++;
-    screen.reset();
+    _resetShares();
     _peerKind.value = DeviceKind.unknown;
     _peerCanShare.value = false;
     _closeSocket(socket, explicit ? 1000 : 1001, explicit ? 'Disconnected' : 'Connection lost');
@@ -700,7 +706,7 @@ class EcosystemController extends ChangeNotifier {
 
   // Invalidate callbacks before releasing credentials.
   void _forgetPairing({String? message}) {
-    screen.reset();
+    _resetShares();
     _epoch++;
     _removedScreenshots.clear();
     _pendingScreenshotRemovals.clear();
@@ -741,7 +747,7 @@ class EcosystemController extends ChangeNotifier {
   }
 
   Future<void> disconnect() async {
-    screen.reset();
+    _resetShares();
     final socket = _socket;
     final http = _client;
     // Send the explicit disconnect before cancelling the socket listener.

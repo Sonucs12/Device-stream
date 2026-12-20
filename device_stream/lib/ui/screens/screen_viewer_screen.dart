@@ -78,6 +78,10 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
             child: ScreenFrameView(controller: widget.controller,
               onInput: on ? widget.control.send : null,
               onScroll: on ? widget.control.sendScroll : null,
+              onRightClick: on ? (x, y) {
+                widget.control.send(ControlAction.move, x, y);
+                widget.control.sendButton('r', 'c');
+              } : null,
               dragScrolls: widget.dragScrolls),
           ),
         ),
@@ -111,44 +115,30 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
     super.dispose();
   }
 
-  Widget _toolbar(bool full) {
-    if (full) {
-      return Align(alignment: Alignment.topRight,
-        child: Padding(padding: const EdgeInsets.all(8),
-          child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-            RemoteControlButton(control: widget.control, tonal: true),
-            _KeyboardButton(control: widget.control, tonal: true),
-            ScreenQualityButton(controller: widget.controller, tonal: true, dismissOnStop: true),
-            IconButton.filledTonal(
-              tooltip: 'Exit fullscreen', icon: const Icon(Icons.fullscreen_exit),
-              onPressed: () => _setFull(false),
-            ),
-          ]),
-        ),
-      );
-    }
-    return Material(
-      color: Colors.black.withValues(alpha: .78),
-      child: Row(children: [
-        BackButton(color: Colors.white, onPressed: () => Navigator.of(context).maybePop()),
-        Expanded(child: Text(widget.peer, maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.white))),
-        IconTheme(
-          data: const IconThemeData(color: Colors.white),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            RemoteControlButton(control: widget.control),
-            _KeyboardButton(control: widget.control),
-            ScreenQualityButton(controller: widget.controller, dismissOnStop: true),
-            if (_phone) IconButton(tooltip: 'Fullscreen',
-              icon: const Icon(Icons.fullscreen), onPressed: () => _setFull(true)),
-            IconButton(tooltip: 'Stop viewing',
-              icon: const Icon(Icons.stop_screen_share_outlined),
-              onPressed: () => Navigator.of(context).maybePop()),
-          ]),
-        ),
+  /// A narrow column at the top right, so the shown screen stays visible.
+  Widget _toolbar(bool full) => Align(
+    alignment: Alignment.topRight,
+    child: Padding(
+      padding: const EdgeInsets.all(8),
+      child: Column(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+        RemoteControlButton(control: widget.control, tonal: true),
+        _KeyboardButton(control: widget.control, tonal: true),
+        ScreenQualityButton(controller: widget.controller, tonal: true, dismissOnStop: true),
+        if (full)
+          IconButton.filledTonal(
+            tooltip: 'Exit fullscreen', icon: const Icon(Icons.fullscreen_exit),
+            onPressed: () => _setFull(false),
+          )
+        else ...[
+          if (_phone) IconButton.filledTonal(tooltip: 'Fullscreen',
+            icon: const Icon(Icons.fullscreen), onPressed: () => _setFull(true)),
+          IconButton.filledTonal(tooltip: 'Stop viewing',
+            icon: const Icon(Icons.stop_screen_share_outlined),
+            onPressed: () => Navigator.of(context).maybePop()),
+        ],
       ]),
-    );
-  }
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
@@ -171,8 +161,8 @@ class _ScreenViewerScreenState extends State<ScreenViewerScreen> {
             top: !full, bottom: !full, left: !full, right: !full,
             child: frame!,
           )),
-          Positioned(top: 0, left: 0, right: 0,
-            child: SafeArea(bottom: false, child: ValueListenableBuilder<bool>(
+          Positioned(top: 0, right: 0,
+            child: SafeArea(bottom: false, left: false, child: ValueListenableBuilder<bool>(
               valueListenable: _controls,
               child: RepaintBoundary(child: _toolbar(full)),
               builder: (context, visible, toolbar) => IgnorePointer(

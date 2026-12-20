@@ -14,6 +14,16 @@ class AndroidInput implements RemoteInput {
   final _clock = Stopwatch();
   static const _maxPoints = 40;
 
+  // A phone has no pointer; the trackpad page only controls a PC.
+  @override
+  bool get supportsTrackpad => false;
+  @override
+  void relative(double dx, double dy) {}
+  @override
+  void button(String button, String action) {}
+  @override
+  void zoom(double notches) {}
+
   @override
   Future<String?> prepare() async {
     if (await _channel.invokeMethod<bool>('controlAvailable') ?? false) return null;
@@ -53,6 +63,7 @@ class AndroidInput implements RemoteInput {
 
   @override
   void scroll(double x, double y, double notches) {
+    if (x < 0 || y < 0) return;
     _pending += notches;
     _scrollAt = Offset(x, y);
     if (!_scrolling) _drain();

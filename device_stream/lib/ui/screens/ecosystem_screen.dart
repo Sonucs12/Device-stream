@@ -17,6 +17,7 @@ import '../widgets/messages.dart';
 import '../widgets/muted_text.dart';
 import '../widgets/page_body.dart';
 import '../../controllers/remote_control_controller.dart';
+import 'trackpad_screen.dart';
 import '../../controllers/screen_share_controller.dart';
 import '../widgets/action_buttons.dart';
 import '../widgets/screen_share_graphic.dart';
@@ -399,6 +400,10 @@ class _EcosystemScreenState extends State<EcosystemScreen> {
                 if (v.peerCanShare)
                   OutlinedButton.icon(onPressed: v.pending ? null : screen.requestView,
                     icon: const Icon(Icons.cast_connected), label: Text('View $other screen')),
+                if (Platform.isAndroid && v.peerKind == DeviceKind.computer && v.control == RemoteControlState.off)
+                  OutlinedButton.icon(
+                    onPressed: v.pending ? null : () => openTrackpad(context, controller.control, controller.peer ?? 'PC'),
+                    icon: const Icon(Icons.touch_app_outlined), label: const Text('Use phone as trackpad')),
               ],
             ]),
           ],
