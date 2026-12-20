@@ -17,15 +17,24 @@ void main() {
     }
   });
 
-  testWidgets('shared page heading needs no subtitle and retains body inset', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: PageBody(
-      title: 'DeviceStream', children: [Text('Content')],
-    ))));
-    final scroll = tester.widget<SingleChildScrollView>(find.byType(SingleChildScrollView));
-    expect(scroll.padding, const EdgeInsets.symmetric(horizontal: 16, vertical: 20));
-    expect(find.text('DeviceStream'), findsOneWidget);
-    expect(find.text(''), findsNothing);
-    expect(tester.takeException(), isNull);
+  testWidgets('shared pages use compact mobile insets and keep desktop spacing', (tester) async {
+    for (final platform in [TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.windows]) {
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(platform: platform),
+        themeAnimationDuration: Duration.zero,
+        home: const Scaffold(body: PageBody(
+          title: 'DeviceStream', children: [Text('Content')],
+        )),
+      ));
+      await tester.pumpAndSettle();
+      final scroll = tester.widget<SingleChildScrollView>(find.byType(SingleChildScrollView));
+      expect(scroll.padding, EdgeInsets.symmetric(
+        horizontal: platform == TargetPlatform.windows ? 16 : 12, vertical: 20,
+      ));
+      expect(find.text('DeviceStream'), findsOneWidget);
+      expect(find.text(''), findsNothing);
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('short shared pages fill a loose viewport and bounce from empty space', (tester) async {
