@@ -68,7 +68,9 @@ class _LocalVideosCardState extends State<LocalVideosCard>
     final result = <LocalVideo>[];
     for (final entry in _history.recent()) {
       final video = _library.byPath(entry.path);
-      if (video != null) result.add(video);
+      if (video == null) continue;
+      final inHidden = _library.isFolderPathHidden(video.folderPath);
+      if (!inHidden || _library.showHidden) result.add(video);
       if (result.length == 20) break;
     }
     return result;
@@ -197,8 +199,19 @@ class _LocalVideosCardState extends State<LocalVideosCard>
         ),
         const SizedBox(height: 8),
       ],
-      _label(context, '${_library.folders.length} folders'),
-      for (final folder in _library.folders) _folderRow(context, folder, muted),
+      _label(context, '${_library.visibleFolders.length} folders'),
+      for (final folder in _library.visibleFolders) _folderRow(context, folder, muted),
+      if (_library.hiddenCount > 0)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            icon: Icon(_library.showHidden ? Icons.visibility_off : Icons.visibility),
+            label: Text(_library.showHidden
+                ? 'Hide hidden folders again'
+                : 'Show hidden folders (${_library.hiddenCount})'),
+            onPressed: _library.toggleShowHidden,
+          ),
+        ),
       const SizedBox(height: 8),
     ];
   }
@@ -206,7 +219,9 @@ class _LocalVideosCardState extends State<LocalVideosCard>
   Widget _folderRow(BuildContext context, LocalFolder folder, TextStyle? muted) {
     final theme = Theme.of(context);
     final hint = _library.hint(folder);
+    final hidden = _library.isHidden(folder);
     return InkWell(
+      onLongPress: () => _folderMenu(context, folder, hidden),
       onTap: () {
         _library.markSeen(folder);
         pushPage<void>(context, LocalFolderScreen(folder: folder));
@@ -216,8 +231,14 @@ class _LocalVideosCardState extends State<LocalVideosCard>
         child: Row(
           spacing: 14,
           children: [
-            Icon(Icons.folder, color: theme.colorScheme.onSurfaceVariant),
+            Opacity(
+              opacity: hidden ? 0.5 : 1,
+              child: Icon(hidden ? Icons.folder_off : Icons.folder,
+                  color: theme.colorScheme.onSurfaceVariant),
+            ),
             Expanded(
+              child: Opacity(
+                opacity: hidden ? 0.5 : 1,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -243,8 +264,35 @@ class _LocalVideosCardState extends State<LocalVideosCard>
                         )),
                 ],
               ),
+              ),
             ),
             Icon(Icons.chevron_right, color: theme.colorScheme.onSurfaceVariant),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _folderMenu(BuildContext context, LocalFolder folder, bool hidden) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(folder.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text(folder.path, maxLines: 2, overflow: TextOverflow.ellipsis),
+            ),
+            ListTile(
+              leading: Icon(hidden ? Icons.visibility : Icons.visibility_off),
+              title: Text(hidden ? 'Show this folder again' : 'Hide this folder'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _library.setHidden(folder, !hidden);
+              },
+            ),
           ],
         ),
       ),

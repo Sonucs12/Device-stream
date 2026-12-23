@@ -35,6 +35,63 @@ class LocalVideoLibrary extends ChangeNotifier {
 
   bool _cacheLoaded = false;
 
+  // Folders the person chose to hide.
+  final _hidden = <String>{};
+  bool showHidden = false;
+  bool _hiddenLoaded = false;
+
+  Future<File> _hiddenFile() async {
+    final directory = await appSupportDirectory();
+    return File(p.join(directory.path, 'local_hidden.json'));
+  }
+
+  Future<void> _loadHidden() async {
+    if (_hiddenLoaded) return;
+    _hiddenLoaded = true;
+    try {
+      final data = jsonDecode(await (await _hiddenFile()).readAsString())
+          as Map<String, dynamic>;
+      _hidden.addAll((data['hidden'] as List<dynamic>).cast<String>());
+      showHidden = data['show'] as bool? ?? false;
+    } catch (_) {
+      // Nothing hidden yet.
+    }
+  }
+
+  Future<void> _saveHidden() async {
+    try {
+      final file = await _hiddenFile();
+      await file.parent.create(recursive: true);
+      await file.writeAsString(
+        jsonEncode({'hidden': _hidden.toList(), 'show': showHidden}),
+      );
+    } catch (_) {
+      // The choice is a convenience only.
+    }
+  }
+
+  bool isHidden(LocalFolder folder) => _hidden.contains(folder.path);
+
+  bool isFolderPathHidden(String path) => _hidden.contains(path);
+
+  int get hiddenCount => folders.where(isHidden).length;
+
+  /// The folders to list: hidden ones only when asked for.
+  List<LocalFolder> get visibleFolders =>
+      showHidden ? folders : [for (final f in folders) if (!isHidden(f)) f];
+
+  void setHidden(LocalFolder folder, bool hide) {
+    hide ? _hidden.add(folder.path) : _hidden.remove(folder.path);
+    unawaited(_saveHidden());
+    notifyListeners();
+  }
+
+  void toggleShowHidden() {
+    showHidden = !showHidden;
+    unawaited(_saveHidden());
+    notifyListeners();
+  }
+
   Future<File> _cacheFile() async {
     final directory = await appSupportDirectory();
     return File(p.join(directory.path, 'local_videos_cache.json'));
@@ -52,6 +109,7 @@ class LocalVideoLibrary extends ChangeNotifier {
       ];
       if (videos.isNotEmpty) return;
       await _loadSeen();
+      await _loadHidden();
       _apply(cached);
       notifyListeners();
     } catch (_) {
@@ -172,6 +230,7 @@ class LocalVideoLibrary extends ChangeNotifier {
           {'force': force || ask},
         );
         await _loadSeen();
+        await _loadHidden();
         _apply([for (final row in rows ?? const []) LocalVideo.fromMap(row)]);
         unawaited(_saveCache(rows ?? const []));
         _loaded = DateTime.now();
@@ -210,7 +269,7 @@ class LocalVideoLibrary extends ChangeNotifier {
 
   /// A short hint that tells two folders with one name apart.
   String hint(LocalFolder folder) {
-    final same = folders.where((f) => f.name == folder.name).length;
+    final same = visibleFolders.where((f) => f.name == folder.name).length;
     if (same < 2) return '';
     final parent = p.dirname(folder.path);
     return parent.replaceFirst('/storage/emulated/0', 'Phone');
