@@ -137,22 +137,34 @@ class PlayerController {
     _failures.add(null);
   }
 
+  // Messages that mean the file itself could not be opened. Decoder warnings do not.
+  static const _fileErrors = [
+    'failed to open',
+    'cannot open file',
+    'no such file',
+    'failed to recognize file format',
+    'invalid data found',
+  ];
+
   // Some phones refuse a plain path; Android still hands out a handle.
   void _onError(String message) {
     if (client != null || _failed || _disposed) return;
     final lower = message.toLowerCase();
-    final cannotOpen = ['open', 'no such file', 'recogni', 'invalid data', 'unsupported']
-        .any(lower.contains);
-    // Other problems are not worth leaving the video for.
-    if (!cannotOpen) return;
-    if (_triedFd) {
-      fdRetrying = false;
-      _fail();
-      return;
-    }
-    _triedFd = true;
-    fdRetrying = true;
-    unawaited(_openByHandle(_openVersion));
+    if (!_fileErrors.any(lower.contains)) return;
+    final version = _openVersion;
+    Future.delayed(const Duration(milliseconds: 1500), () {
+      if (_disposed || _failed || version != _openVersion) return;
+      // The picture started anyway, so the message was only a warning.
+      if (player.state.duration > Duration.zero) return;
+      if (_triedFd) {
+        fdRetrying = false;
+        _fail();
+        return;
+      }
+      _triedFd = true;
+      fdRetrying = true;
+      unawaited(_openByHandle(version));
+    });
   }
 
   Future<void> _openByHandle(int version) async {
