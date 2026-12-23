@@ -110,6 +110,12 @@ class AndroidBridge {
   static Future<void> setBrightness(double value) =>
       _invoke('setBrightness', value);
 
+  /// "auto" turns with the sensor even when Android's rotation is locked,
+  /// "locked" keeps the current direction, "landscape" and "portrait" turn the
+  /// phone once, and "default" hands control back to the system.
+  static Future<void> setOrientation(String mode) =>
+      _invoke('setOrientation', mode);
+
   static Future<double?> volume() => _query<double>('getVolume');
 
   static Future<void> setVolume(double value) => _invoke('setVolume', value);

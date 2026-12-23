@@ -16,6 +16,7 @@ class PlayerControls extends StatelessWidget {
     required this.onBack,
     required this.download,
     this.onPlaylist,
+    this.orientationLock,
   });
 
   final PlayerController controller;
@@ -24,6 +25,9 @@ class PlayerControls extends StatelessWidget {
   final VoidCallback onBack;
   final Widget download;
   final VoidCallback? onPlaylist;
+
+  /// Keeps the picture in its current direction. Null where the phone cannot turn.
+  final Widget? orientationLock;
 
   static const _skip = Duration(seconds: 10);
 
@@ -158,6 +162,7 @@ class PlayerControls extends StatelessWidget {
               ),
             ),
           ),
+          if (orientationLock != null) orientationLock!,
           if (onPlaylist != null) _button(Icons.queue_music, 'Playlist', onPlaylist),
           download,
         ],

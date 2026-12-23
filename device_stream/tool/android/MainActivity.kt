@@ -146,6 +146,16 @@ class MainActivity : FlutterActivity() {
                 "showInFolder" -> result.success(showInFolder(call.arguments as String))
                 "onMobileData" -> result.success(onMobileData())
                 "playbackCacheCap" -> result.success(playbackCacheCap())
+                "setOrientation" -> {
+                    requestedOrientation = when (call.arguments as? String) {
+                        "auto" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                        "landscape" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        "portrait" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                        "locked" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED
+                        else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    }
+                    result.success(null)
+                }
                 "getBrightness" -> result.success(brightness())
                 "setBrightness" -> {
                     val value = (call.arguments as Double).toFloat()

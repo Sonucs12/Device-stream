@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../services/android_bridge.dart';
 import '../widgets/app_bottom_sheet.dart';
 import '../widgets/dialog_details.dart';
 import 'package:flutter/services.dart';
@@ -57,8 +58,8 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   void initState() {
     super.initState();
     if (Platform.isAndroid) {
-      // Follow the sensor in all four directions, so a flipped phone is never upside down.
-      SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+      // Follow the sensor in all four directions, even when Android's rotation is locked.
+      AndroidBridge.setOrientation('auto');
       WidgetsBinding.instance.addObserver(this);
       WidgetsBinding.instance.addPostFrameCallback((_) => didChangeMetrics());
     }
@@ -86,11 +87,12 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     _hideTimer?.cancel();
     _errors.cancel();
     _visible.dispose();
+    _locked.dispose();
     _controller.dispose();
     if (Platform.isAndroid) {
       WidgetsBinding.instance.removeObserver(this);
       _rotationTimer?.cancel();
-      SystemChrome.setPreferredOrientations(const []);
+      AndroidBridge.setOrientation('default');
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     } else if (_fullscreen) {
       defaultExitNativeFullscreen();
@@ -133,15 +135,19 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
 
   /// The button turns the phone to the other direction, then rotation is free again.
   void _turnPhone() {
-    SystemChrome.setPreferredOrientations(
-      _fullscreen
-          ? const [DeviceOrientation.portraitUp]
-          : const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight],
-    );
+    AndroidBridge.setOrientation(_fullscreen ? 'portrait' : 'landscape');
     _rotationTimer?.cancel();
     _rotationTimer = Timer(const Duration(milliseconds: 1500), () {
-      if (mounted) SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+      if (mounted) AndroidBridge.setOrientation(_locked.value ? 'locked' : 'auto');
     });
+  }
+
+  final _locked = ValueNotifier(false);
+
+  void _toggleLock() {
+    _locked.value = !_locked.value;
+    AndroidBridge.setOrientation(_locked.value ? 'locked' : 'auto');
+    _show();
   }
 
   Future<void> _toggleFullscreen() async {
@@ -297,6 +303,16 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                         onFullscreen: _toggleFullscreen,
                         onBack: _leave,
                         onPlaylist: _playlist,
+                        orientationLock: Platform.isAndroid
+                            ? ValueListenableBuilder(
+                                valueListenable: _locked,
+                                builder: (_, locked, _) => IconButton(
+                                  tooltip: locked ? 'Unlock rotation' : 'Lock rotation',
+                                  icon: Icon(locked ? Icons.screen_lock_rotation : Icons.screen_rotation),
+                                  onPressed: _toggleLock,
+                                ),
+                              )
+                            : null,
                         download: widget.client == null || widget.transfers == null
                             ? const SizedBox.shrink()
                             : ValueListenableBuilder(
