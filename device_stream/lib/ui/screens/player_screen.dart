@@ -70,7 +70,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       initialIndex: widget.initialIndex,
     );
     _errors = _controller.player.stream.error.listen((message) {
-      if (mounted && !_controller.reconnecting.value) {
+      if (mounted && !_controller.reconnecting.value && !_controller.fdRetrying) {
         showMessage(context, 'Playback problem: $message', error: true);
       }
     });

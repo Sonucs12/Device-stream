@@ -34,10 +34,13 @@ class LocalVideo {
 
 /// The videos that sit in one folder.
 class LocalFolder {
-  const LocalFolder({required this.path, required this.videos});
+  const LocalFolder({required this.path, required this.videos, required this.newest});
 
   final String path;
   final List<LocalVideo> videos;
+
+  /// Seconds since 1970 of the newest video in the folder.
+  final int newest;
 
   String get name => p.basename(path);
 }

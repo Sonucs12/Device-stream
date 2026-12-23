@@ -9,6 +9,7 @@ import '../core/media_types.dart';
 import '../core/playback_cache.dart';
 import '../models/remote_entry.dart';
 import '../services/android_bridge.dart';
+import '../services/local_video_library.dart';
 import '../services/local_watch_history.dart';
 import '../services/resume_store.dart';
 
@@ -30,6 +31,7 @@ class PlayerController {
     _subscriptions = [
       player.stream.position.listen(_track),
       player.stream.completed.listen(_onCompleted),
+      player.stream.error.listen(_onError),
     ];
     _watchdog = Timer.periodic(const Duration(seconds: 4), (_) => _check());
     _open();
@@ -120,9 +122,34 @@ class PlayerController {
     }
   }
 
+  /// True while a file on this phone is retried through a file handle.
+  bool fdRetrying = false;
+  bool _triedFd = false;
+
+  // Some phones refuse a plain path; Android still hands out a handle.
+  void _onError(String message) {
+    if (client != null || _triedFd || _disposed) return;
+    if (!message.contains('Failed to open')) return;
+    _triedFd = true;
+    fdRetrying = true;
+    unawaited(_openByHandle(_openVersion));
+  }
+
+  Future<void> _openByHandle(int version) async {
+    try {
+      final fd = await LocalVideoLibrary.instance.openFd(current.path);
+      if (fd == null || _disposed || version != _openVersion) return;
+      await player.open(Media('fd://$fd', start: _last), play: true);
+    } finally {
+      fdRetrying = false;
+    }
+  }
+
   void _onCompleted(bool done) {
     if (!done || reconnecting.value) return;
     final total = player.state.duration;
+    // A file that never opened has not finished.
+    if (client == null && (fdRetrying || total <= Duration.zero)) return;
     // Ending far from the end means the connection broke.
     if (client != null &&
         total > Duration.zero &&
@@ -224,6 +251,7 @@ class PlayerController {
 
   Future<void> _open({Duration? at, bool play = true}) async {
     final version = ++_openVersion;
+    _triedFd = false;
     _opening = true;
     try {
       await _resume.load();

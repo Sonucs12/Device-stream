@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:permission_handler/permission_handler.dart';
 
 import '../models/local_video.dart';
+import 'app_support_directory.dart';
 
 /// The videos stored on this phone, grouped by folder.
 class LocalVideoLibrary extends ChangeNotifier {
@@ -30,6 +32,58 @@ class LocalVideoLibrary extends ChangeNotifier {
   final _byPath = <String, LocalVideo>{};
 
   LocalVideo? byPath(String path) => _byPath[path];
+
+  final _seen = <String, int>{};
+  bool _seenLoaded = false;
+  bool _firstRun = false;
+
+  Future<File> _seenFile() async {
+    final directory = await appSupportDirectory();
+    return File(p.join(directory.path, 'local_seen.json'));
+  }
+
+  Future<void> _loadSeen() async {
+    if (_seenLoaded) return;
+    _seenLoaded = true;
+    try {
+      final data = jsonDecode(await (await _seenFile()).readAsString());
+      for (final entry in (data as Map<String, dynamic>).entries) {
+        _seen[entry.key] = (entry.value as num).toInt();
+      }
+    } catch (_) {
+      // The first time, nothing is new yet.
+      _firstRun = true;
+    }
+  }
+
+  Future<void> _saveSeen() async {
+    try {
+      final file = await _seenFile();
+      await file.parent.create(recursive: true);
+      await file.writeAsString(jsonEncode(_seen));
+    } catch (_) {
+      // The label is a convenience only.
+    }
+  }
+
+  /// True when the folder holds a video added since it was last opened.
+  bool isNew(LocalFolder folder) => (_seen[folder.path] ?? 0) < folder.newest;
+
+  void markSeen(LocalFolder folder) {
+    if (!isNew(folder)) return;
+    _seen[folder.path] = folder.newest;
+    unawaited(_saveSeen());
+    notifyListeners();
+  }
+
+  /// A file handle for the player when it cannot open the path itself.
+  Future<int?> openFd(String path) async {
+    try {
+      return await _channel.invokeMethod<int>('openFd', {'path': path});
+    } on PlatformException {
+      return null;
+    }
+  }
 
   Future<bool> _check(bool ask) async {
     final permissions = [
@@ -72,6 +126,14 @@ class LocalVideoLibrary extends ChangeNotifier {
           ..clear()
           ..addEntries(videos.map((v) => MapEntry(v.path, v)));
         folders = _group(videos);
+        await _loadSeen();
+        if (_firstRun) {
+          _firstRun = false;
+          for (final folder in folders) {
+            _seen[folder.path] = folder.newest;
+          }
+          await _saveSeen();
+        }
         _loaded = DateTime.now();
       }
     } on PlatformException {
@@ -89,7 +151,11 @@ class LocalVideoLibrary extends ChangeNotifier {
     }
     final result = [
       for (final entry in groups.entries)
-        LocalFolder(path: entry.key, videos: entry.value),
+        LocalFolder(
+          path: entry.key,
+          videos: entry.value,
+          newest: entry.value.fold(0, (a, v) => v.modified > a ? v.modified : a),
+        ),
     ]..sort((a, b) {
         final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
         return byName != 0 ? byName : a.path.compareTo(b.path);

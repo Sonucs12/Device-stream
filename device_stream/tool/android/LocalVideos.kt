@@ -30,6 +30,7 @@ class LocalVideos(private val activity: Activity, messenger: BinaryMessenger) {
                         (call.argument<Number>("duration") ?: 0).toLong(),
                     )
                 }
+                "openFd" -> run(result) { openFd(call.argument<String>("path") ?: "") }
                 else -> result.notImplemented()
             }
         }
@@ -89,6 +90,24 @@ class LocalVideos(private val activity: Activity, messenger: BinaryMessenger) {
             }
         }
         return rows
+    }
+
+    /**
+     * A file handle for the player when it cannot open the path itself.
+     * The player takes over the handle and closes it.
+     */
+    @Suppress("DEPRECATION")
+    private fun openFd(path: String): Int? {
+        val base = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        activity.contentResolver.query(
+            base, arrayOf(MediaStore.Video.Media._ID),
+            MediaStore.Video.Media.DATA + " = ?", arrayOf(path), null,
+        )?.use { cursor ->
+            if (!cursor.moveToFirst()) return null
+            val uri = ContentUris.withAppendedId(base, cursor.getLong(0))
+            return activity.contentResolver.openFileDescriptor(uri, "r")?.detachFd()
+        }
+        return null
     }
 
     /** The path of a small picture of the video, or null when none can be made. */

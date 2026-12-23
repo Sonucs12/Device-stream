@@ -19,6 +19,15 @@ class _SeekBarState extends State<SeekBar> {
   @override
   Widget build(BuildContext context) {
     final player = widget.player;
+    // Listening to the length too keeps the total right while nothing plays yet.
+    return StreamBuilder<Duration>(
+      stream: player.stream.duration,
+      initialData: player.state.duration,
+      builder: (context, _) => _bar(player),
+    );
+  }
+
+  Widget _bar(Player player) {
     return StreamBuilder<Duration>(
       stream: player.stream.position,
       initialData: player.state.position,

@@ -54,7 +54,11 @@ class _LocalVideosCardState extends State<LocalVideosCard> {
   void _play(LocalVideo video) {
     final folder = _library.folders.firstWhere(
       (f) => f.path == video.folderPath,
-      orElse: () => LocalFolder(path: video.folderPath, videos: [video]),
+      orElse: () => LocalFolder(
+        path: video.folderPath,
+        videos: [video],
+        newest: video.modified,
+      ),
     );
     playLocalVideos(context, folder.videos, folder.videos.indexOf(video));
   }
@@ -175,26 +179,57 @@ class _LocalVideosCardState extends State<LocalVideosCard> {
         const SizedBox(height: 8),
       ],
       _label(context, '${_library.folders.length} folders'),
-      for (final folder in _library.folders)
-        ListTile(
-          leading: Icon(Icons.folder, color: theme.colorScheme.onSurfaceVariant),
-          title: Row(
-            spacing: 8,
-            children: [
-              Flexible(
-                child: Text(folder.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              ),
-              Text('${folder.videos.length}', style: muted),
-            ],
-          ),
-          subtitle: _library.hint(folder).isEmpty
-              ? null
-              : Text(_library.hint(folder), maxLines: 1, overflow: TextOverflow.ellipsis),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => pushPage<void>(context, LocalFolderScreen(folder: folder)),
-        ),
+      for (final folder in _library.folders) _folderRow(context, folder, muted),
       const SizedBox(height: 8),
     ];
+  }
+
+  Widget _folderRow(BuildContext context, LocalFolder folder, TextStyle? muted) {
+    final theme = Theme.of(context);
+    final hint = _library.hint(folder);
+    return InkWell(
+      onTap: () {
+        _library.markSeen(folder);
+        pushPage<void>(context, LocalFolderScreen(folder: folder));
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+        child: Row(
+          spacing: 14,
+          children: [
+            Icon(Icons.folder, color: theme.colorScheme.onSurfaceVariant),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    spacing: 8,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          folder.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyLarge,
+                        ),
+                      ),
+                      Text('${folder.videos.length}', style: muted),
+                      if (_library.isNew(folder)) const _NewPill(),
+                    ],
+                  ),
+                  if (hint.isNotEmpty)
+                    Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        )),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right, color: theme.colorScheme.onSurfaceVariant),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _label(BuildContext context, String text) => Padding(
@@ -206,6 +241,34 @@ class _LocalVideosCardState extends State<LocalVideosCard> {
               ),
         ),
       );
+}
+
+/// Marks a folder that holds videos you have not opened yet.
+class _NewPill extends StatelessWidget {
+  const _NewPill();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.primaryContainer,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: Text(
+          'NEW',
+          style: TextStyle(
+            color: colors.onPrimaryContainer,
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.6,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _RecentTile extends StatelessWidget {
