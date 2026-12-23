@@ -125,11 +125,31 @@ class PlayerController {
   /// True while a file on this phone is retried through a file handle.
   bool fdRetrying = false;
   bool _triedFd = false;
+  bool _failed = false;
+
+  /// Fires once when a file on this phone cannot be played at all.
+  final _failures = StreamController<void>.broadcast();
+  Stream<void> get failures => _failures.stream;
+
+  void _fail() {
+    if (_failed || _disposed) return;
+    _failed = true;
+    _failures.add(null);
+  }
 
   // Some phones refuse a plain path; Android still hands out a handle.
   void _onError(String message) {
-    if (client != null || _triedFd || _disposed) return;
-    if (!message.contains('Failed to open')) return;
+    if (client != null || _failed || _disposed) return;
+    final lower = message.toLowerCase();
+    final cannotOpen = ['open', 'no such file', 'recogni', 'invalid data', 'unsupported']
+        .any(lower.contains);
+    // Other problems are not worth leaving the video for.
+    if (!cannotOpen) return;
+    if (_triedFd) {
+      fdRetrying = false;
+      _fail();
+      return;
+    }
     _triedFd = true;
     fdRetrying = true;
     unawaited(_openByHandle(_openVersion));
@@ -138,10 +158,16 @@ class PlayerController {
   Future<void> _openByHandle(int version) async {
     try {
       final fd = await LocalVideoLibrary.instance.openFd(current.path);
-      if (fd == null || _disposed || version != _openVersion) return;
+      if (_disposed || version != _openVersion) return;
+      if (fd == null) {
+        fdRetrying = false;
+        _fail();
+        return;
+      }
       await player.open(Media('fd://$fd', start: _last), play: true);
-    } finally {
+    } catch (_) {
       fdRetrying = false;
+      _fail();
     }
   }
 
@@ -252,6 +278,8 @@ class PlayerController {
   Future<void> _open({Duration? at, bool play = true}) async {
     final version = ++_openVersion;
     _triedFd = false;
+    _failed = false;
+    fdRetrying = false;
     _opening = true;
     try {
       await _resume.load();
@@ -296,6 +324,7 @@ class PlayerController {
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }
+    unawaited(_failures.close());
     index.dispose();
     fit.dispose();
     repeat.dispose();

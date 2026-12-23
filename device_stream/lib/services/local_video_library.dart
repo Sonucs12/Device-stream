@@ -35,7 +35,6 @@ class LocalVideoLibrary extends ChangeNotifier {
 
   final _seen = <String, int>{};
   bool _seenLoaded = false;
-  bool _firstRun = false;
 
   Future<File> _seenFile() async {
     final directory = await appSupportDirectory();
@@ -51,8 +50,7 @@ class LocalVideoLibrary extends ChangeNotifier {
         _seen[entry.key] = (entry.value as num).toInt();
       }
     } catch (_) {
-      // The first time, nothing is new yet.
-      _firstRun = true;
+      // Nothing opened yet.
     }
   }
 
@@ -67,7 +65,12 @@ class LocalVideoLibrary extends ChangeNotifier {
   }
 
   /// True when the folder holds a video added since it was last opened.
-  bool isNew(LocalFolder folder) => (_seen[folder.path] ?? 0) < folder.newest;
+  bool isNew(LocalFolder folder) {
+    if ((_seen[folder.path] ?? 0) >= folder.newest) return false;
+    // Only videos from the last week count as new.
+    final added = DateTime.fromMillisecondsSinceEpoch(folder.newest * 1000);
+    return DateTime.now().difference(added) < const Duration(days: 7);
+  }
 
   void markSeen(LocalFolder folder) {
     if (!isNew(folder)) return;
@@ -127,13 +130,6 @@ class LocalVideoLibrary extends ChangeNotifier {
           ..addEntries(videos.map((v) => MapEntry(v.path, v)));
         folders = _group(videos);
         await _loadSeen();
-        if (_firstRun) {
-          _firstRun = false;
-          for (final folder in folders) {
-            _seen[folder.path] = folder.newest;
-          }
-          await _saveSeen();
-        }
         _loaded = DateTime.now();
       }
     } on PlatformException {

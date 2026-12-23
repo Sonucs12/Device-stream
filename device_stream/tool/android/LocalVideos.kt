@@ -79,6 +79,8 @@ class LocalVideos(private val activity: Activity, messenger: BinaryMessenger) {
                 val path = cursor.getString(data) ?: continue
                 // Skip the recycle bin and hidden folders.
                 if (path.contains("/.")) continue
+                // The media list can still name files that were deleted or renamed.
+                if (!File(path).exists()) continue
                 rows.add(mapOf(
                     "id" to cursor.getLong(id),
                     "name" to (cursor.getString(name) ?: File(path).name),

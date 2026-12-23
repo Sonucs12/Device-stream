@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../services/android_bridge.dart';
+import '../../services/local_video_library.dart';
 import '../widgets/app_bottom_sheet.dart';
 import '../widgets/dialog_details.dart';
 import 'package:flutter/services.dart';
@@ -50,6 +51,7 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver {
   late final PlayerController _controller;
   late final StreamSubscription<String> _errors;
+  late final StreamSubscription<void> _failures;
   final _visible = ValueNotifier(true);
   Timer? _hideTimer;
   bool _fullscreen = false;
@@ -70,9 +72,20 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       initialIndex: widget.initialIndex,
     );
     _errors = _controller.player.stream.error.listen((message) {
-      if (mounted && !_controller.reconnecting.value && !_controller.fdRetrying) {
+      // Files on this phone report through [PlayerController.failures] instead.
+      if (mounted && widget.client != null && !_controller.reconnecting.value) {
         showMessage(context, 'Playback problem: $message', error: true);
       }
+    });
+    _failures = _controller.failures.listen((_) {
+      if (!mounted) return;
+      showMessage(
+        context,
+        "This video can't be played. The file may be missing or damaged.",
+        error: true,
+      );
+      LocalVideoLibrary.instance.refresh(force: true);
+      Navigator.of(context).maybePop();
     });
     _controller.index.addListener(_report);
     _report();
@@ -86,6 +99,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     widget.onNowPlaying?.call(null);
     _hideTimer?.cancel();
     _errors.cancel();
+    _failures.cancel();
     _visible.dispose();
     _locked.dispose();
     _controller.dispose();
