@@ -46,7 +46,7 @@ class PlayerScreen extends StatefulWidget {
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
-class _PlayerScreenState extends State<PlayerScreen> {
+class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver {
   late final PlayerController _controller;
   late final StreamSubscription<String> _errors;
   final _visible = ValueNotifier(true);
@@ -56,6 +56,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    if (Platform.isAndroid) {
+      // Follow the sensor in all four directions, so a flipped phone is never upside down.
+      SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+      WidgetsBinding.instance.addObserver(this);
+      WidgetsBinding.instance.addPostFrameCallback((_) => didChangeMetrics());
+    }
     _controller = PlayerController(
       client: widget.client,
       playlist: widget.playlist,
@@ -81,7 +87,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _errors.cancel();
     _visible.dispose();
     _controller.dispose();
-    if (_fullscreen) defaultExitNativeFullscreen();
+    if (Platform.isAndroid) {
+      WidgetsBinding.instance.removeObserver(this);
+      _rotationTimer?.cancel();
+      SystemChrome.setPreferredOrientations(const []);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    } else if (_fullscreen) {
+      defaultExitNativeFullscreen();
+    }
     super.dispose();
   }
 
@@ -103,7 +116,39 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _show();
   }
 
+  Timer? _rotationTimer;
+
+  /// Turning the phone to landscape hides the system bars; portrait shows them.
+  @override
+  void didChangeMetrics() {
+    if (!mounted) return;
+    final view = View.of(context);
+    final landscape = view.physicalSize.width > view.physicalSize.height;
+    if (landscape == _fullscreen) return;
+    setState(() => _fullscreen = landscape);
+    SystemChrome.setEnabledSystemUIMode(
+      landscape ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+    );
+  }
+
+  /// The button turns the phone to the other direction, then rotation is free again.
+  void _turnPhone() {
+    SystemChrome.setPreferredOrientations(
+      _fullscreen
+          ? const [DeviceOrientation.portraitUp]
+          : const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight],
+    );
+    _rotationTimer?.cancel();
+    _rotationTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    });
+  }
+
   Future<void> _toggleFullscreen() async {
+    if (Platform.isAndroid) {
+      _turnPhone();
+      return;
+    }
     setState(() => _fullscreen = !_fullscreen);
     await (_fullscreen
         ? defaultEnterNativeFullscreen()
