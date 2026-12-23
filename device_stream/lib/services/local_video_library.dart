@@ -123,7 +123,10 @@ class LocalVideoLibrary extends ChangeNotifier {
     try {
       allowed = await _check(ask);
       if (allowed == true) {
-        final rows = await _channel.invokeListMethod<Map<Object?, Object?>>('list');
+        final rows = await _channel.invokeListMethod<Map<Object?, Object?>>(
+          'list',
+          {'force': force || ask},
+        );
         videos = [for (final row in rows ?? const []) LocalVideo.fromMap(row)];
         _byPath
           ..clear()
@@ -179,6 +182,7 @@ class LocalVideoLibrary extends ChangeNotifier {
         'id': video.id,
         'modified': video.modified,
         'duration': video.duration.inMilliseconds,
+        'path': video.path,
       });
       return path == null ? null : File(path);
     } on PlatformException {

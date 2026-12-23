@@ -45,6 +45,7 @@ class LocalVideoThumb extends StatelessWidget {
                 );
               },
             ),
+            if (video.duration > Duration.zero)
             Positioned(
               right: 6,
               bottom: 8,

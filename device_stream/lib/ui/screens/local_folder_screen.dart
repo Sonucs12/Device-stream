@@ -66,7 +66,9 @@ class LocalFolderScreen extends StatelessWidget {
                           style: Theme.of(context).textTheme.bodyMedium,
                         ),
                         Text(
-                          '${formatDuration(video.duration)} · ${formatBytes(video.size)}',
+                          video.duration > Duration.zero
+                              ? '${formatDuration(video.duration)} · ${formatBytes(video.size)}'
+                              : formatBytes(video.size),
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                 color: Theme.of(context).colorScheme.onSurfaceVariant,
                               ),

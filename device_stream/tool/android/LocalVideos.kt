@@ -5,6 +5,8 @@ import android.content.ContentUris
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.os.Build
+import android.os.Environment
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.Size
 import io.flutter.plugin.common.BinaryMessenger
@@ -22,12 +24,13 @@ class LocalVideos(private val activity: Activity, messenger: BinaryMessenger) {
     init {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
-                "list" -> run(result) { list() }
+                "list" -> run(result) { list(call.argument<Boolean>("force") == true) }
                 "picture" -> run(result) {
                     picture(
                         (call.argument<Number>("id") ?: 0).toLong(),
                         (call.argument<Number>("modified") ?: 0).toLong(),
                         (call.argument<Number>("duration") ?: 0).toLong(),
+                        call.argument<String>("path") ?: "",
                     )
                 }
                 "openFd" -> run(result) { openFd(call.argument<String>("path") ?: "") }
@@ -55,7 +58,7 @@ class LocalVideos(private val activity: Activity, messenger: BinaryMessenger) {
     }
 
     @Suppress("DEPRECATION")
-    private fun list(): List<Map<String, Any>> {
+    private fun list(force: Boolean): List<Map<String, Any>> {
         val rows = ArrayList<Map<String, Any>>()
         val projection = arrayOf(
             MediaStore.Video.Media._ID,
@@ -91,7 +94,92 @@ class LocalVideos(private val activity: Activity, messenger: BinaryMessenger) {
                 ))
             }
         }
+        // Folders marked "no media" are skipped by Android, so look on the storage too.
+        val known = rows.map { it["path"] as String }.toHashSet()
+        rows.addAll(unindexed(known, force))
         return rows
+    }
+
+    private val videoTypes = setOf(
+        "mp4", "mkv", "webm", "avi", "mov", "m4v", "3gp", "flv", "ts",
+        "mpg", "mpeg", "wmv", "mts", "m2ts", "ogv",
+    )
+    private var walked: List<Map<String, Any>> = emptyList()
+    private var walkedAt = 0L
+
+    private fun roots(): List<File> {
+        val result = linkedSetOf<File>()
+        result.add(Environment.getExternalStorageDirectory())
+        // Memory cards are found through the app folders Android gives this app.
+        for (dir in activity.getExternalFilesDirs(null)) {
+            val path = dir?.absolutePath ?: continue
+            val at = path.indexOf("/Android/")
+            if (at > 0) result.add(File(path.substring(0, at)))
+        }
+        return result.toList()
+    }
+
+    /** Videos on the storage that Android's own list does not hold. */
+    private fun unindexed(known: Set<String>, force: Boolean): List<Map<String, Any>> {
+        val now = System.currentTimeMillis()
+        if (!force && now - walkedAt < 120_000) {
+            return walked.filter { (it["path"] as String) !in known && File(it["path"] as String).exists() }
+        }
+        val found = ArrayList<Map<String, Any>>()
+        val deadline = now + 8_000
+        var measured = 0
+        for (root in roots()) {
+            val stack = ArrayDeque<File>()
+            stack.add(root)
+            var visited = 0
+            while (stack.isNotEmpty() && visited < 30_000 && System.currentTimeMillis() < deadline) {
+                val dir = stack.removeLast()
+                visited++
+                val children = try { dir.listFiles() } catch (_: Exception) { null } ?: continue
+                for (child in children) {
+                    val name = child.name
+                    if (name.startsWith(".")) continue
+                    if (child.isDirectory) {
+                        val path = child.absolutePath
+                        // Other apps' private folders cannot be opened.
+                        if (path == root.absolutePath + "/Android/data" ||
+                            path == root.absolutePath + "/Android/obb") continue
+                        stack.add(child)
+                    } else if (name.substringAfterLast('.', "").lowercase() in videoTypes &&
+                        child.path !in known && child.length() > 0) {
+                        var duration = 0L
+                        if (measured < 60) {
+                            measured++
+                            duration = measure(child.path)
+                        }
+                        found.add(mapOf(
+                            // Negative, so it can never clash with a media id.
+                            "id" to -(Math.abs(child.path.hashCode().toLong()) + 1),
+                            "name" to name,
+                            "path" to child.path,
+                            "duration" to duration,
+                            "size" to child.length(),
+                            "modified" to child.lastModified() / 1000,
+                        ))
+                    }
+                }
+            }
+        }
+        walked = found
+        walkedAt = System.currentTimeMillis()
+        return found
+    }
+
+    private fun measure(path: String): Long {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(path)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        } catch (_: Exception) {
+            0L
+        } finally {
+            try { retriever.release() } catch (_: Exception) { }
+        }
     }
 
     /**
@@ -105,28 +193,34 @@ class LocalVideos(private val activity: Activity, messenger: BinaryMessenger) {
             base, arrayOf(MediaStore.Video.Media._ID),
             MediaStore.Video.Media.DATA + " = ?", arrayOf(path), null,
         )?.use { cursor ->
-            if (!cursor.moveToFirst()) return null
-            val uri = ContentUris.withAppendedId(base, cursor.getLong(0))
-            return activity.contentResolver.openFileDescriptor(uri, "r")?.detachFd()
+            if (cursor.moveToFirst()) {
+                val uri = ContentUris.withAppendedId(base, cursor.getLong(0))
+                return activity.contentResolver.openFileDescriptor(uri, "r")?.detachFd()
+            }
         }
-        return null
+        // Not in Android's list: open the file itself.
+        return try {
+            ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).detachFd()
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /** The path of a small picture of the video, or null when none can be made. */
-    private fun picture(id: Long, modified: Long, duration: Long): String? {
+    private fun picture(id: Long, modified: Long, duration: Long, path: String): String? {
         pictures.mkdirs()
         val file = File(pictures, "$id-$modified.jpg")
         if (file.exists() && file.length() > 0) return file.path
-        val uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+        val uri = if (id >= 0) ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id) else null
         var bitmap: Bitmap? = null
-        if (Build.VERSION.SDK_INT >= 29) {
+        if (uri != null && Build.VERSION.SDK_INT >= 29) {
             try { bitmap = activity.contentResolver.loadThumbnail(uri, Size(480, 270), null) }
             catch (_: Exception) { /* Try the next way. */ }
         }
         if (bitmap == null) {
             val retriever = MediaMetadataRetriever()
             try {
-                retriever.setDataSource(activity, uri)
+                if (uri != null) retriever.setDataSource(activity, uri) else retriever.setDataSource(path)
                 // A frame a little way in is rarely black.
                 val at = if (duration > 20_000) duration * 100 else 1_000_000L
                 val frame = retriever.getFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
