@@ -97,7 +97,15 @@ class LocalVideos(private val activity: Activity, messenger: BinaryMessenger) {
         // Folders marked "no media" are skipped by Android, so look on the storage too.
         val known = rows.map { it["path"] as String }.toHashSet()
         rows.addAll(unindexed(known, force))
-        return rows
+        // WhatsApp keeps several copies of one video (the Sent and Private folders,
+        // and old and new locations). Show each video once.
+        val seen = HashSet<String>()
+        return rows.filter { row ->
+            val path = (row["path"] as String).lowercase()
+            if (!path.contains("/whatsapp")) return@filter true
+            if (path.contains("/sent/") || path.contains("/private/")) return@filter false
+            seen.add((row["name"] as String).lowercase() + "|" + row["size"])
+        }
     }
 
     private val videoTypes = setOf(
@@ -144,6 +152,9 @@ class LocalVideos(private val activity: Activity, messenger: BinaryMessenger) {
                         // Other apps' private folders cannot be opened.
                         if (path == root.absolutePath + "/Android/data" ||
                             path == root.absolutePath + "/Android/obb") continue
+                        // WhatsApp's copies of what you sent.
+                        if (path.contains("/WhatsApp", ignoreCase = true) &&
+                            (name.equals("Sent", true) || name.equals("Private", true))) continue
                         stack.add(child)
                     } else if (name.substringAfterLast('.', "").lowercase() in videoTypes &&
                         child.path !in known && child.length() > 0) {

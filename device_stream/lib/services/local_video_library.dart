@@ -33,6 +33,50 @@ class LocalVideoLibrary extends ChangeNotifier {
 
   LocalVideo? byPath(String path) => _byPath[path];
 
+  bool _cacheLoaded = false;
+
+  Future<File> _cacheFile() async {
+    final directory = await appSupportDirectory();
+    return File(p.join(directory.path, 'local_videos_cache.json'));
+  }
+
+  /// Shows the list from the last visit at once, while a fresh one is read.
+  Future<void> loadCache() async {
+    if (_cacheLoaded || videos.isNotEmpty) return;
+    _cacheLoaded = true;
+    try {
+      final data = jsonDecode(await (await _cacheFile()).readAsString());
+      final cached = [
+        for (final row in data as List<dynamic>)
+          LocalVideo.fromMap((row as Map).cast<Object?, Object?>()),
+      ];
+      if (videos.isNotEmpty) return;
+      await _loadSeen();
+      _apply(cached);
+      notifyListeners();
+    } catch (_) {
+      // No list saved yet.
+    }
+  }
+
+  void _apply(List<LocalVideo> list) {
+    videos = list;
+    _byPath
+      ..clear()
+      ..addEntries(list.map((v) => MapEntry(v.path, v)));
+    folders = _group(list);
+  }
+
+  Future<void> _saveCache(List<Map<Object?, Object?>> rows) async {
+    try {
+      final file = await _cacheFile();
+      await file.parent.create(recursive: true);
+      await file.writeAsString(jsonEncode(rows));
+    } catch (_) {
+      // The saved list is a convenience only.
+    }
+  }
+
   final _seen = <String, int>{};
   bool _seenLoaded = false;
 
@@ -127,13 +171,15 @@ class LocalVideoLibrary extends ChangeNotifier {
           'list',
           {'force': force || ask},
         );
-        videos = [for (final row in rows ?? const []) LocalVideo.fromMap(row)];
-        _byPath
-          ..clear()
-          ..addEntries(videos.map((v) => MapEntry(v.path, v)));
-        folders = _group(videos);
         await _loadSeen();
+        _apply([for (final row in rows ?? const []) LocalVideo.fromMap(row)]);
+        unawaited(_saveCache(rows ?? const []));
         _loaded = DateTime.now();
+      } else {
+        // Access was taken away: do not show an old list.
+        videos = const [];
+        folders = const [];
+        _byPath.clear();
       }
     } on PlatformException {
       error = 'Could not read the videos on this phone.';

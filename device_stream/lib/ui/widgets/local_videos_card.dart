@@ -18,22 +18,45 @@ class LocalVideosCard extends StatefulWidget {
   State<LocalVideosCard> createState() => _LocalVideosCardState();
 }
 
-class _LocalVideosCardState extends State<LocalVideosCard> {
+class _LocalVideosCardState extends State<LocalVideosCard>
+    with SingleTickerProviderStateMixin {
   final _library = LocalVideoLibrary.instance;
   final _history = LocalWatchHistory.instance;
+
+  late final _spin = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
 
   @override
   void initState() {
     super.initState();
     _history.load();
+    _library.addListener(_syncSpin);
     widget.activeTab?.addListener(_tabChanged);
-    if (widget.activeTab?.value ?? true) _library.refresh();
+    // The last list shows at once; the fresh one replaces it when it is read.
+    _library.loadCache().whenComplete(() {
+      if (mounted && (widget.activeTab?.value ?? true)) _library.refresh();
+    });
   }
 
   @override
   void dispose() {
+    _library.removeListener(_syncSpin);
     widget.activeTab?.removeListener(_tabChanged);
+    _spin.dispose();
     super.dispose();
+  }
+
+  // The refresh arrow turns while the list is being read.
+  void _syncSpin() {
+    if (_library.loading) {
+      if (!_spin.isAnimating) _spin.repeat();
+    } else if (_spin.isAnimating || _spin.value != 0) {
+      _spin
+        ..stop()
+        ..value = 0;
+    }
   }
 
   // Reads the list again whenever the Watch page is opened.
@@ -84,20 +107,15 @@ class _LocalVideosCardState extends State<LocalVideosCard> {
                     child: Text('Videos on this phone',
                         style: appHeadingStyle(context)),
                   ),
-                  if (_library.allowed == true)
-                    _library.loading
-                        ? const Padding(
-                            padding: EdgeInsets.all(12),
-                            child: SizedBox.square(
-                              dimension: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          )
-                        : IconButton(
-                            tooltip: 'Refresh',
-                            icon: const Icon(Icons.refresh),
-                            onPressed: () => _library.refresh(force: true),
-                          ),
+                  if (_library.allowed != false)
+                    IconButton(
+                      tooltip: 'Refresh',
+                      icon: RotationTransition(
+                        turns: _spin,
+                        child: const Icon(Icons.refresh),
+                      ),
+                      onPressed: () => _library.refresh(force: true),
+                    ),
                 ],
               ),
             ),
@@ -112,7 +130,8 @@ class _LocalVideosCardState extends State<LocalVideosCard> {
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodyMedium
         ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-    if (_library.allowed != true) {
+    // An older list stays on screen while a new one is read.
+    if (_library.allowed != true && _library.folders.isEmpty) {
       return [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -139,7 +158,7 @@ class _LocalVideosCardState extends State<LocalVideosCard> {
         ),
       ];
     }
-    if (_library.error != null) {
+    if (_library.error != null && _library.folders.isEmpty) {
       return [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),

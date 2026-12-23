@@ -132,6 +132,16 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     _show();
   }
 
+  /// On a phone one tap shows or hides the buttons.
+  void _toggleControls() {
+    if (_visible.value) {
+      _hideTimer?.cancel();
+      _visible.value = false;
+    } else {
+      _show();
+    }
+  }
+
   Timer? _rotationTimer;
 
   /// Turning the phone to landscape hides the system bars; portrait shows them.
@@ -278,8 +288,8 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                 if (_controller.current.kind != MediaKind.audio)
                   PlayerGestures(
                   controller: _controller,
-                  onTap: _togglePlay,
-                  onDoubleTap: _toggleFullscreen,
+                  onTap: Platform.isAndroid ? _toggleControls : _togglePlay,
+                  onDoubleTap: Platform.isAndroid ? _togglePlay : _toggleFullscreen,
                 ),
                 ValueListenableBuilder(
                   valueListenable: _controller.reconnecting,
