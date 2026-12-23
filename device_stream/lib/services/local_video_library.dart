@@ -271,8 +271,24 @@ class LocalVideoLibrary extends ChangeNotifier {
   String hint(LocalFolder folder) {
     final same = visibleFolders.where((f) => f.name == folder.name).length;
     if (same < 2) return '';
-    final parent = p.dirname(folder.path);
-    return parent.replaceFirst('/storage/emulated/0', 'Phone');
+    final parts = p.split(p.dirname(folder.path)); // ['/', 'storage', ...]
+    final rest = parts.skip(1).toList();
+    var where = 'Storage';
+    var inside = <String>[];
+    if (rest.length >= 3 && rest[0] == 'storage' && rest[1] == 'emulated') {
+      where = 'Phone';
+      inside = rest.skip(3).toList();
+    } else if (rest.length >= 2 && rest[0] == 'storage') {
+      where = 'Memory card';
+      inside = rest.skip(2).toList();
+    } else {
+      inside = rest;
+    }
+    // Long locations keep the first and last folder, which tells copies apart.
+    final shown = inside.length > 2
+        ? [inside.first, '…', inside.last]
+        : inside;
+    return [where, ...shown].join(' › ');
   }
 
   /// A small picture of the video, made once and kept.
