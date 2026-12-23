@@ -54,6 +54,7 @@ class MainActivity : FlutterActivity() {
     }
     private var installerChannel: MethodChannel? = null
     private var ecosystemBridge: EcosystemBridge? = null
+    private var localVideos: LocalVideos? = null
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -71,6 +72,8 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         ecosystemBridge = EcosystemBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        localVideos?.close()
+        localVideos = LocalVideos(this, flutterEngine.dartExecutor.binaryMessenger)
         installerChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "devicestream/install_status")
         val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -596,6 +599,8 @@ class MainActivity : FlutterActivity() {
         installerChannel = null
         ecosystemBridge?.close()
         ecosystemBridge = null
+        localVideos?.close()
+        localVideos = null
         PairingActionReceiver.onDecision = null
         Notifications.cancel(this, 71)
         Notifications.cancel(this, 72)

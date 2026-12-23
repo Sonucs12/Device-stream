@@ -17,6 +17,7 @@ PERMISSIONS = [
     ('MANAGE_EXTERNAL_STORAGE', ''),
     ('READ_EXTERNAL_STORAGE', ' android:maxSdkVersion="32"'),
     ('READ_MEDIA_IMAGES', ''),
+    ('READ_MEDIA_VIDEO', ''),
     ('WRITE_EXTERNAL_STORAGE', ' android:maxSdkVersion="29"'),
 ]
 SERVICE = (

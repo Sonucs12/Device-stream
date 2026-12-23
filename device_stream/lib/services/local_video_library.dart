@@ -1,0 +1,126 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+import 'package:permission_handler/permission_handler.dart';
+
+import '../models/local_video.dart';
+
+/// The videos stored on this phone, grouped by folder.
+class LocalVideoLibrary extends ChangeNotifier {
+  LocalVideoLibrary._();
+
+  static final instance = LocalVideoLibrary._();
+  static const _channel = MethodChannel('devicestream/local_videos');
+
+  bool get supported => Platform.isAndroid;
+
+  /// Null until the first check.
+  bool? allowed;
+  bool loading = false;
+  bool blocked = false;
+  String? error;
+  List<LocalVideo> videos = const [];
+  List<LocalFolder> folders = const [];
+
+  DateTime? _loaded;
+  final _pictures = <String, Future<File?>>{};
+  final _byPath = <String, LocalVideo>{};
+
+  LocalVideo? byPath(String path) => _byPath[path];
+
+  Future<bool> _check(bool ask) async {
+    final permissions = [
+      Permission.videos,
+      Permission.storage,
+      Permission.manageExternalStorage,
+    ];
+    for (final permission in permissions) {
+      if (await permission.isGranted) return true;
+    }
+    if (!ask) return false;
+    if ((await Permission.videos.request()).isGranted) return true;
+    // Android 12 and older use the storage permission.
+    final storage = await Permission.storage.request();
+    if (storage.isGranted) return true;
+    blocked = storage.isPermanentlyDenied ||
+        await Permission.videos.isPermanentlyDenied;
+    return false;
+  }
+
+  Future<void> openSettings() => openAppSettings();
+
+  /// Reads the video list. [ask] shows Android's permission question.
+  Future<void> refresh({bool ask = false, bool force = false}) async {
+    if (!supported || loading) return;
+    final last = _loaded;
+    if (!force && !ask && last != null &&
+        DateTime.now().difference(last) < const Duration(seconds: 10)) {
+      return;
+    }
+    loading = true;
+    error = null;
+    notifyListeners();
+    try {
+      allowed = await _check(ask);
+      if (allowed == true) {
+        final rows = await _channel.invokeListMethod<Map<Object?, Object?>>('list');
+        videos = [for (final row in rows ?? const []) LocalVideo.fromMap(row)];
+        _byPath
+          ..clear()
+          ..addEntries(videos.map((v) => MapEntry(v.path, v)));
+        folders = _group(videos);
+        _loaded = DateTime.now();
+      }
+    } on PlatformException {
+      error = 'Could not read the videos on this phone.';
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  List<LocalFolder> _group(List<LocalVideo> all) {
+    final groups = <String, List<LocalVideo>>{};
+    for (final video in all) {
+      groups.putIfAbsent(video.folderPath, () => []).add(video);
+    }
+    final result = [
+      for (final entry in groups.entries)
+        LocalFolder(path: entry.key, videos: entry.value),
+    ]..sort((a, b) {
+        final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        return byName != 0 ? byName : a.path.compareTo(b.path);
+      });
+    return result;
+  }
+
+  /// A short hint that tells two folders with one name apart.
+  String hint(LocalFolder folder) {
+    final same = folders.where((f) => f.name == folder.name).length;
+    if (same < 2) return '';
+    final parent = p.dirname(folder.path);
+    return parent.replaceFirst('/storage/emulated/0', 'Phone');
+  }
+
+  /// A small picture of the video, made once and kept.
+  Future<File?> picture(LocalVideo video) {
+    final key = '${video.id}-${video.modified}';
+    return _pictures[key] ??= _make(video);
+  }
+
+  Future<File?> _make(LocalVideo video) async {
+    try {
+      final path = await _channel.invokeMethod<String>('picture', {
+        'id': video.id,
+        'modified': video.modified,
+        'duration': video.duration.inMilliseconds,
+      });
+      return path == null ? null : File(path);
+    } on PlatformException {
+      return null;
+    }
+  }
+}

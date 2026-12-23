@@ -31,6 +31,7 @@ import '../widgets/receive_dialog.dart';
 import '../widgets/section_card.dart';
 import '../widgets/viewing_list.dart';
 import '../widgets/incoming_transfers.dart';
+import '../widgets/local_videos_card.dart';
 import '../widgets/watch_invitation_listener.dart';
 
 class ConnectScreen extends StatefulWidget {
@@ -340,6 +341,7 @@ class _ConnectScreenState extends State<ConnectScreen> with RestorationMixin, Wi
           ],
         ),
         ]),
+        if (Platform.isAndroid) LocalVideosCard(activeTab: widget.activeTab),
       ],
     ),
     );

@@ -9,12 +9,14 @@ import '../core/media_types.dart';
 import '../core/playback_cache.dart';
 import '../models/remote_entry.dart';
 import '../services/android_bridge.dart';
+import '../services/local_watch_history.dart';
 import '../services/resume_store.dart';
 
 /// Folder playback with resume and reconnect.
+/// Without a [client] it plays files stored on this device.
 class PlayerController {
   PlayerController({
-    required this.client,
+    this.client,
     required this.playlist,
     required this.subtitleFiles,
     required int initialIndex,
@@ -35,7 +37,7 @@ class PlayerController {
 
   static const speeds = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0];
 
-  final RemoteClient client;
+  final RemoteClient? client;
   final List<RemoteEntry> playlist;
   final List<RemoteEntry> subtitleFiles;
   final player = Player(
@@ -45,6 +47,7 @@ class PlayerController {
   late final List<StreamSubscription<Object?>> _subscriptions;
   late final Timer _watchdog;
   final _resume = ResumeStore.instance;
+  final _history = LocalWatchHistory.instance;
 
   final ValueNotifier<int> index;
   final fit = ValueNotifier(BoxFit.contain);
@@ -64,7 +67,7 @@ class PlayerController {
   bool get hasPrevious => index.value > 0;
   bool get hasNext => index.value < playlist.length - 1;
 
-  String get _key => '${client.deviceName}|${current.path}|${current.size}';
+  String get _key => '${client?.deviceName}|${current.path}|${current.size}';
 
   void jumpTo(int index) => _jump(index);
   void previous() => _jump(index.value - 1);
@@ -98,7 +101,9 @@ class PlayerController {
 
   /// Loads a subtitle file that sits next to the video on the host.
   Future<void> useSubtitleFile(RemoteEntry file) async {
-    final text = await client.readText(file.path);
+    final source = client;
+    if (source == null) return;
+    final text = await source.readText(file.path);
     await player.setSubtitleTrack(
       SubtitleTrack.data(text, title: file.name),
     );
@@ -108,14 +113,20 @@ class PlayerController {
     // A broken stream can report zero; that must not erase the real position.
     if (reconnecting.value || position < const Duration(seconds: 1)) return;
     _last = position;
-    _resume.remember(_key, position, player.state.duration);
+    if (client == null) {
+      _history.update(current.path, position, player.state.duration);
+    } else {
+      _resume.remember(_key, position, player.state.duration);
+    }
   }
 
   void _onCompleted(bool done) {
     if (!done || reconnecting.value) return;
     final total = player.state.duration;
     // Ending far from the end means the connection broke.
-    if (total > Duration.zero && total - _last > const Duration(seconds: 5)) {
+    if (client != null &&
+        total > Duration.zero &&
+        total - _last > const Duration(seconds: 5)) {
       _recover();
     } else if (!repeat.value && hasNext) {
       next();
@@ -166,10 +177,16 @@ class PlayerController {
   }
 
   Future<void> _check() async {
+    final source = client;
+    if (source == null) {
+      // A file on this phone cannot disconnect; just keep the position safe.
+      unawaited(_history.save());
+      return;
+    }
     if (_disposed || _checking || reconnecting.value) return;
     _checking = true;
     try {
-      await client.ping().timeout(const Duration(seconds: 3));
+      await source.ping().timeout(const Duration(seconds: 3));
     } on RemoteException catch (e) {
       if (!e.accessRemoved) await _recover();
     } catch (_) {
@@ -182,12 +199,13 @@ class PlayerController {
 
   /// Waits for the device to come back, then continues at the same position.
   Future<void> _recover() async {
-    if (reconnecting.value || _disposed) return;
+    final source = client;
+    if (source == null || reconnecting.value || _disposed) return;
     _wasPlaying = player.state.playing || player.state.completed;
     reconnecting.value = true;
     final file = index.value;
     while (!_disposed && file == index.value) {
-      if (await client.reconnect()) break;
+      if (await source.reconnect()) break;
       await Future<void>.delayed(const Duration(seconds: 2));
     }
     if (_disposed) return;
@@ -198,6 +216,7 @@ class PlayerController {
   void _jump(int to) {
     if (to < 0 || to >= playlist.length) return;
     _resume.save();
+    _history.flush();
     index.value = to;
     _last = Duration.zero;
     _open();
@@ -208,21 +227,28 @@ class PlayerController {
     _opening = true;
     try {
       await _resume.load();
-      final cap = await AndroidBridge.playbackCacheCap();
+      await _history.load();
+      final source = client;
+      if (source != null) {
+        final cap = await AndroidBridge.playbackCacheCap();
+        if (_disposed || version != _openVersion) return;
+        await _setCache(
+          playbackCacheMiB(
+            audio: current.kind == MediaKind.audio,
+            memoryCapMiB: cap,
+          ),
+          version,
+        );
+      }
       if (_disposed || version != _openVersion) return;
-      await _setCache(
-        playbackCacheMiB(
-          audio: current.kind == MediaKind.audio,
-          memoryCapMiB: cap,
-        ),
-        version,
-      );
-      if (_disposed || version != _openVersion) return;
-      final start = at ?? _resume.position(_key);
+      final start = at ??
+          (source == null
+              ? _history.position(current.path)
+              : _resume.position(_key));
       _last = start;
       await player.open(
         Media(
-          client.fileUri(current.path).toString(),
+          source == null ? current.path : source.fileUri(current.path).toString(),
           start: start,
         ),
         play: play,
@@ -237,6 +263,7 @@ class PlayerController {
   void dispose() {
     _disposed = true;
     _resume.save();
+    _history.flush();
     _watchdog.cancel();
     for (final subscription in _subscriptions) {
       subscription.cancel();

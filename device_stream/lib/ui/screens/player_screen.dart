@@ -24,22 +24,23 @@ import '../widgets/player/player_gestures.dart';
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({
     super.key,
-    required this.client,
+    this.client,
     required this.playlist,
     required this.subtitleFiles,
     required this.initialIndex,
-    required this.transfers,
-    required this.onNowPlaying,
+    this.transfers,
+    this.onNowPlaying,
   });
 
-  final RemoteClient client;
+  /// Null when the files are stored on this device.
+  final RemoteClient? client;
   final List<RemoteEntry> playlist;
   final List<RemoteEntry> subtitleFiles;
   final int initialIndex;
-  final TransferController transfers;
+  final TransferController? transfers;
 
   /// Reports the file being played, and null on leaving.
-  final ValueChanged<String?> onNowPlaying;
+  final ValueChanged<String?>? onNowPlaying;
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -71,11 +72,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _show();
   }
 
-  void _report() => widget.onNowPlaying(_controller.current.name);
+  void _report() => widget.onNowPlaying?.call(_controller.current.name);
 
   @override
   void dispose() {
-    widget.onNowPlaying(null);
+    widget.onNowPlaying?.call(null);
     _hideTimer?.cancel();
     _errors.cancel();
     _visible.dispose();
@@ -112,7 +113,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _leave() => Navigator.of(context).maybePop();
 
   Future<void> _openDefault(RemoteEntry entry) async {
-    final message = await widget.transfers.openRemote(widget.client, entry);
+    final transfers = widget.transfers;
+    final client = widget.client;
+    if (transfers == null || client == null) return;
+    final message = await transfers.openRemote(client, entry);
     if (mounted && message != null) showMessage(context, message);
   }
 
@@ -137,8 +141,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   final i = index - 1;
                   final entry = widget.playlist[i];
                   void menu([Offset? position]) {
+                    final client = widget.client;
+                    if (client == null) return;
                     showRemoteFileMenu(context, entry: entry, position: position,
-                      allowOpen: widget.client.downloadsAllowed.value,
+                      allowOpen: client.downloadsAllowed.value,
                       onOpen: () => _openDefault(entry));
                   }
                   return GestureDetector(
@@ -246,16 +252,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         onFullscreen: _toggleFullscreen,
                         onBack: _leave,
                         onPlaylist: _playlist,
-                        download: ValueListenableBuilder(
-                          valueListenable: _controller.index,
-                          builder: (_, _, _) => DownloadButton(
-                            key: ValueKey(_controller.current.path),
-                            transfers: widget.transfers,
-                            client: widget.client,
-                            entry: _controller.current,
-                            color: Colors.white,
-                          ),
-                        ),
+                        download: widget.client == null || widget.transfers == null
+                            ? const SizedBox.shrink()
+                            : ValueListenableBuilder(
+                                valueListenable: _controller.index,
+                                builder: (_, _, _) => DownloadButton(
+                                  key: ValueKey(_controller.current.path),
+                                  transfers: widget.transfers!,
+                                  client: widget.client!,
+                                  entry: _controller.current,
+                                  color: Colors.white,
+                                ),
+                              ),
                       ),
                     ),
                   ),
