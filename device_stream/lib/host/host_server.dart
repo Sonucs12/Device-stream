@@ -36,6 +36,7 @@ class HostServer {
     this._publicItems,
     this._requireAcceptance,
     this._onDeclined,
+    this._onAccepted,
   ) {
     _server.listen(_handle);
   }
@@ -52,6 +53,7 @@ class HostServer {
   final bool _rejectSelfConnections;
   final bool _requireAcceptance;
   final void Function(ClientSession, bool sharing)? _onDeclined;
+  final void Function(ClientSession, bool sharing)? _onAccepted;
   bool get hasPublicOffer => _publicOffer != null;
   final _limiter = FailureLimiter();
   bool _asking = false;
@@ -77,6 +79,7 @@ class HostServer {
     bool forTransfer = false,
     bool requireAcceptance = false,
     void Function(ClientSession, bool sharing)? onDeclined,
+    void Function(ClientSession, bool sharing)? onAccepted,
   }) async {
     // Chosen files replace the folder.
     final guard = files.isEmpty
@@ -100,6 +103,7 @@ class HostServer {
       forTransfer ? List.unmodifiable(files.map(p.basename)) : const [],
       requireAcceptance,
       onDeclined,
+      onAccepted,
     );
   }
 
@@ -262,7 +266,7 @@ class HostServer {
         session.shareAccepted = action == 'accept';
         session.shareRequest = '';
         registry.onChanged();
-        if (action == 'decline') _onDeclined?.call(session, true);
+        (session.shareAccepted ? _onAccepted : _onDeclined)?.call(session, true);
         response.write('ok');
       }
       _permissionHeader(response, session);
@@ -507,7 +511,7 @@ class HostServer {
       _publicItems = const [];
     }
     registry.onChanged();
-    if (selected.isEmpty) _onDeclined?.call(session, false);
+    (selected.isEmpty ? _onDeclined : _onAccepted)?.call(session, false);
     response.write('ok');
   }
 

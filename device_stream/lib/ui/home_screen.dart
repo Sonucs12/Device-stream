@@ -11,6 +11,7 @@ import '../controllers/settings_controller.dart';
 import '../controllers/transfer_controller.dart';
 import '../controllers/update_controller.dart';
 import '../services/android_bridge.dart';
+import '../services/windows_alerts.dart';
 import 'screens/connect_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/ecosystem_screen.dart';
@@ -127,20 +128,33 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
     widget.host.addListener(_onHostChange);
     widget.connections.onEvent = _toast;
     widget.connections.onIncomingOffer = _incomingOffer;
+    widget.connections.onIncomingShare = (message, {error = false}) {
+      unawaited(WindowsAlerts.show(message, page: 'watch'));
+    };
+    WindowsAlerts.onOpen((page) {
+      if (!mounted) return;
+      if (page == 'watch') _select(2);
+      if (page == 'transfers') _select(3);
+    });
     widget.connections.onPermissionChanged = _onPermissionChanged;
     widget.host.onEvent = _toast;
     widget.transfers.onEvent = _toast;
   }
 
   void _incomingOffer(String message, {bool error = false}) {
+    unawaited(WindowsAlerts.show(message, page: 'transfers'));
     // Transfers shows the acceptance dialog itself, not a duplicate toast.
-    if (!_transfersActive.value || !_foreground) _toast(message, error: error);
+    if (mounted && (!_transfersActive.value || !_foreground)) {
+      showMessage(context, message, error: error);
+    }
   }
 
   int _noticeId = 0;
 
   void _toast(String message, {bool error = false}) {
-    if (mounted) showMessage(context, message, error: error);
+    if (!mounted) return;
+    unawaited(WindowsAlerts.show(message));
+    showMessage(context, message, error: error);
   }
 
   /// Use system alerts only for permission changes.
@@ -170,6 +184,8 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
     widget.host.removeListener(_onHostChange);
     widget.connections.onEvent = null;
     widget.connections.onIncomingOffer = null;
+    widget.connections.onIncomingShare = null;
+    WindowsAlerts.onOpen(null);
     widget.connections.onPermissionChanged = null;
     widget.host.onEvent = null;
     widget.transfers.onEvent = null;
@@ -234,6 +250,14 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
       if (request != null) notice.token = randomToken();
     }
     if (request == null) return;
+    if (Platform.isWindows) {
+      final hidden = WidgetsBinding.instance.lifecycleState == AppLifecycleState.hidden;
+      if (!hidden) notice.windowsAlerted = false;
+      if (notice.route == null || (hidden && !notice.windowsAlerted)) {
+        notice.windowsAlerted = hidden;
+        unawaited(WindowsAlerts.show('$name: $description Open MyStream to review.', page: 'review'));
+      }
+    }
     if (!_foreground && AndroidBridge.supportsPairingNotifications) {
       if (!notice.notified) {
         notice.notified = true;
@@ -329,6 +353,7 @@ class _PairNotice {
   Object? request;
   String? token;
   bool notified = false;
+  bool windowsAlerted = false;
   DialogRoute<bool>? route;
 
   void clear() {
@@ -336,6 +361,7 @@ class _PairNotice {
     route = null;
     request = null;
     token = null;
+    windowsAlerted = false;
     if (notified) unawaited(AndroidBridge.cancelNotification(id));
     notified = false;
     if (previous != null && previous.isActive) previous.navigator?.removeRoute(previous);

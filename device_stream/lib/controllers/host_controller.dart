@@ -224,6 +224,9 @@ class HostController extends ChangeNotifier {
         rejectSelfConnections: true,
         forTransfer: forTransfer,
         requireAcceptance: !connectionOnly,
+        onAccepted: (device, sharing) {
+          if (!_disposed) onEvent?.call('${device.name} accepted the ${sharing ? 'share' : 'send'} request.');
+        },
         onDeclined: (device, sharing) {
           if (!_disposed) onEvent?.call('${device.name} declined the ${sharing ? 'share' : 'send'} request.');
         },

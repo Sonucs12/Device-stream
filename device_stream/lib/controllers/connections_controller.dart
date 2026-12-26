@@ -43,6 +43,7 @@ class ConnectionsController extends ChangeNotifier {
   EventHandler? onEvent;
   EventHandler? onPermissionChanged;
   EventHandler? onIncomingOffer;
+  EventHandler? onIncomingShare;
 
   List<Connection> get items => List.unmodifiable(_items);
 
@@ -110,6 +111,12 @@ class ConnectionsController extends ChangeNotifier {
     if (old != null) _drop(old);
     _items.add(Connection(client));
     onEvent?.call('Connected to ${client.deviceName}.');
+    if (client.shareRequest.isNotEmpty) {
+      onIncomingShare?.call('${client.deviceName} wants to share files. Open Watch to review.');
+    }
+    if (client.transferOffer.isNotEmpty) {
+      onIncomingOffer?.call('${client.deviceName} has files for you. Open Transfers.');
+    }
     notifyListeners();
   }
 
@@ -224,6 +231,9 @@ class ConnectionsController extends ChangeNotifier {
       changed = true;
     }
     if (item.shareRequest != item.client.shareRequest || item.shareAccepted != item.client.shareAccepted) {
+      if (item.shareRequest != item.client.shareRequest && item.client.shareRequest.isNotEmpty) {
+        onIncomingShare?.call('${item.client.deviceName} wants to share files. Open Watch to review.');
+      }
       item.shareRequest = item.client.shareRequest;
       item.shareAccepted = item.client.shareAccepted;
       changed = true;

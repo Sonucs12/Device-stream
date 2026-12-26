@@ -18,3 +18,15 @@ text = resources.read_text(encoding='utf-8')
 for key in ('FileDescription', 'ProductName'):
     text = re.sub(rf'(VALUE "{key}", )"(?:device_stream|DeviceStream)"', r'\1"MyStream"', text)
 resources.write_text(text, encoding='utf-8')
+
+# Register the native minimized-window notification channel in Flutter's runner.
+runner = pathlib.Path('windows/runner/flutter_window.cpp')
+shutil.copy('tool/windows_alerts.h', runner.parent / 'windows_alerts.h')
+text = runner.read_text(encoding='utf-8')
+if 'mystream::Alerts::Install' not in text:
+    hook = 'RegisterPlugins(flutter_controller_->engine());'
+    if text.count(hook) != 1:
+        raise SystemExit('Flutter plugin registration not found')
+    text = '#include "windows_alerts.h"\n' + text.replace(
+        hook, hook + '\n  mystream::Alerts::Install(GetHandle(), flutter_controller_->engine()->messenger());')
+    runner.write_text(text, encoding='utf-8')
