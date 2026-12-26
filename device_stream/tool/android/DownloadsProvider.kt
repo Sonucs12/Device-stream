@@ -14,12 +14,32 @@ import java.io.FileNotFoundException
 
 /**
  * Lets the viewer app chosen by the user read one downloaded file. It is not
- * exported, is read-only, and serves nothing outside the download folder.
+ * exported and is read-only. Unindexed videos require a separate exact grant.
  */
 class DownloadsProvider : ContentProvider() {
+    companion object {
+        // Videos missing from MediaStore have no system URI. Never resolve a
+        // caller-supplied path. Only serve a specific user-selected video.
+        private val grants = linkedMapOf<Uri, File>()
+
+        fun videoUri(packageName: String, file: File): Uri = synchronized(grants) {
+            val uri = Uri.Builder().scheme("content").authority("$packageName.files")
+                .appendPath("video").appendPath(java.util.UUID.randomUUID().toString())
+                .appendPath(file.name).build()
+            if (grants.size >= 32) grants.remove(grants.keys.first())
+            grants[uri] = file
+            uri
+        }
+    }
+
     override fun onCreate() = true
 
     private fun fileFor(uri: Uri): File {
+        if (uri.pathSegments.size != 1) {
+            val video = synchronized(grants) { grants[uri] } ?: throw FileNotFoundException()
+            if (video.canonicalFile != video || !video.isFile) throw FileNotFoundException()
+            return video
+        }
         val root = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
             "DeviceStream",

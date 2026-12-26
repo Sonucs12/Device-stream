@@ -9,6 +9,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../models/local_video.dart';
 import 'app_support_directory.dart';
+import 'local_watch_history.dart';
 
 /// The videos stored on this phone, grouped by folder.
 class LocalVideoLibrary extends ChangeNotifier {
@@ -32,6 +33,29 @@ class LocalVideoLibrary extends ChangeNotifier {
   final _byPath = <String, LocalVideo>{};
 
   LocalVideo? byPath(String path) => _byPath[path];
+
+  Map<String, Object> _selection(LocalVideo video) => {
+    'id': video.id, 'path': video.path, 'size': video.size, 'modified': video.modified,
+  };
+
+  Future<void> shareVideo(LocalVideo video) =>
+      _channel.invokeMethod<void>('shareVideo', _selection(video));
+
+  int _revision = 0;
+
+  Future<void> deleteVideo(LocalVideo video) async {
+    final deleted = await _channel.invokeMethod<bool>('deleteVideo', _selection(video));
+    if (deleted != true) return; // Android permission dialog cancelled.
+    _revision++;
+    _apply(videos.where((v) => v.path != video.path).toList());
+    _pictures.remove('${video.id}-${video.modified}');
+    LocalWatchHistory.instance.forget(video.path);
+    notifyListeners();
+    await _saveCache([
+      for (final v in videos)
+        {..._selection(v), 'name': v.name, 'duration': v.duration.inMilliseconds},
+    ]);
+  }
 
   bool _cacheLoaded = false;
 
@@ -225,12 +249,14 @@ class LocalVideoLibrary extends ChangeNotifier {
     try {
       allowed = await _check(ask);
       if (allowed == true) {
+        final revision = _revision;
         final rows = await _channel.invokeListMethod<Map<Object?, Object?>>(
           'list',
           {'force': force || ask},
         );
         await _loadSeen();
         await _loadHidden();
+        if (revision != _revision) return;
         _apply([for (final row in rows ?? const []) LocalVideo.fromMap(row)]);
         unawaited(_saveCache(rows ?? const []));
         _loaded = DateTime.now();

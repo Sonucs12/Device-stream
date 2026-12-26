@@ -105,6 +105,12 @@ class LocalWatchHistory extends ChangeNotifier {
     _dirty = true;
   }
 
+  void forget(String path) {
+    if (_entries.remove(path) == null) return;
+    _dirty = true;
+    flush();
+  }
+
   Future<void> save() async {
     if (!_dirty) return;
     _dirty = false;

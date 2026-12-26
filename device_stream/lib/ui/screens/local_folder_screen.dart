@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/formatters.dart';
 import '../../models/local_video.dart';
 import '../../models/remote_entry.dart';
+import '../../services/local_video_library.dart';
 import '../navigation.dart';
 import '../widgets/local_video_thumb.dart';
 import 'player_screen.dart';
@@ -39,10 +40,20 @@ class LocalFolderScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final videos = folder.videos;
+    final library = LocalVideoLibrary.instance;
+    return ListenableBuilder(
+      listenable: library,
+      builder: (context, _) {
+        final current = library.folders.where((f) => f.path == folder.path).firstOrNull;
+        return _contents(context, current?.videos ?? const []);
+      },
+    );
+  }
+
+  Widget _contents(BuildContext context, List<LocalVideo> videos) {
     return Scaffold(
       appBar: AppBar(title: Text(folder.name)),
-      body: ListView.builder(
+      body: videos.isEmpty ? const Center(child: Text('No videos in this folder.')) : ListView.builder(
         itemCount: videos.length,
         itemBuilder: (context, i) {
           final video = videos[i];
