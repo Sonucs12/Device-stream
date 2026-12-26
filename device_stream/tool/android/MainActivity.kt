@@ -208,6 +208,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (localVideos?.onActivityResult(requestCode, resultCode) == true) return
         if (ecosystemBridge?.onActivityResult(requestCode, resultCode, data) == true) return
         if (requestCode == CONNECTION_SETTINGS) {
             super.onActivityResult(requestCode, resultCode, data)

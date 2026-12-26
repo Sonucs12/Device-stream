@@ -1,6 +1,8 @@
 package com.example.device_stream
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.Intent
 import android.content.ContentUris
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
@@ -10,6 +12,7 @@ import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.Size
 import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
@@ -24,6 +27,7 @@ class LocalVideos(private val activity: Activity, messenger: BinaryMessenger) {
     init {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "shareVideo", "deleteVideo" -> videoAction(call, result)
                 "list" -> run(result) { list(call.argument<Boolean>("force") == true) }
                 "picture" -> run(result) {
                     picture(
@@ -39,7 +43,89 @@ class LocalVideos(private val activity: Activity, messenger: BinaryMessenger) {
         }
     }
 
+    private var pendingDelete: MethodChannel.Result? = null
+    private var retryDelete: MethodCall? = null
+
+    @Suppress("DEPRECATION")
+    private fun videoAction(call: MethodCall, result: MethodChannel.Result, retry: Boolean = false) {
+        try {
+            val id = requireNotNull(call.argument<Number>("id")).toLong()
+            val path = requireNotNull(call.argument<String>("path"))
+            val file = File(path)
+            val size = requireNotNull(call.argument<Number>("size")).toLong()
+            val modified = requireNotNull(call.argument<Number>("modified")).toLong()
+            require(file.isFile && file.canonicalPath == path && roots().any {
+                path.startsWith(it.canonicalPath + File.separator)
+            })
+            val resolver = activity.contentResolver
+            val uri = if (id > 0) ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id) else null
+            // A cached row can refer to a video that has been moved or replaced.
+            if (uri != null) {
+                val columns = arrayOf(MediaStore.Video.Media.DATA, MediaStore.Video.Media.SIZE,
+                    MediaStore.Video.Media.DATE_MODIFIED)
+                require(resolver.query(uri, columns, null, null, null)?.use {
+                    it.moveToFirst() && it.getString(0) == path && it.getLong(1) == size &&
+                        it.getLong(2) == modified
+                } == true)
+            } else {
+                require(file.extension.lowercase() in videoTypes && file.length() == size &&
+                    file.lastModified() / 1000 == modified)
+            }
+            if (call.method == "shareVideo") {
+                val target = uri ?: DownloadsProvider.videoUri(activity.packageName, file)
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = resolver.getType(target) ?: "video/*"
+                    putExtra(Intent.EXTRA_STREAM, target)
+                    clipData = ClipData.newRawUri(file.name, target)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                activity.startActivity(Intent.createChooser(send, null))
+                result.success(null)
+                return
+            }
+            check(pendingDelete == null)
+            if (uri == null) {
+                check(file.delete())
+            } else if (Build.VERSION.SDK_INT >= 30) {
+                val request = MediaStore.createDeleteRequest(resolver, listOf(uri))
+                activity.startIntentSenderForResult(request.intentSender, 744, null, 0, 0, 0)
+                pendingDelete = result
+                return
+            } else {
+                try {
+                    check(resolver.delete(uri, null, null) == 1)
+                } catch (e: SecurityException) {
+                    if (retry || Build.VERSION.SDK_INT != 29 || e !is android.app.RecoverableSecurityException) throw e
+                    activity.startIntentSenderForResult(e.userAction.actionIntent.intentSender, 744, null, 0, 0, 0)
+                    pendingDelete = result
+                    retryDelete = call
+                    return
+                }
+            }
+            result.success(true)
+        } catch (e: Exception) {
+            result.error("video_action", e.message, null)
+        }
+    }
+
+    fun onActivityResult(code: Int, status: Int): Boolean {
+        if (code != 744) return false
+        val result = pendingDelete ?: return false
+        val retry = retryDelete
+        pendingDelete = null
+        retryDelete = null
+        if (status == Activity.RESULT_OK && retry != null) {
+            videoAction(retry, result, retry = true)
+        } else {
+            result.success(status == Activity.RESULT_OK)
+        }
+        return true
+    }
+
     fun close() {
+        pendingDelete?.success(false)
+        pendingDelete = null
+        retryDelete = null
         channel.setMethodCallHandler(null)
         pool.shutdownNow()
     }
