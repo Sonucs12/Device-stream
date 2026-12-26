@@ -116,7 +116,6 @@ class _ShareDropZoneState extends State<ShareDropZone> {
       decoration: BoxDecoration(
         color: Color.alphaBlend(c.primary.withValues(alpha: _dragActive ? .22 : .08), c.surfaceContainer),
         borderRadius: BorderRadius.circular(16),
-        border: _canDrop ? null : Border.all(color: Colors.transparent, width: 1.5),
       ),
       child: Column(mainAxisSize: MainAxisSize.min, spacing: 14, children: [
         SizedBox(width: 144, height: 94, child: AnimatedSwitcher(
@@ -143,14 +142,7 @@ class _ShareDropZoneState extends State<ShareDropZone> {
         if (!widget.filesOnly) _selectButton(),
       ]),
     );
-    if (!_canDrop) {
-      return InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: widget.enabled ? _choose : null,
-        child: box,
-      );
-    }
-    if (widget.externalDrop) {
+    if (!_canDrop || widget.externalDrop) {
       return CustomPaint(
         foregroundPainter: DashedDropBorder(_dragActive ? c.primary : c.outline),
         child: InkWell(borderRadius: BorderRadius.circular(16),

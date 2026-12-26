@@ -25,7 +25,7 @@ class BluetoothCard extends StatelessWidget {
       children: [
         SettingSwitch(
           title: 'Bluetooth mode',
-          description: 'Stream without Wi-Fi.',
+          description: 'Prefer a connected Bluetooth network even when Wi-Fi is on.',
           value: enabled,
           onChanged: (on) => settings.update(settings.value.copyWith(bluetooth: on)),
         ),
@@ -38,7 +38,7 @@ class BluetoothCard extends StatelessWidget {
           Text(
             android
                 ? '1. Pair the phone and the computer.\n'
-                    '2. Turn Wi-Fi off and Bluetooth tethering on.\n'
+                    '2. Turn on Bluetooth tethering. Wi-Fi can stay on.\n'
                     '3. Connect from the computer, then pair here by QR or link.'
                 : '1. Pair the computer and the phone.\n'
                     '2. Turn on Bluetooth tethering on the phone.\n'

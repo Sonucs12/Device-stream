@@ -31,6 +31,8 @@ void main() {
       ),
     ))));
     await tester.pumpAndSettle();
+    expect(find.byWidgetPredicate((widget) =>
+        widget is CustomPaint && widget.foregroundPainter is DashedDropBorder), findsOneWidget);
     final art = find.byKey(const ValueKey('drop-art'));
     expect(art, findsOneWidget);
     expect(tester.getSize(art), const Size(144, 94));

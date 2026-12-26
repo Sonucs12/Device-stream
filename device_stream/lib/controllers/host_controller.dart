@@ -72,6 +72,7 @@ class HostController extends ChangeNotifier {
   EventHandler? onEvent;
   final _active = <String, bool>{};
   bool _offline = false;
+  final _expiry = OfflineShareExpiry();
   bool _startingResponder = false;
   bool _checkingAddresses = false;
 
@@ -363,11 +364,20 @@ class HostController extends ChangeNotifier {
           _responder?.stop();
           _responder = null;
           _addresses = const [];
-          onEvent?.call('Network is off. Other devices cannot reach this one.', error: true);
+          onEvent?.call(hasBrowsableShare
+              ? 'Network is off. Sharing will stop in 5 minutes unless you reconnect.'
+              : 'Network is off. Other devices cannot reach this one.', error: true);
           _notify();
         } else {
           onEvent?.call('Network is back.');
         }
+      }
+      // Use the existing poll so expiry always has a fresh network check.
+      if (_expiry.check(offline: found.isEmpty, sharing: hasBrowsableShare,
+          connected: hasLiveViewers)) {
+        await stop();
+        if (!_disposed) onEvent?.call('Sharing stopped after 5 minutes offline.');
+        return;
       }
       if (found.isEmpty) return;
       if (!listEquals(found, _addresses)) {
@@ -398,6 +408,7 @@ class HostController extends ChangeNotifier {
     _shareDisplayItems = const [];
     _active.clear();
     _offline = false;
+    _expiry.reset();
     if (!_disposed) devices.value = const [];
   }
 
@@ -415,6 +426,7 @@ class HostController extends ChangeNotifier {
       folder = 'No files selected';
     }
     devices.value = _server?.registry.sessions ?? const [];
+    if (hasLiveViewers) _expiry.reset();
     _reportViewers();
     _notify();
   }
@@ -464,5 +476,28 @@ class HostController extends ChangeNotifier {
     devices.dispose();
     sendReceipt.dispose();
     super.dispose();
+  }
+}
+
+/// Tracks a continuous outage for browsable shares only. A fresh host starts
+/// with a full grace period even if the previous one was stopped offline.
+class OfflineShareExpiry {
+  DateTime? _since;
+
+  void reset() => _since = null;
+
+  bool check({
+    required bool offline,
+    required bool sharing,
+    required bool connected,
+    DateTime? now,
+  }) {
+    if (!offline || !sharing || connected) {
+      reset();
+      return false;
+    }
+    final current = now ?? DateTime.now();
+    _since ??= current;
+    return current.difference(_since!) >= const Duration(minutes: 5);
   }
 }

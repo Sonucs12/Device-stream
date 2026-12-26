@@ -111,6 +111,7 @@ class _DeviceStreamAppState extends State<DeviceStreamApp> with WidgetsBindingOb
   // A VPN needs the normal route, so Wi-Fi is only forced without one.
   void _applyRouting() {
     // Forcing Wi-Fi would block a VPN or a Bluetooth network.
+    preferBluetoothPan = _settings.value.bluetooth;
     final prefer = !_settings.value.allowVpn && !_settings.value.bluetooth;
     if (prefer == _preferWifi) return;
     _preferWifi = prefer;
