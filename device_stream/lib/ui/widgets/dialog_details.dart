@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../services/windows_alerts.dart';
 import 'heading_style.dart';
 
 /// A left-aligned dialog heading matching the section card title.
@@ -198,6 +199,7 @@ Future<bool> approveFileOffer(BuildContext context, {
   required String code,
   String description = 'Wants to send you files.',
 }) async {
+  WindowsAlerts.show('$deviceName: $description Open MyStream to review.', page: 'review');
   final navigator = Navigator.of(context, rootNavigator: true);
   final route = DialogRoute<bool>(
     context: context, barrierDismissible: false,

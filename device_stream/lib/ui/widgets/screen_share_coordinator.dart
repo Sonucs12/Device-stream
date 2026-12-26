@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../models/device_kind.dart';
+import '../../services/windows_alerts.dart';
 
 import '../../controllers/remote_control_controller.dart';
 import '../../controllers/screen_share_controller.dart';
@@ -63,6 +64,7 @@ class _ScreenShareCoordinatorState extends State<ScreenShareCoordinator> {
       barrierDismissible: false,
       builder: (_) => _PromptDialog(prompt: prompt, peerKind: widget.peerKind),
     );
+    WindowsAlerts.show('${prompt.peer} sent a screen sharing request. Open MyStream to review.', page: 'review');
     _promptRoute = route;
     Navigator.of(context, rootNavigator: true).push(route).then((allow) {
       if (!identical(_promptRoute, route)) return;
@@ -105,6 +107,7 @@ class _ScreenShareCoordinatorState extends State<ScreenShareCoordinator> {
       barrierDismissible: false,
       builder: (_) => _ControlDialog(peer: peer),
     );
+    WindowsAlerts.show('$peer requested remote control. Open MyStream to review.', page: 'review');
     _controlRoute = route;
     Navigator.of(context, rootNavigator: true).push(route).then((allow) {
       if (!identical(_controlRoute, route)) return;

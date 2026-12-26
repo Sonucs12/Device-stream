@@ -65,7 +65,9 @@ void main() {
   }
 
   test('share review gates access and declining preserves pairing for a fresh request', () async {
-    final guarded = await HostServer.start(shared.path, identity: identity, requireAcceptance: true);
+    final outcomes = <bool>[];
+    final guarded = await HostServer.start(shared.path, identity: identity, requireAcceptance: true,
+        onAccepted: (_, sharing) => outcomes.add(sharing));
     addTearDown(guarded.stop);
     final invite = PairingInfo(hosts: const ['127.0.0.1'], port: guarded.port,
       code: guarded.registry.inviteCode, name: 'host', fingerprint: identity.fingerprint);
@@ -88,6 +90,7 @@ void main() {
     await receiver.ping();
     expect(receiver.shareRequest, isNot(revision));
     await receiver.decideShare(receiver.shareRequest, accept: true);
+    expect(outcomes, [true]);
     expect(receiver.shareAccepted, isTrue);
     expect(receiver.shareRequest, isEmpty);
     expect(await status(receiver.secureDownloadUri(file.path), receiver.headers), 200);
@@ -382,9 +385,11 @@ void main() {
 
   test('direct send requires acceptance and decline clears public state for explicit resend', () async {
     final file = await File(p.join(temp.path, 'strict.pdf')).writeAsString('strict');
+    final accepted = <bool>[];
     final declined = <bool>[];
     final host = await HostServer.start('', identity: identity, files: [file.path],
       forTransfer: true, requireAcceptance: true,
+      onAccepted: (_, sharing) => accepted.add(sharing),
       onDeclined: (_, sharing) => declined.add(sharing));
     addTearDown(host.stop);
     final invite = PairingInfo(hosts: const ['127.0.0.1'], port: host.port,
@@ -405,6 +410,7 @@ void main() {
     final next = (await receiver.listTransferFiles()).single;
     expect(receiver.transferOffer, isNot(revision));
     await receiver.decideTransferOffer(receiver.transferOffer, [next.path]);
+    expect(accepted, [false]);
     final download = FileDownload(uri: receiver.secureDownloadUri(next.path, offer: true),
       headers: receiver.headers, entry: next, directory: temp, newClient: receiver.newClient);
     expect(await status(download.uri, {...receiver.headers,
