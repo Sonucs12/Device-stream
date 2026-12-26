@@ -141,7 +141,7 @@ Ecosystem uses an encrypted local connection and a separate nearby discovery ser
 | Bluetooth tethering | Pair in system settings, enable Bluetooth mode and join the phone's Bluetooth PAN on Windows | Music, photos and small files; not HD video |
 | VPN (optional) | Install Tailscale on both devices, connect to the same tailnet, enable Allow VPN connections and restart sharing; use the pairing link | Devices on different networks; consumes internet data |
 
-For Bluetooth on Windows, the system may offer **Join a Personal Area Network** or **Connect using > Access point**. Turn Wi-Fi off when testing Bluetooth-only connections. Mobile-data download restrictions and update preferences are separate settings.
+For Bluetooth on Windows, the system may offer **Join a Personal Area Network** or **Connect using > Access point**. Enable Bluetooth mode on both devices and join the PAN before scanning a fresh QR code. Wi-Fi can stay connected to different networks. Mobile-data download restrictions and update preferences are separate settings.
 
 ## Security and privacy
 

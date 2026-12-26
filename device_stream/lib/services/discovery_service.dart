@@ -172,6 +172,8 @@ class DeviceFinder {
         // The default-route probe below remains available.
       }
     }
+    // A wildcard broadcast can escape over the default Wi-Fi route.
+    if (preferBluetoothPan && own.any(_interfaceSockets.containsKey)) return;
     final targets = {
       '255.255.255.255',
       for (final a in own) '${a.substring(0, a.lastIndexOf('.'))}.255',

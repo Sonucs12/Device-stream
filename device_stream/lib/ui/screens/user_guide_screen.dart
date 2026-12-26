@@ -125,7 +125,7 @@ const _topics = <_GuideTopic>[
     ]),
     ('Bluetooth tethering', [
       '**Pair** the phone and laptop in system Bluetooth settings. Enable **Bluetooth mode** in MyStream.',
-      '**Turn on Bluetooth tethering** on the phone and join its **Personal Area Network** on Windows (Access point). Turn Wi-Fi off for Bluetooth-only use.',
+      '**Turn on Bluetooth tethering** on the phone and join its **Personal Area Network** on Windows (Access point). Wi-Fi can stay on, even on different networks. Enable Bluetooth mode on both devices before pairing in the app.',
       '**Pair in MyStream** using a QR or link. Bluetooth is best for small files, music and photos, not HD video.',
     ]),
     ('VPN / different networks', [
