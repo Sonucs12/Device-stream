@@ -1,4 +1,5 @@
 import 'package:device_stream/models/local_video.dart';
+import 'package:device_stream/ui/widgets/local_video_actions.dart';
 import 'package:device_stream/ui/widgets/local_video_thumb.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -23,7 +24,14 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(
       child: SizedBox(width: 132, child: InkWell(
         onTap: () => plays++,
-        child: const LocalVideoThumb(video: video),
+        child: Builder(builder: (context) => Stack(children: [
+          const LocalVideoThumb(video: video),
+          IconButton(
+            tooltip: 'Video options',
+            icon: const Icon(Icons.more_vert),
+            onPressed: () => showLocalVideoActions(context, video),
+          ),
+        ])),
       )),
     ))));
     await tester.pumpAndSettle();

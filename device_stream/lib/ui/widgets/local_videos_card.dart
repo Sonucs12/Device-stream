@@ -6,6 +6,7 @@ import '../../services/local_watch_history.dart';
 import '../navigation.dart';
 import '../screens/local_folder_screen.dart';
 import 'heading_style.dart';
+import 'local_video_actions.dart';
 import 'local_video_thumb.dart';
 
 /// Videos stored on this phone: the ones played lately, then every folder.
@@ -351,6 +352,7 @@ class _RecentTile extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
         onTap: onTap,
+        onLongPress: () => showLocalVideoActions(context, video),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 6,

@@ -6,11 +6,6 @@ import '../../core/formatters.dart';
 import '../../models/local_video.dart';
 import '../../services/local_video_library.dart';
 import '../../services/local_watch_history.dart';
-import 'dialogs.dart';
-import 'messages.dart';
-import 'options_sheet.dart';
-
-enum _Action { share, delete }
 
 /// The picture of a video with its length and how much was watched.
 class LocalVideoThumb extends StatelessWidget {
@@ -18,37 +13,6 @@ class LocalVideoThumb extends StatelessWidget {
 
   final LocalVideo video;
   final double radius;
-
-  Future<void> _actions(BuildContext context) async {
-    final action = await showOptions<_Action>(
-      context,
-      title: video.name,
-      options: [
-        const Option(_Action.share, 'Share', icon: Icons.share_outlined),
-        Option(_Action.delete, 'Delete', icon: Icons.delete_outline,
-            iconColor: Theme.of(context).colorScheme.error),
-      ],
-    );
-    if (!context.mounted || action == null) return;
-    final deleting = action == _Action.delete;
-    if (deleting && !await confirmDialog(context,
-        title: 'Delete video?', detail: video.name,
-        message: 'Permanently delete this video from this phone?',
-        action: 'Delete')) return;
-    try {
-      final library = LocalVideoLibrary.instance;
-      if (deleting) {
-        await library.deleteVideo(video);
-      } else {
-        await library.shareVideo(video);
-      }
-    } catch (_) {
-      if (context.mounted) {
-        showMessage(context, deleting ? 'Could not delete this video.' :
-            'Could not share this video.', error: true);
-      }
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -80,19 +44,6 @@ class LocalVideoThumb extends StatelessWidget {
                   errorBuilder: (_, _, _) => const SizedBox.shrink(),
                 );
               },
-            ),
-            Positioned(
-              top: 0,
-              right: 0,
-              child: IconButton(
-                tooltip: 'Video options',
-                onPressed: () => _actions(context),
-                icon: const CircleAvatar(
-                  radius: 15,
-                  backgroundColor: Colors.black54,
-                  child: Icon(Icons.more_vert, size: 20, color: Colors.white),
-                ),
-              ),
             ),
             if (video.duration > Duration.zero)
             Positioned(

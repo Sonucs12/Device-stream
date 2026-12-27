@@ -46,10 +46,29 @@ class LocalVideoLibrary extends ChangeNotifier {
   Future<void> deleteVideo(LocalVideo video) async {
     final deleted = await _channel.invokeMethod<bool>('deleteVideo', _selection(video));
     if (deleted != true) return; // Android permission dialog cancelled.
+    await _removed([video]);
+  }
+
+  Future<void> shareVideos(List<LocalVideo> list) =>
+      _channel.invokeMethod<void>('shareVideos', {'items': [for (final v in list) _selection(v)]});
+
+  /// Deletes several videos with one Android permission dialog. Returns false if cancelled.
+  Future<bool> deleteVideos(List<LocalVideo> list) async {
+    final deleted = await _channel.invokeMethod<bool>(
+        'deleteVideos', {'items': [for (final v in list) _selection(v)]});
+    if (deleted != true) return false;
+    await _removed(list);
+    return true;
+  }
+
+  Future<void> _removed(List<LocalVideo> gone) async {
+    final paths = {for (final v in gone) v.path};
     _revision++;
-    _apply(videos.where((v) => v.path != video.path).toList());
-    _pictures.remove('${video.id}-${video.modified}');
-    LocalWatchHistory.instance.forget(video.path);
+    _apply(videos.where((v) => !paths.contains(v.path)).toList());
+    for (final video in gone) {
+      _pictures.remove('${video.id}-${video.modified}');
+      LocalWatchHistory.instance.forget(video.path);
+    }
     notifyListeners();
     await _saveCache([
       for (final v in videos)

@@ -3,6 +3,7 @@ package com.example.device_stream
 import android.app.Activity
 import android.content.ClipData
 import android.content.Intent
+import android.net.Uri
 import android.content.ContentUris
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
@@ -28,6 +29,7 @@ class LocalVideos(private val activity: Activity, messenger: BinaryMessenger) {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "shareVideo", "deleteVideo" -> videoAction(call, result)
+                "shareVideos", "deleteVideos" -> videosAction(call, result)
                 "list" -> run(result) { list(call.argument<Boolean>("force") == true) }
                 "picture" -> run(result) {
                     picture(
@@ -46,31 +48,82 @@ class LocalVideos(private val activity: Activity, messenger: BinaryMessenger) {
     private var pendingDelete: MethodChannel.Result? = null
     private var retryDelete: MethodCall? = null
 
+    /** Checks that a cached row still points at the same video and returns its MediaStore uri (if any) and file. */
+    private fun verify(id: Long, path: String, size: Long, modified: Long): Pair<Uri?, File> {
+        val file = File(path)
+        require(file.isFile && file.canonicalPath == path && roots().any {
+            path.startsWith(it.canonicalPath + File.separator)
+        })
+        val resolver = activity.contentResolver
+        val uri = if (id > 0) ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id) else null
+        // A cached row can refer to a video that has been moved or replaced.
+        if (uri != null) {
+            val columns = arrayOf(MediaStore.Video.Media.DATA, MediaStore.Video.Media.SIZE,
+                MediaStore.Video.Media.DATE_MODIFIED)
+            require(resolver.query(uri, columns, null, null, null)?.use {
+                it.moveToFirst() && it.getString(0) == path && it.getLong(1) == size &&
+                    it.getLong(2) == modified
+            } == true)
+        } else {
+            require(file.extension.lowercase() in videoTypes && file.length() == size &&
+                file.lastModified() / 1000 == modified)
+        }
+        return Pair(uri, file)
+    }
+
+    /** Shares or deletes several videos with one chooser or one Android permission dialog. */
+    private fun videosAction(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            val rows = requireNotNull(call.argument<List<Map<String, Any>>>("items"))
+            require(rows.isNotEmpty())
+            val checked = rows.map {
+                verify((it["id"] as Number).toLong(), it["path"] as String,
+                    (it["size"] as Number).toLong(), (it["modified"] as Number).toLong())
+            }
+            val resolver = activity.contentResolver
+            if (call.method == "shareVideos") {
+                val targets = ArrayList<Uri>(checked.map { (uri, file) ->
+                    uri ?: DownloadsProvider.videoUri(activity.packageName, file)
+                })
+                val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                    type = "video/*"
+                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, targets)
+                    val items = ClipData.newRawUri("Videos", targets.first())
+                    targets.drop(1).forEach { items.addItem(ClipData.Item(it)) }
+                    clipData = items
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                activity.startActivity(Intent.createChooser(send, null))
+                result.success(null)
+                return
+            }
+            check(pendingDelete == null)
+            val media = checked.mapNotNull { it.first }
+            checked.filter { it.first == null }.forEach { check(it.second.delete()) }
+            if (media.isEmpty()) {
+                result.success(true)
+            } else if (Build.VERSION.SDK_INT >= 30) {
+                val request = MediaStore.createDeleteRequest(resolver, media)
+                activity.startIntentSenderForResult(request.intentSender, 744, null, 0, 0, 0)
+                pendingDelete = result
+            } else {
+                media.forEach { check(resolver.delete(it, null, null) == 1) }
+                result.success(true)
+            }
+        } catch (e: Exception) {
+            result.error("video_action", e.message, null)
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun videoAction(call: MethodCall, result: MethodChannel.Result, retry: Boolean = false) {
         try {
             val id = requireNotNull(call.argument<Number>("id")).toLong()
             val path = requireNotNull(call.argument<String>("path"))
-            val file = File(path)
             val size = requireNotNull(call.argument<Number>("size")).toLong()
             val modified = requireNotNull(call.argument<Number>("modified")).toLong()
-            require(file.isFile && file.canonicalPath == path && roots().any {
-                path.startsWith(it.canonicalPath + File.separator)
-            })
+            val (uri, file) = verify(id, path, size, modified)
             val resolver = activity.contentResolver
-            val uri = if (id > 0) ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id) else null
-            // A cached row can refer to a video that has been moved or replaced.
-            if (uri != null) {
-                val columns = arrayOf(MediaStore.Video.Media.DATA, MediaStore.Video.Media.SIZE,
-                    MediaStore.Video.Media.DATE_MODIFIED)
-                require(resolver.query(uri, columns, null, null, null)?.use {
-                    it.moveToFirst() && it.getString(0) == path && it.getLong(1) == size &&
-                        it.getLong(2) == modified
-                } == true)
-            } else {
-                require(file.extension.lowercase() in videoTypes && file.length() == size &&
-                    file.lastModified() / 1000 == modified)
-            }
             if (call.method == "shareVideo") {
                 val target = uri ?: DownloadsProvider.videoUri(activity.packageName, file)
                 val send = Intent(Intent.ACTION_SEND).apply {
