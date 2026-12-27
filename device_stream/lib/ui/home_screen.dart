@@ -11,6 +11,9 @@ import '../controllers/settings_controller.dart';
 import '../controllers/transfer_controller.dart';
 import '../controllers/update_controller.dart';
 import '../services/android_bridge.dart';
+import '../services/shared_files.dart';
+import 'widgets/dialogs.dart';
+import 'widgets/options_sheet.dart';
 import '../services/windows_alerts.dart';
 import 'screens/connect_screen.dart';
 import 'screens/dashboard_screen.dart';
@@ -123,6 +126,8 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     AndroidBridge.onPairingDecision(_notificationDecision);
+    SharedFiles.onAvailable(_receiveSharedFiles);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _receiveSharedFiles());
     widget.host.pairRequest.addListener(_onPairRequest);
     widget.ecosystem.addListener(_onEcosystemPairRequest);
     widget.host.addListener(_onHostChange);
@@ -139,6 +144,51 @@ class _HomeScreenState extends State<HomeScreen> with RestorationMixin, WidgetsB
     widget.connections.onPermissionChanged = _onPermissionChanged;
     widget.host.onEvent = _toast;
     widget.transfers.onEvent = _toast;
+  }
+
+  bool _askingShared = false;
+
+  /// Files shared from another app: ask where they should go, then load them there.
+  Future<void> _receiveSharedFiles() async {
+    if (_askingShared || !mounted) return;
+    _askingShared = true;
+    try {
+      while (mounted) {
+        final paths = await SharedFiles.take();
+        if (paths == null || !mounted) break;
+        final count = paths.length;
+        final choice = await showOptions<String>(context,
+          title: count == 1 ? 'Open this file in' : 'Open $count files in',
+          headingIcon: Icons.ios_share,
+          options: const [
+            Option('stream', 'Stream', icon: Icons.wifi_tethering),
+            Option('transfer', 'Transfer', icon: Icons.download),
+          ]);
+        if (choice == null || !mounted) continue;
+        if (choice == 'transfer') {
+          SharedFiles.transferQueue.value = [...SharedFiles.transferQueue.value, ...paths];
+          _select(3);
+          continue;
+        }
+        final host = widget.host;
+        if (host.busy) {
+          showMessage(context, 'Please wait, sharing is starting.', error: true);
+          continue;
+        }
+        if (host.isSharing && host.hasLiveViewers) {
+          final replace = await confirmDialog(context,
+            title: 'Replace the current share?',
+            message: 'Streaming these files replaces the current share and disconnects its viewers.',
+            action: 'Continue');
+          if (!replace || !mounted) continue;
+        }
+        _select(1);
+        await host.startFiles(() async => paths);
+        if (mounted && host.error != null) showMessage(context, host.error!, error: true);
+      }
+    } finally {
+      _askingShared = false;
+    }
   }
 
   void _incomingOffer(String message, {bool error = false}) {

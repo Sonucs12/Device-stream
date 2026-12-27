@@ -162,3 +162,19 @@ if count != 1:
 gradle.write_text(text, encoding='utf-8')
 if 'useLegacyPackaging' not in gradle.read_text():
     gradle.write_text(gradle.read_text() + PACKAGING)
+
+# Files shared from other apps: the app then asks whether to stream or transfer them.
+text = manifest.read_text(encoding='utf-8')
+if 'android:mimeType="video/*"' not in text:
+    filters = ''.join(
+        '    <intent-filter>\n'
+        f'        <action android:name="android.intent.action.{action}"/>\n'
+        '        <category android:name="android.intent.category.DEFAULT"/>\n'
+        f'        <data android:mimeType="{mime}"/>\n'
+        '    </intent-filter>\n'
+        for action in ('SEND', 'SEND_MULTIPLE') for mime in ('video/*', 'audio/*', 'application/*')
+    )
+    text = text.replace('</activity>', filters + '</activity>', 1)
+# One app instance: a share brings the running app forward instead of starting a second copy.
+text = text.replace('android:launchMode="singleTop"', 'android:launchMode="singleTask"')
+manifest.write_text(text, encoding='utf-8')

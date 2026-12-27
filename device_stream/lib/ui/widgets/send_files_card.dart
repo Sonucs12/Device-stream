@@ -16,6 +16,7 @@ import '../../services/discovery_service.dart';
 import '../../services/identity_store.dart';
 import 'nearby_list.dart';
 import '../../host/session_registry.dart';
+import '../../services/shared_files.dart';
 import '../../services/storage_service.dart';
 import '../navigation.dart';
 import 'busy_button.dart';
@@ -56,6 +57,16 @@ class _SendFilesCardState extends State<SendFilesCard> {
   void initState() {
     super.initState();
     host.sendReceipt.addListener(_sent);
+    SharedFiles.transferQueue.addListener(_takeShared);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takeShared());
+  }
+
+  /// Files shared from another app and sent here with "Transfer".
+  void _takeShared() {
+    final paths = SharedFiles.transferQueue.value;
+    if (paths.isEmpty || !mounted) return;
+    SharedFiles.transferQueue.value = const [];
+    unawaited(_add(paths));
   }
 
   @override
@@ -69,6 +80,7 @@ class _SendFilesCardState extends State<SendFilesCard> {
 
   @override
   void dispose() {
+    SharedFiles.transferQueue.removeListener(_takeShared);
     host.sendReceipt.removeListener(_sent);
     super.dispose();
   }

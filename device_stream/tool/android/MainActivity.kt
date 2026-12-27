@@ -40,6 +40,7 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         clearPickedCopies()
         ecosystemBridge?.acceptShare(intent)
+        acceptFiles(intent)
     }
 
     /** Copies made for earlier shares. Nothing is shared on a fresh start. */
@@ -65,6 +66,7 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         ecosystemBridge?.acceptShare(intent)
+        acceptFiles(intent)
     }
 
     private var wifiCallback: ConnectivityManager.NetworkCallback? = null
@@ -72,6 +74,12 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         ecosystemBridge = EcosystemBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        sharedFilesChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "devicestream/shared_files").also {
+            it.setMethodCallHandler { call, result ->
+                if (call.method == "take") result.success(pendingSharedFiles.removeFirstOrNull())
+                else result.notImplemented()
+            }
+        }
         localVideos?.close()
         localVideos = LocalVideos(this, flutterEngine.dartExecutor.binaryMessenger)
         installerChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "devicestream/install_status")
@@ -196,6 +204,39 @@ class MainActivity : FlutterActivity() {
     }
 
     private var pickResult: MethodChannel.Result? = null
+
+    // ---- Files shared into the app from other apps (the person then chooses Stream or Transfer) ----
+    private var sharedFilesChannel: MethodChannel? = null
+    private val pendingSharedFiles = ArrayDeque<List<String>>()
+
+    private fun acceptFiles(intent: Intent?) {
+        if (intent == null) return
+        val multiple = intent.action == Intent.ACTION_SEND_MULTIPLE
+        if (!multiple && intent.action != Intent.ACTION_SEND) return
+        val type = intent.type ?: return
+        // Text and a single picture belong to Ecosystem.
+        if (type == "text/plain" || type.startsWith("image/")) return
+        @Suppress("DEPRECATION")
+        val uris: List<Uri> = if (multiple) {
+            intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+        } else {
+            listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+        }.filter { it.scheme == "content" }.take(100)
+        // Do not read the same share again after the activity is recreated.
+        intent.action = Intent.ACTION_MAIN
+        intent.removeExtra(Intent.EXTRA_STREAM)
+        if (uris.isEmpty()) return
+        Thread {
+            val copies = File(File(cacheDir, "picked"), java.util.UUID.randomUUID().toString())
+            val paths = uris.mapIndexedNotNull { index, uri ->
+                try { realPath(uri) ?: copy(uri, File(copies, "$index")) } catch (e: Exception) { null }
+            }
+            runOnUiThread {
+                if (paths.isNotEmpty()) pendingSharedFiles.addLast(paths)
+                sharedFilesChannel?.invokeMethod("available", null)
+            }
+        }.start()
+    }
 
     private fun pickFiles(type: String, result: MethodChannel.Result) {
         pickResult?.success(emptyList<String>())
