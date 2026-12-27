@@ -350,7 +350,10 @@ class _SendFilesCardState extends State<SendFilesCard> {
                 TransferOutlineButton(label: 'Show QR', icon: LucideIcons.qrCode, onPressed: enabled ? _qr : null),
                 TransferOutlineButton(label: 'Nearby', icon: LucideIcons.radar, onPressed: enabled ? _nearby : null),
                 if (Platform.isAndroid)
-                  BusyButton(label: 'Scan to send', icon: LucideIcons.scanLine, onPressed: enabled ? _scan : null),
+                  BusyButton(label: 'Scan to send', icon: LucideIcons.scanLine, onPressed: enabled ? _scan : null,
+                    // Tighter side padding so the label stays on one line in a half-width cell.
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 12))),
               ],
             ),
           ],
