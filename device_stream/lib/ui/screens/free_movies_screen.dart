@@ -22,8 +22,9 @@ class FreeMoviesScreen extends StatefulWidget {
 class _FreeMoviesScreenState extends State<FreeMoviesScreen> {
   final _service = FreeMovieService();
   final _query = TextEditingController();
-  // Only the result area listens, so typing and loading never rebuild the whole page.
-  final _state = ValueNotifier<_Results>(const _Results(loading: true));
+  List<FreeMovie> _movies = const [];
+  bool _loading = false;
+  String? _error;
 
   @override
   void initState() {
@@ -34,17 +35,18 @@ class _FreeMoviesScreenState extends State<FreeMoviesScreen> {
   @override
   void dispose() {
     _query.dispose();
-    _state.dispose();
     super.dispose();
   }
 
   Future<void> _search() async {
-    _state.value = const _Results(loading: true);
+    setState(() { _loading = true; _error = null; });
     try {
       final movies = await _service.search(_query.text);
-      if (mounted) _state.value = _Results(movies: movies);
+      if (mounted) setState(() => _movies = movies);
     } catch (_) {
-      if (mounted) _state.value = const _Results(error: 'Could not search. Check your internet and try again.');
+      if (mounted) setState(() => _error = 'Could not search. Check your internet and try again.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -111,53 +113,34 @@ class _FreeMoviesScreenState extends State<FreeMoviesScreen> {
           child: Text('Public domain and freely shared films from the Internet Archive.'),
         ),
       ),
-      Expanded(child: ValueListenableBuilder<_Results>(
-        valueListenable: _state,
-        builder: (context, results, _) {
-          if (results.loading) return const Center(child: CircularProgressIndicator());
-          if (results.error != null) return Center(child: Text(results.error!));
-          if (results.movies.isEmpty) return const Center(child: Text('No movies found.'));
-          return ListView.builder(
-            itemCount: results.movies.length,
-            itemBuilder: (context, i) {
-              final movie = results.movies[i];
-              return _MovieTile(key: ValueKey(movie.id), movie: movie, onTap: () => _choose(movie));
-            },
-          );
-        },
-      )),
+      Expanded(child: _body()),
     ]),
   );
-}
 
-class _Results {
-  const _Results({this.movies = const [], this.loading = false, this.error});
-  final List<FreeMovie> movies;
-  final bool loading;
-  final String? error;
-}
-
-/// One film row. Its own widget, so the list only builds the rows on screen.
-class _MovieTile extends StatelessWidget {
-  const _MovieTile({super.key, required this.movie, required this.onTap});
-
-  final FreeMovie movie;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    leading: ClipRRect(
-      borderRadius: BorderRadius.circular(6),
-      child: Image.network(
-        movie.thumbnail, width: 48, height: 64, fit: BoxFit.cover,
-        cacheWidth: 96,
-        errorBuilder: (_, _, _) => const SizedBox(width: 48, height: 64, child: Icon(Icons.movie_outlined)),
-      ),
-    ),
-    title: Text(movie.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-    subtitle: movie.year.isEmpty ? null : Text(movie.year),
-    onTap: onTap,
-  );
+  Widget _body() {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_error != null) return Center(child: Text(_error!));
+    if (_movies.isEmpty) return const Center(child: Text('No movies found.'));
+    return ListView.builder(
+      itemCount: _movies.length,
+      itemBuilder: (context, i) {
+        final movie = _movies[i];
+        return ListTile(
+          leading: ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: Image.network(
+              movie.thumbnail, width: 48, height: 64, fit: BoxFit.cover,
+              cacheWidth: 96,
+              errorBuilder: (_, _, _) => const SizedBox(width: 48, height: 64, child: Icon(Icons.movie_outlined)),
+            ),
+          ),
+          title: Text(movie.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+          subtitle: movie.year.isEmpty ? null : Text(movie.year),
+          onTap: () => _choose(movie),
+        );
+      },
+    );
+  }
 }
 
 class _Choice {
