@@ -289,8 +289,7 @@ class PlayerController {
 
   Future<void> _open({Duration? at, bool play = true}) async {
     final version = ++_openVersion;
-    // An internet link has no file handle to fall back to.
-    _triedFd = current.path.startsWith('http');
+    _triedFd = false;
     _failed = false;
     fdRetrying = false;
     _opening = true;

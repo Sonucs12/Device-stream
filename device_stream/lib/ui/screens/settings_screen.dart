@@ -21,7 +21,6 @@ import '../widgets/listen_select.dart';
 import '../widgets/settings_row_style.dart';
 import '../widgets/update_card.dart';
 import 'about_screen.dart';
-import 'free_movies_screen.dart';
 import 'user_guide_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -231,18 +230,6 @@ class SettingsScreen extends StatelessWidget {
                   const MutedText('Off by default. Turning this off stops future reports; previously counted installations remain in aggregate statistics.'),
                 ],
               ),
-            const SectionCard(
-              icon: Icons.movie_outlined,
-              title: 'Free movies',
-              children: [
-                _PageRow(
-                  icon: Icons.search,
-                  title: 'Search free movies',
-                  subtitle: 'Public domain films to watch or download',
-                  page: FreeMoviesScreen(),
-                ),
-              ],
-            ),
             SectionCard(
               icon: Icons.info_outline,
               title: 'About & guide',
